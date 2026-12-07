@@ -16,14 +16,14 @@ A private photo vault for couples and small groups (up to 5 people), for Android
 - Each vault has a random AES-256-GCM key (the DEK) generated on a phone.
 - The DEK is sealed to each member's X25519 public key (sealed box, HKDF-SHA256). The server stores only ciphertext and sealed keys.
 - A new member gets the vault key only after an existing member approves them on their phone ("Give access"), or by joining with the long invite code, which carries the key.
-- Your private key never leaves the phone in a form the server can open. On a new phone you recover it with a 12-word recovery phrase; the password is only for signing in.
+- Your private key never leaves the phone in a form the server can open. On a new phone you recover it with a recovery code shown once at sign-up; the password is only for signing in.
 - Deleting a vault destroys its sealed keys and blobs (crypto-shredding). Deferred deletions are executed by a server-side sweeper even if nobody opens the app.
 - Android blocks screenshots with `FLAG_SECURE`. Nothing stops someone from photographing the screen with another camera.
 
 Known limits:
 
 - There is no key verification between members yet (no safety numbers). At join time you trust the server not to swap a public key; the manual approval step reduces, but does not remove, that risk.
-- Account recovery depends entirely on the recovery phrase. Lose it and a new phone cannot open old photos.
+- Account recovery depends entirely on the recovery code. Lose it and a new phone cannot open old photos.
 
 History of security fixes: [`docs/SECURITY-REVIEW.md`](docs/SECURITY-REVIEW.md) (June 2026 review) and the 0.19.0 entry in [`CHANGELOG.md`](CHANGELOG.md).
 
