@@ -1,0 +1,889 @@
+// server.js — API de BÃ³veda (modo E2EE puro).
+//
+// El servidor NUNCA puede descifrar el contenido:
+//   - Solo almacena y mueve ciphertext (las fotos llegan ya cifradas por el cliente).
+//   - La DEK de cada boveda se guarda envuelta (sealed-box) con la clave publica de cada
+//     integrante. El servidor no tiene ninguna clave privada.
+//
+// Flujo:
+//   register (+ clave publica) -> pair (invite/accept) -> el cliente reparte la DEK envuelta ->
+//   upload (ciphertext) -> confirm (ambos) -> content (ciphertext, descifra el cliente) ->
+//   destroy (borra las DEK envueltas + blobs = crypto-shred irreversible).
+
+import express from "express";
+import crypto from "node:crypto";
+import os from "node:os";
+import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { db } from "./db.js";
+import { putBlob, getBlob, deleteBlob } from "./store.js";
+import { randomId } from "./crypto.js";
+import {
+  signAccess, verifyAccess, newRefreshToken, hashRefresh, REFRESH_TTL,
+} from "./jwt.js";
+import { sendVerificationCode, smtpConfigured } from "./mailer.js";
+import { pickLang } from "./lang.js";
+import { verifyIdToken, audienceFor } from "./sso.js";
+import { limit, byEmail, byUser, sameSecret, bodyGuard } from "./ratelimit.js";
+
+const app = express();
+
+// Detrás de un proxy (Caddy, Fly) la IP real llega en X-Forwarded-For. Solo se confía en proxies de red
+// privada o loopback, así que un cliente de internet no puede falsear su IP. TRUST_PROXY lo sobrescribe
+// (número de saltos, lista de IPs o "false").
+const TP = process.env.TRUST_PROXY;
+app.set("trust proxy", TP === undefined ? "loopback, linklocal, uniquelocal" : (TP === "false" ? false : (/^\d+$/.test(TP) ? Number(TP) : TP)));
+
+// Log de peticiones (diagnóstico): método, ruta SIN query y código. Los códigos de invitación que
+// viajan en la ruta se enmascaran para que no queden en los logs.
+app.use((req, res, next) => {
+  const t0 = Date.now();
+  res.on("finish", () => {
+    const route = req.path.replace(/^(\/pair\/invite-key\/).+$/, "$1:code");
+    console.log(`${req.method} ${route} → ${res.statusCode} (${Date.now() - t0}ms)`);
+  });
+  next();
+});
+
+// Límites de abuso (ver ratelimit.js). Todos configurables por entorno.
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES || 15 * 1024 * 1024);
+const MAX_ITEMS_PER_VAULT = Number(process.env.MAX_ITEMS_PER_VAULT || 1000);
+const MIN = 60_000, HOUR = 60 * MIN;
+// Tope general por IP (todo menos /health).
+app.use((req, res, next) => req.path === "/health" ? next()
+  : limit({ name: "global", windowMs: MIN, max: Number(process.env.RL_GLOBAL_PER_MIN || 300) })(req, res, next));
+// Cuerpo: rechazo temprano por Content-Length, antes de leerlo.
+app.use(bodyGuard((req) => req.path === "/vault/items" ? MAX_UPLOAD_BYTES : MAX_JSON_BYTES));
+
+app.use(express.json({ limit: MAX_JSON_BYTES }));
+// Recibe la foto YA CIFRADA (ciphertext) en el body. En produccion: multipart/upload resumible.
+app.use(express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES }));
+
+// Autenticación: por IP y también por email, para frenar fuerza bruta repartida entre IPs.
+app.use("/auth/login", limit({ name: "login-ip", windowMs: 15 * MIN, max: 10 }),
+                       limit({ name: "login-email", windowMs: 15 * MIN, max: 10, key: byEmail }));
+app.use("/auth/register", limit({ name: "register", windowMs: HOUR, max: 5 }));
+// Códigos de 6 dígitos: sin límite se adivinan; con estos topes no.
+for (const p of ["/auth/verify", "/auth/password/reset-confirm"])
+  app.use(p, limit({ name: p + "-ip", windowMs: 15 * MIN, max: 10 }),
+             limit({ name: p + "-email", windowMs: 15 * MIN, max: 5, key: byEmail }));
+// Rutas que envían correo: evitan usar el servidor para inundar un buzón ajeno.
+for (const p of ["/auth/resend", "/auth/password/reset-request"])
+  app.use(p, limit({ name: p + "-ip", windowMs: HOUR, max: 10 }),
+             limit({ name: p + "-email", windowMs: HOUR, max: 3, key: byEmail }));
+app.use("/auth/sso", limit({ name: "sso", windowMs: 15 * MIN, max: 20 }));
+app.use("/admin", limit({ name: "admin", windowMs: 15 * MIN, max: 5 }));
+// Unirse a un grupo: el código corto se podría adivinar probando; con estos topes no sale a cuenta.
+app.use("/pair/", limit({ name: "pair-ip", windowMs: 15 * MIN, max: Number(process.env.RL_PAIR_PER_15MIN || 30) }));
+
+// Cliente web (mismo origen que la API → sin CORS). Servido en http://localhost:PORT/
+// En producción NO se sirve (decisión de Sebastián, 7/12/2026): descifra fotos en el
+// navegador y no tiene CSP, así que un XSS las expondría. Allí solo quedan las páginas
+// legales (rutas de abajo) y la raíz redirige a la web pública de Bóveda.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_CLIENT = process.env.NODE_ENV !== "production" || process.env.SERVE_WEB_CLIENT === "1";
+const PUBLIC_SITE = process.env.PUBLIC_SITE_URL || "https://sebaandrada-cell.github.io/boveda-web/";
+if (WEB_CLIENT) {
+  app.use(express.static(path.join(__dirname, "..", "public")));
+} else {
+  app.get("/", (_req, res) => res.redirect(302, PUBLIC_SITE));
+}
+
+// Política de privacidad (URL pública requerida por Google Play / App Store).
+// Disponible en /privacidad (además de /privacidad.html que ya sirve el estático).
+app.get("/privacidad", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "privacidad.html"));
+});
+
+// Versiones en inglés de las políticas (la app y la web eligen idioma).
+app.get("/privacy", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "privacy.html"));
+});
+app.get("/cookies-en", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "cookies-en.html"));
+});
+
+// Política de cookies / almacenamiento local.
+app.get("/cookies", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "cookies.html"));
+});
+
+const now = () => Date.now();
+
+// ---------- middleware de auth (verifica el JWT de acceso) ----------
+function auth(req, res, next) {
+  const h = req.headers.authorization || "";
+  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
+  if (!token) return res.status(401).json({ error: "missing_token" });
+  const userId = verifyAccess(token);   // valida firma + expiracion (stateless)
+  if (!userId) return res.status(401).json({ error: "invalid_or_expired_token" });
+  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+  if (!user) return res.status(401).json({ error: "user_not_found" });
+  req.user = user;
+  next();
+}
+
+// ---- contraseña (autenticacion): hash scrypt "salt:hash" ----
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
+}
+function verifyPassword(password, stored) {
+  if (!stored) return false;
+  const [salt, hash] = stored.split(":");
+  const calc = crypto.scryptSync(password, salt, 64);
+  const a = Buffer.from(hash, "hex");
+  return a.length === calc.length && crypto.timingSafeEqual(a, calc);
+}
+
+function issueTokens(userId) {
+  const refresh = newRefreshToken();
+  const expires = Math.floor(Date.now() / 1000) + REFRESH_TTL;
+  db.prepare("INSERT INTO refresh_tokens (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)")
+    .run(hashRefresh(refresh), userId, expires, Date.now());
+  return { token: signAccess(userId), refreshToken: refresh, expiresIn: 900 };
+}
+
+// Limites: hasta 5 integrantes por grupo, hasta 5 grupos por usuario.
+const MAX_MEMBERS = Number(process.env.MAX_MEMBERS || 5);
+const MAX_VAULTS = Number(process.env.MAX_VAULTS || 5);
+// Los códigos de invitación caducan: uno filtrado o adivinado deja de servir pasado este plazo.
+const INVITE_TTL_MS = Number(process.env.INVITE_TTL_DAYS || 7) * 24 * 60 * 60 * 1000;
+const inviteExpired = (inv) => !inv || inv.created_at + INVITE_TTL_MS <= Date.now();
+// Invitación válida por código (null si no existe o caducó; las caducadas se borran).
+function liveInvite(code) {
+  const inv = db.prepare("SELECT * FROM invites WHERE code = ?").get(String(code || "").toUpperCase());
+  if (!inv) return null;
+  if (inviteExpired(inv)) { db.prepare("DELETE FROM invites WHERE code = ?").run(inv.code); return null; }
+  return inv;
+}
+
+// Todas las bovedas (grupos) del usuario, aplicando borrados diferidos vencidos.
+function vaultsOf(userId) {
+  const rows = db.prepare(`
+    SELECT v.* FROM vaults v JOIN vault_members m ON m.vault_id = v.id
+    WHERE m.user_id = ? ORDER BY v.created_at
+  `).all(userId);
+  for (const row of rows) {
+    if (row.status === "pending_destroy" && row.destroy_at && row.destroy_at <= now()) {
+      executeDestroy(row.id, row.destroyed_by);
+    }
+  }
+  // Releer (algunos pudieron destruirse y perder la membresia).
+  return db.prepare(`
+    SELECT v.* FROM vaults v JOIN vault_members m ON m.vault_id = v.id
+    WHERE m.user_id = ? ORDER BY v.created_at
+  `).all(userId);
+}
+
+// Boveda en contexto: por vaultId (query o body) verificando membresia; si el usuario
+// tiene una sola, se usa esa (compat con clientes que aun no mandan vaultId).
+function currentVault(req) {
+  const vid = (req.query && req.query.vaultId) || (req.body && req.body.vaultId);
+  const mine = vaultsOf(req.user.id);
+  if (vid) return mine.find(v => v.id === vid) || null;
+  return mine.length === 1 ? mine[0] : null;
+}
+
+// Nombre visible: se recorta y se limita a 40 caracteres. Vacío => null (cuenta sin nombre).
+function cleanName(n) {
+  const v = String(n ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return v || null;
+}
+function membersOf(vaultId) {
+  return db.prepare("SELECT user_id FROM vault_members WHERE vault_id = ?")
+    .all(vaultId).map(r => r.user_id);
+}
+function vaultCountOf(userId) {
+  return db.prepare("SELECT COUNT(*) c FROM vault_members WHERE user_id = ?").get(userId).c;
+}
+
+// ---------- crypto-shredding: el borrado real ----------
+function executeDestroy(vaultId, byUserId) {
+  for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vaultId)) {
+    deleteBlob(it.blob_path);
+    db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+  }
+  db.prepare("DELETE FROM items WHERE vault_id = ?").run(vaultId);
+  // Destruir TODAS las DEK envueltas: sin ellas, ningun cliente puede derivar la DEK.
+  // Aunque sobreviva un blob en un backup, queda matematicamente ilegible.
+  db.prepare("DELETE FROM vault_keys WHERE vault_id = ?").run(vaultId);
+  db.prepare(`UPDATE vaults SET status='destroyed', destroyed_by=?, destroy_at=NULL WHERE id=?`)
+    .run(byUserId, vaultId);
+  // Liberar a ambos integrantes para que puedan crear una bóveda nueva SIN cerrar sesión.
+  db.prepare("DELETE FROM vault_members WHERE vault_id = ?").run(vaultId);
+  db.prepare("DELETE FROM invites WHERE vault_id = ?").run(vaultId);
+}
+
+// =====================================================================
+// AUTH
+// =====================================================================
+// Calcula la edad (años completos) a partir de una fecha YYYY-MM-DD.
+function ageFromDOB(dob) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || "");
+  if (!m) return null;
+  const b = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (isNaN(b.getTime())) return null;
+  const t = new Date();
+  let age = t.getUTCFullYear() - b.getUTCFullYear();
+  const md = t.getUTCMonth() - b.getUTCMonth() || t.getUTCDate() - b.getUTCDate();
+  if (md < 0) age--;
+  return age;
+}
+
+function newVerifyCode() { return String(crypto.randomInt(100000, 1000000)); } // 6 dígitos (CSPRNG)
+const VERIFY_TTL_MS = 15 * 60 * 1000;
+
+// Registro: crea la cuenta SIN verificar y envía un código por email. No emite tokens todavía.
+app.post("/auth/register", async (req, res) => {
+  // wrappedPrivateKeyPw / pwSalt (apps antiguas) se ignoran a propósito: la clave privada envuelta con la
+  // contraseña permitía que quien controle el servidor la abriera al ver la contraseña en el login.
+  const { email, password, birthDate, publicKey, name } = req.body || {};
+  const displayName = cleanName(name);
+  if (!email) return res.status(400).json({ error: "email_required" });
+  if (!password || String(password).length < 8) return res.status(400).json({ error: "weak_password", hint: "mínimo 8 caracteres" });
+  const age = ageFromDOB(birthDate);
+  if (age === null) return res.status(400).json({ error: "birth_date_required", hint: "formato YYYY-MM-DD" });
+  if (age < 18) return res.status(403).json({ error: "underage", hint: "el servicio es solo para mayores de 18" });
+
+  const code = newVerifyCode(), expires = now() + VERIFY_TTL_MS;
+  const existing = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  if (existing) {
+    if (existing.email_verified) return res.status(409).json({ error: "email_taken", hint: "iniciá sesión con tu contraseña" });
+    // Cuenta no verificada: reescribe los datos y reenvía el código (re-registro).
+    db.prepare(`UPDATE users SET password_hash=?, public_key=?, wrapped_private_key_pw=?, pw_salt=?,
+                verify_code=?, verify_expires=?, display_name=? WHERE id=?`)
+      .run(hashPassword(password), publicKey || null, null, null, code, expires, displayName, existing.id);
+  } else {
+    const id = randomId();
+    db.prepare(`INSERT INTO users (id,email,password_hash,public_key,age_verified,age_method,
+                wrapped_private_key_pw,pw_salt,email_verified,verify_code,verify_expires,created_at,display_name)
+                VALUES (?,?,?,?,1,'self_dob',?,?,0,?,?,?,?)`)
+      .run(id, email, hashPassword(password), publicKey || null, null, null, code, expires, now(), displayName);
+  }
+  let emailSent = true;
+  try {
+    await sendVerificationCode(email, code, pickLang(req));
+  } catch (e) {
+    emailSent = false;
+    console.error(`✗ Email de verificación falló para ${email}: ${e.message}`);
+  }
+  // Si el email no se pudo enviar (SMTP mal configurado, p.ej. Gmail sin App Password) o no hay SMTP,
+  // devolvemos el código para no bloquear la verificación (la app/web lo muestran en pantalla).
+  res.json({ needsVerification: true, email, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+});
+
+// Verificar el email con el código → marca verificado y emite tokens.
+app.post("/auth/verify", (req, res) => {
+  const { email, code } = req.body || {};
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  if (!user) return res.status(404).json({ error: "user_not_found" });
+  if (user.email_verified) return res.json({ userId: user.id, alreadyVerified: true });
+  if (!user.verify_code || user.verify_code !== String(code || "").trim())
+    return res.status(400).json({ error: "invalid_code" });
+  if (!user.verify_expires || user.verify_expires < now())
+    return res.status(400).json({ error: "expired_code", hint: "pedí un código nuevo" });
+  db.prepare("UPDATE users SET email_verified=1, verify_code=NULL, verify_expires=NULL WHERE id=?").run(user.id);
+  res.json({ userId: user.id, ...issueTokens(user.id) });
+});
+
+// Reenviar el código de verificación.
+app.post("/auth/resend", async (req, res) => {
+  const { email } = req.body || {};
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  if (!user || user.email_verified) return res.json({ ok: true }); // no revelar si existe
+  const code = newVerifyCode();
+  db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
+  let emailSent = true;
+  try {
+    await sendVerificationCode(email, code, pickLang(req));
+  } catch (e) {
+    emailSent = false;
+    console.error(`✗ Reenvío de código falló para ${email}: ${e.message}`);
+  }
+  res.json({ ok: true, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+});
+
+// SSO con Google / Apple. El cliente obtiene el ID token del proveedor (permisos mínimos: email)
+// y lo manda acá. El servidor lo valida, y crea o loguea al usuario por su email (ya verificado
+// por el proveedor). Para usuarios nuevos se exige fecha de nacimiento (18+), ya que el scope
+// mínimo de Google/Apple no la incluye.
+app.post("/auth/sso", async (req, res) => {
+  const { provider, idToken, birthDate, publicKey } = req.body || {};
+  const aud = audienceFor(provider);
+  if (!aud) return res.status(400).json({ error: "sso_not_configured", hint: `falta ${provider === "apple" ? "APPLE_CLIENT_ID" : "GOOGLE_CLIENT_ID"}` });
+  let info;
+  try { info = await verifyIdToken(provider, idToken, aud); }
+  catch (e) { return res.status(401).json({ error: "invalid_sso_token", detail: e.message }); }
+  if (!info.email) return res.status(400).json({ error: "no_email", hint: "el proveedor no entregó un email" });
+
+  let user = db.prepare("SELECT * FROM users WHERE email = ?").get(info.email);
+  if (!user) {
+    const age = ageFromDOB(birthDate);
+    if (age === null) return res.status(400).json({ error: "birth_date_required", hint: "edad 18+ obligatoria" });
+    if (age < 18) return res.status(403).json({ error: "underage" });
+    const id = randomId();
+    // SSO: sin contraseña. Email ya verificado por el proveedor. Edad confirmada por DOB.
+    db.prepare(`INSERT INTO users (id,email,public_key,email_verified,age_verified,age_method,created_at)
+                VALUES (?,?,?,1,1,?, ?)`).run(id, info.email, publicKey || null, "self_dob+" + provider, now());
+    user = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+  } else if (publicKey && !user.public_key) {
+    db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, user.id);
+  }
+  res.json({ userId: user.id, publicKey: user.public_key, ...issueTokens(user.id) });
+});
+
+// Login con email + contraseña (requiere email verificado). Devuelve solo tokens: la contraseña sirve para
+// autenticar, nunca para abrir claves. En un dispositivo nuevo la clave se recupera con la frase.
+app.post("/auth/login", (req, res) => {
+  const { email, password } = req.body || {};
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  if (!user || !user.password_hash || !verifyPassword(password || "", user.password_hash))
+    return res.status(401).json({ error: "invalid_credentials" });
+  if (!user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verificá tu email primero" });
+  res.json({
+    userId: user.id,
+    publicKey: user.public_key,
+    ...issueTokens(user.id),
+  });
+});
+
+// --- Password Recovery ---
+// Paso 1: Pedir código para resetear contraseña
+app.post("/auth/password/reset-request", async (req, res) => {
+  const { email } = req.body || {};
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  if (!user) return res.json({ ok: true }); // No revelar si el usuario existe o no
+
+  const code = newVerifyCode();
+  const expires = now() + VERIFY_TTL_MS;
+  db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, expires, user.id);
+
+  let emailSent = true;
+  try {
+    await sendVerificationCode(email, code, pickLang(req));
+  } catch (e) {
+    emailSent = false;
+    console.error(`✗ Email de recuperación falló para ${email}: ${e.message}`);
+  }
+  // Si el email no salió (Gmail sin App Password, etc.), devolvemos el código para no bloquear la recuperación.
+  res.json({ ok: true, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+});
+
+// Paso 2: Confirmar código y cambiar contraseña
+app.post("/auth/password/reset-confirm", (req, res) => {
+  const { email, code, newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 8)
+    return res.status(400).json({ error: "weak_password", hint: "mínimo 8 caracteres" });
+
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  if (!user || !user.verify_code || user.verify_code !== String(code || "").trim())
+    return res.status(400).json({ error: "invalid_code" });
+  if (!user.verify_expires || user.verify_expires < now())
+    return res.status(400).json({ error: "expired_code" });
+
+  db.prepare("UPDATE users SET password_hash=?, verify_code=NULL, verify_expires=NULL WHERE id=?")
+    .run(hashPassword(newPassword), user.id);
+
+  res.json({ ok: true });
+});
+
+// =====================================================================
+// RECUPERACION E2EE (clave privada envuelta con la frase de recuperacion)
+// =====================================================================
+// El cliente envuelve su clave privada X25519 con una clave derivada de la frase y la sube.
+// El servidor solo la almacena; sin la frase no puede abrirla.
+app.post("/auth/recovery", auth, (req, res) => {
+  const { wrappedPrivateKey } = req.body || {};
+  if (!wrappedPrivateKey) return res.status(400).json({ error: "wrapped_private_key_required" });
+  db.prepare("UPDATE users SET wrapped_private_key = ? WHERE id = ?").run(wrappedPrivateKey, req.user.id);
+  res.json({ ok: true });
+});
+
+// En un dispositivo nuevo: tras loguearse, el cliente baja su clave privada envuelta,
+// la abre con la frase y restaura el acceso a las DEK existentes.
+app.get("/auth/recovery", auth, (req, res) => {
+  const row = db.prepare("SELECT wrapped_private_key, public_key FROM users WHERE id = ?").get(req.user.id);
+  res.json({ wrappedPrivateKey: row?.wrapped_private_key ?? null, publicKey: row?.public_key ?? null });
+});
+
+// Subir/actualizar la clave publica del usuario (E2EE).
+app.post("/auth/public-key", auth, (req, res) => {
+  const { publicKey } = req.body || {};
+  if (!publicKey) return res.status(400).json({ error: "public_key_required" });
+  db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, req.user.id);
+  res.json({ ok: true });
+});
+
+app.post("/auth/refresh", (req, res) => {
+  const { refreshToken } = req.body || {};
+  if (!refreshToken) return res.status(400).json({ error: "refresh_required" });
+  const row = db.prepare("SELECT * FROM refresh_tokens WHERE token_hash = ?").get(hashRefresh(refreshToken));
+  if (!row) return res.status(401).json({ error: "invalid_refresh" });
+  if (row.expires_at < Math.floor(Date.now() / 1000)) {
+    db.prepare("DELETE FROM refresh_tokens WHERE token_hash = ?").run(row.token_hash);
+    return res.status(401).json({ error: "expired_refresh" });
+  }
+  db.prepare("DELETE FROM refresh_tokens WHERE token_hash = ?").run(row.token_hash);
+  res.json({ userId: row.user_id, ...issueTokens(row.user_id) });
+});
+
+app.post("/auth/logout", (req, res) => {
+  const { refreshToken } = req.body || {};
+  if (refreshToken) db.prepare("DELETE FROM refresh_tokens WHERE token_hash = ?").run(hashRefresh(refreshToken));
+  res.json({ ok: true });
+});
+
+// Borrar la PROPIA cuenta y todo su rastro. Requiere estar autenticado.
+// Sale de todos sus grupos; si un grupo queda vacío, se borra entero (items + blobs = crypto-shred).
+app.post("/auth/delete-account", auth, (req, res) => {
+  const uid = req.user.id;
+  const myVaults = db.prepare("SELECT vault_id FROM vault_members WHERE user_id = ?").all(uid).map(r => r.vault_id);
+  for (const vid of myVaults) {
+    db.prepare("DELETE FROM vault_members WHERE vault_id = ? AND user_id = ?").run(vid, uid);
+    db.prepare("DELETE FROM vault_keys WHERE vault_id = ? AND user_id = ?").run(vid, uid);
+    const left = db.prepare("SELECT COUNT(*) AS c FROM vault_members WHERE vault_id = ?").get(vid).c;
+    if (left === 0) {
+      for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vid)) {
+        deleteBlob(it.blob_path);
+        db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+      }
+      db.prepare("DELETE FROM items WHERE vault_id = ?").run(vid);
+      db.prepare("DELETE FROM vault_keys WHERE vault_id = ?").run(vid);
+      db.prepare("DELETE FROM invites WHERE vault_id = ?").run(vid);
+      db.prepare("DELETE FROM screenshot_alerts WHERE vault_id = ?").run(vid);
+      db.prepare("DELETE FROM vaults WHERE id = ?").run(vid);
+    }
+  }
+  db.prepare("DELETE FROM item_confirmations WHERE user_id = ?").run(uid);
+  db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
+  db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
+  db.prepare("DELETE FROM invites WHERE inviter = ?").run(uid);
+  db.prepare("DELETE FROM users WHERE id = ?").run(uid);
+  res.json({ ok: true });
+});
+
+// =====================================================================
+// GRUPOS (vaults): crear, listar, invitar, unirse. Hasta MAX_MEMBERS por grupo y MAX_VAULTS por usuario.
+// =====================================================================
+// Crear un grupo nuevo. El cliente genera la DEK localmente y la sube envuelta (POST /vault/keys).
+app.post("/vaults", auth, (req, res) => {
+  if (vaultCountOf(req.user.id) >= MAX_VAULTS)
+    return res.status(409).json({ error: "max_vaults", hint: `máximo ${MAX_VAULTS} grupos` });
+  const name = (req.body?.name || "Grupo").toString().slice(0, 60);
+  const vaultId = randomId();
+  db.prepare("INSERT INTO vaults (id,name,status,created_at) VALUES (?,?, 'active', ?)").run(vaultId, name, now());
+  db.prepare("INSERT INTO vault_members (vault_id,user_id) VALUES (?,?)").run(vaultId, req.user.id);
+  const code = randomId(4).toUpperCase();
+  db.prepare("INSERT INTO invites (code,vault_id,inviter,used,created_at) VALUES (?,?,?,0,?)")
+    .run(code, vaultId, req.user.id, now());
+  res.json({ vaultId, name, inviteCode: code });
+});
+
+// Lista de grupos del usuario.
+app.get("/vaults", auth, (req, res) => {
+  const vaults = vaultsOf(req.user.id).map(v => ({
+    id: v.id, name: v.name, status: v.status,
+    memberCount: membersOf(v.id).length, maxMembers: MAX_MEMBERS,
+  }));
+  res.json({ vaults, maxVaults: MAX_VAULTS });
+});
+
+// Codigo de invitacion de un grupo (para sumar gente, hasta MAX_MEMBERS). Reusable hasta llenarlo.
+app.get("/vaults/:id/invite", auth, (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  if (membersOf(v.id).length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });
+  let inv = db.prepare("SELECT * FROM invites WHERE vault_id = ? AND used = 0").get(v.id);
+  if (inv && inviteExpired(inv)) { db.prepare("DELETE FROM invites WHERE code = ?").run(inv.code); inv = null; }
+  if (!inv) {
+    const code = randomId(4).toUpperCase();
+    db.prepare("INSERT INTO invites (code,vault_id,inviter,used,created_at) VALUES (?,?,?,0,?)")
+      .run(code, v.id, req.user.id, now());
+    inv = { code };
+  }
+  res.json({ vaultId: v.id, inviteCode: inv.code, hasInviteKey: !!inv.wrapped_key });
+});
+
+// Un miembro sube la DEK envuelta con el secreto del codigo, para que quien se una la reciba sin que
+// nadie mas tenga que abrir la app. El servidor solo guarda el blob; sin el secreto (que va dentro del
+// codigo largo y nunca se envia aqui) no sirve. La primera subida gana: todas son equivalentes.
+app.post("/vaults/:id/invite/key", auth, (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  const { code, wrappedKey } = req.body || {};
+  if (typeof wrappedKey !== "string" || !wrappedKey) return res.status(400).json({ error: "missing_fields" });
+  if (wrappedKey.length > 512) return res.status(400).json({ error: "too_large" });
+  const inv = liveInvite(code);
+  if (!inv || inv.vault_id !== v.id) return res.status(404).json({ error: "invalid_code" });
+  db.prepare("UPDATE invites SET wrapped_key = ? WHERE code = ? AND wrapped_key IS NULL").run(wrappedKey, inv.code);
+  res.json({ ok: true });
+});
+
+// Antes de unirse: el blob de la invitacion (o null si es un codigo viejo). Permite comprobar el secreto
+// en el cliente y NO unir al grupo si el codigo largo esta mal escrito.
+const pairPerUser = limit({ name: "pair-user", windowMs: 15 * MIN, max: Number(process.env.RL_PAIR_PER_15MIN || 30), key: byUser });
+app.get("/pair/invite-key/:code", auth, pairPerUser, (req, res) => {
+  const inv = liveInvite(req.params.code);
+  if (!inv) return res.status(404).json({ error: "invalid_code" });
+  res.json({ inviteKey: inv.wrapped_key ?? null });
+});
+
+// Unirse a un grupo por codigo (reusable hasta MAX_MEMBERS).
+app.post("/pair/accept", auth, pairPerUser, (req, res) => {
+  const { code } = req.body || {};
+  const inv = liveInvite(code);
+  if (!inv) return res.status(404).json({ error: "invalid_code" });
+  const members = membersOf(inv.vault_id);
+  if (members.includes(req.user.id)) return res.status(409).json({ error: "already_member" });
+  if (members.length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });
+  if (vaultCountOf(req.user.id) >= MAX_VAULTS) return res.status(409).json({ error: "max_vaults" });
+  db.prepare("INSERT INTO vault_members (vault_id,user_id) VALUES (?,?)").run(inv.vault_id, req.user.id);
+  res.json({ vaultId: inv.vault_id });
+});
+
+// =====================================================================
+// DISTRIBUCION DE CLAVES (E2EE)
+// =====================================================================
+// Guarda la DEK envuelta (sealed-box) para un integrante. El servidor solo la almacena.
+app.post("/vault/keys", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const { forUserId, wrappedDek } = req.body || {};
+  if (!forUserId || !wrappedDek) return res.status(400).json({ error: "missing_fields" });
+  if (!membersOf(v.id).includes(forUserId)) return res.status(400).json({ error: "not_a_member" });
+  // La clave de otro integrante solo se crea, nunca se pisa: si no, cualquiera del grupo podría dejar a
+  // otro sin acceso o colarle una clave conocida. La propia sí se puede reemplazar.
+  if (forUserId !== req.user.id &&
+      db.prepare("SELECT 1 FROM vault_keys WHERE vault_id = ? AND user_id = ?").get(v.id, forUserId))
+    return res.status(409).json({ error: "key_exists" });
+  db.prepare("INSERT OR REPLACE INTO vault_keys (vault_id,user_id,wrapped_dek) VALUES (?,?,?)")
+    .run(v.id, forUserId, wrappedDek);
+  res.json({ ok: true });
+});
+
+// Mi DEK envuelta (la que puedo abrir con mi clave privada). null si todavia no me la compartieron.
+app.get("/vault/key", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
+  const row = db.prepare("SELECT wrapped_dek FROM vault_keys WHERE vault_id = ? AND user_id = ?")
+    .get(v.id, req.user.id);
+  res.json({ wrappedDek: row?.wrapped_dek ?? null });
+});
+
+// Integrantes de la boveda con su clave publica y si ya tienen DEK (para que el que invita
+// sepa a quien le falta repartir la clave).
+app.get("/vault/members", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.json({ members: [] });
+  const members = membersOf(v.id).map(uid => {
+    const u = db.prepare("SELECT public_key FROM users WHERE id = ?").get(uid);
+    const hasKey = !!db.prepare("SELECT 1 FROM vault_keys WHERE vault_id = ? AND user_id = ?").get(v.id, uid);
+    return { userId: uid, publicKey: u?.public_key ?? null, hasKey };
+  });
+  res.json({ members });
+});
+
+// =====================================================================
+// BOVEDA
+// =====================================================================
+// Borra de verdad las fotos cuyo borrado diferido ya venció (ventana de gracia cumplida).
+function sweepExpiredItems(vaultId) {
+  for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ? AND delete_at IS NOT NULL AND delete_at <= ?").all(vaultId, now())) {
+    deleteBlob(it.blob_path);
+    db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+    db.prepare("DELETE FROM items WHERE id = ?").run(it.id);
+  }
+}
+
+// Lo mismo para todos los grupos a la vez. Lo ejecuta un temporizador (ver abajo) para que
+// la foto desaparezca a su hora aunque nadie abra la app (antes solo se borraba al pedir /vault).
+function sweepAllExpiredItems() {
+  const due = db.prepare("SELECT * FROM items WHERE delete_at IS NOT NULL AND delete_at <= ?").all(now());
+  for (const it of due) {
+    deleteBlob(it.blob_path);
+    db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+    db.prepare("DELETE FROM items WHERE id = ?").run(it.id);
+  }
+  return due.length;
+}
+
+// Nombre visible del usuario (lo ven los demás integrantes de sus grupos).
+app.post("/me/name", auth, (req, res) => {
+  const n = cleanName(req.body?.name);
+  if (!n) return res.status(400).json({ error: "name_required" });
+  db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(n, req.user.id);
+  res.json({ name: n });
+});
+
+app.get("/vault", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.json({ vault: null });
+  sweepExpiredItems(v.id);   // ejecuta borrados diferidos vencidos
+  const items = db.prepare("SELECT * FROM items WHERE vault_id = ? ORDER BY created_at").all(v.id)
+    .map(it => {
+      const confs = db.prepare("SELECT user_id FROM item_confirmations WHERE item_id = ?")
+        .all(it.id).map(r => r.user_id);
+      return {
+        id: it.id, status: it.status, uploader: it.uploader, mime: it.mime,
+        confirmedByMe: confs.includes(req.user.id),
+        confirmations: confs.length,
+        deleteAt: it.delete_at, deletedBy: it.deleted_by,   // borrado diferido en curso
+      };
+    });
+  const hasMyKey = !!db.prepare("SELECT 1 FROM vault_keys WHERE vault_id = ? AND user_id = ?")
+    .get(v.id, req.user.id);
+  // Avisos de captura de los ultimos 2 minutos (para mostrar a todo el grupo).
+  const alerts = db.prepare("SELECT user_id, created_at FROM screenshot_alerts WHERE vault_id = ? AND created_at > ? ORDER BY created_at DESC")
+    .all(v.id, now() - 120000).map(a => ({ userId: a.user_id, at: a.created_at }));
+  res.json({
+    me: req.user.id,
+    vault: { id: v.id, name: v.name, status: v.status, destroyAt: v.destroy_at, destroyedBy: v.destroyed_by,
+             hasMyKey, memberCount: membersOf(v.id).length, maxMembers: MAX_MEMBERS },
+    members: membersOf(v.id),
+    memberNames: membersOf(v.id).map(uid => ({
+      userId: uid,
+      name: db.prepare("SELECT display_name FROM users WHERE id = ?").get(uid)?.display_name ?? null,
+    })),
+    myName: db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null,
+    items, alerts,
+  });
+});
+
+// Reportar una captura de pantalla (la app la detecta). Avisa a TODO el grupo.
+app.post("/vault/screenshot", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  db.prepare("INSERT INTO screenshot_alerts (vault_id,user_id,created_at) VALUES (?,?,?)")
+    .run(v.id, req.user.id, now());
+  res.json({ ok: true });
+});
+
+// =====================================================================
+// SUBIR  (el cliente sube ciphertext; el servidor NO cifra ni descifra)
+// =====================================================================
+app.post("/vault/items", auth,
+  limit({ name: "upload-user", windowMs: HOUR, max: Number(process.env.RL_UPLOADS_PER_HOUR || 60), key: byUser }),
+  (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  // Tope de elementos por grupo: el disco no crece sin límite por culpa de una cuenta.
+  if (db.prepare("SELECT COUNT(*) c FROM items WHERE vault_id = ?").get(v.id).c >= MAX_ITEMS_PER_VAULT)
+    return res.status(409).json({ error: "vault_items_limit", hint: `máximo ${MAX_ITEMS_PER_VAULT} elementos por grupo` });
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0)
+    return res.status(400).json({ error: "empty_body", hint: "enviar ciphertext con Content-Type: application/octet-stream" });
+  const id = randomId();
+  const blobPath = putBlob(id, req.body);            // se guarda tal cual (ya viene cifrado)
+  const mime = req.headers["x-mime"] || "image/jpeg";
+  db.prepare(`INSERT INTO items (id,vault_id,uploader,blob_path,mime,status,created_at)
+              VALUES (?,?,?,?,?, 'pending', ?)`).run(id, v.id, req.user.id, blobPath, mime, now());
+  db.prepare("INSERT OR IGNORE INTO item_confirmations (item_id,user_id) VALUES (?,?)").run(id, req.user.id);
+  res.json({ itemId: id, status: "pending" });
+});
+
+// =====================================================================
+// CATALOGAR (confirmar como intima). Pasa a 'shared' cuando ambos confirman.
+// =====================================================================
+app.post("/vault/items/:id/confirm", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+  if (!item) return res.status(404).json({ error: "item_not_found" });
+  db.prepare("INSERT OR IGNORE INTO item_confirmations (item_id,user_id) VALUES (?,?)").run(item.id, req.user.id);
+  const confs = db.prepare("SELECT COUNT(*) c FROM item_confirmations WHERE item_id = ?").get(item.id).c;
+  const total = membersOf(v.id).length;
+  let status = item.status;
+  // Consentimiento del grupo: la foto se comparte cuando TODOS los integrantes la confirmaron.
+  if (confs >= total && total >= 2) {
+    db.prepare("UPDATE items SET status = 'shared' WHERE id = ?").run(item.id);
+    status = "shared";
+  }
+  res.json({ itemId: item.id, status, confirmations: confs, members: total });
+});
+
+// =====================================================================
+// VER  (devuelve el ciphertext; el cliente lo descifra con la DEK)
+// =====================================================================
+app.get("/vault/items/:id/content", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
+  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+  if (!item) return res.status(404).json({ error: "item_not_found" });
+  if (item.status !== "shared") return res.status(403).json({ error: "not_shared_yet" });
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Cache-Control", "no-store");
+  res.send(getBlob(item.blob_path));                 // ciphertext tal cual
+});
+
+// =====================================================================
+// BORRADO SELECTIVO (una foto). Unilateral y con ventana de gracia de 60s por defecto.
+// =====================================================================
+app.delete("/vault/items/:id", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+  if (!item) return res.status(404).json({ error: "item_not_found" });
+  const graceSeconds = req.query.graceSeconds !== undefined ? Number(req.query.graceSeconds) : 60;
+  if (graceSeconds > 0) {
+    db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE id = ?")
+      .run(now() + graceSeconds * 1000, req.user.id, item.id);
+    return res.json({ status: "pending_delete", deleteAt: now() + graceSeconds * 1000 });
+  }
+  deleteBlob(item.blob_path);
+  db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(item.id);
+  db.prepare("DELETE FROM items WHERE id = ?").run(item.id);
+  res.json({ status: "deleted" });
+});
+
+// Cancelar el borrado diferido de una foto (solo quien lo pidió, dentro de la ventana).
+app.post("/vault/items/:id/delete/cancel", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+  if (!item || item.delete_at == null) return res.status(409).json({ error: "nothing_to_cancel" });
+  if (item.deleted_by !== req.user.id) return res.status(403).json({ error: "only_initiator_can_cancel" });
+  db.prepare("UPDATE items SET delete_at = NULL, deleted_by = NULL WHERE id = ?").run(item.id);
+  res.json({ status: "active" });
+});
+
+// Borrar TODAS las fotos del grupo (manteniendo el grupo). Unilateral, con ventana de gracia.
+app.post("/vault/clear", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const graceSeconds = Number(req.body?.graceSeconds ?? 60);
+  if (graceSeconds > 0) {
+    db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE vault_id = ?")
+      .run(now() + graceSeconds * 1000, req.user.id, v.id);
+    return res.json({ status: "pending_clear", deleteAt: now() + graceSeconds * 1000 });
+  }
+  for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(v.id)) {
+    deleteBlob(it.blob_path);
+    db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+  }
+  db.prepare("DELETE FROM items WHERE vault_id = ?").run(v.id);
+  res.json({ status: "cleared" });
+});
+
+// Cancelar el borrado diferido de todas las fotos (solo quien lo pidió).
+app.post("/vault/clear/cancel", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  db.prepare("UPDATE items SET delete_at = NULL, deleted_by = NULL WHERE vault_id = ? AND deleted_by = ?")
+    .run(v.id, req.user.id);
+  res.json({ status: "active" });
+});
+
+// =====================================================================
+// BORRADO UNILATERAL (TODO)
+// =====================================================================
+app.post("/vault/destroy", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const graceSeconds = Number(req.body?.graceSeconds ?? 0);
+  if (graceSeconds > 0) {
+    const at = now() + graceSeconds * 1000;
+    db.prepare("UPDATE vaults SET status='pending_destroy', destroy_at=?, destroyed_by=? WHERE id=?")
+      .run(at, req.user.id, v.id);
+    return res.json({ status: "pending_destroy", destroyAt: at });
+  }
+  executeDestroy(v.id, req.user.id);
+  res.json({ status: "destroyed" });
+});
+
+app.post("/vault/destroy/cancel", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  if (v.status !== "pending_destroy") return res.status(409).json({ error: "nothing_to_cancel" });
+  // El borrado es unilateral: SOLO quien lo inició puede cancelarlo (durante la ventana de gracia).
+  if (v.destroyed_by !== req.user.id) return res.status(403).json({ error: "only_initiator_can_cancel" });
+  db.prepare("UPDATE vaults SET status='active', destroy_at=NULL, destroyed_by=NULL WHERE id=?").run(v.id);
+  res.json({ status: "active" });
+});
+
+app.get("/health", (_req, res) => res.json({ ok: true }));
+
+// --- Admin: borrar TODOS los usuarios y sus datos (reset de pruebas). ---
+// Protegido por ADMIN_TOKEN (definilo en el .env). Llamada:
+//   curl -X POST https://parejas.duckdns.org/admin/wipe-users -H "X-Admin-Token: TU_TOKEN"
+// En producción no existe (responde 404): con datos reales no hay reset que valga.
+app.post("/admin/wipe-users", (req, res) => {
+  if (process.env.NODE_ENV === "production") return res.status(404).json({ error: "not_found" });
+  const token = req.headers["x-admin-token"] || (req.body && req.body.token);
+  if (!process.env.ADMIN_TOKEN || !sameSecret(token || "", process.env.ADMIN_TOKEN))
+    return res.status(403).json({ error: "forbidden", hint: "definí ADMIN_TOKEN en el .env y mandá el header X-Admin-Token" });
+  let deletedUsers = 0;
+  try { deletedUsers = db.prepare("SELECT COUNT(*) AS c FROM users").get().c; } catch (e) {}
+  // Borrar también los blobs cifrados del disco, no solo las filas.
+  for (const it of db.prepare("SELECT blob_path FROM items").all()) deleteBlob(it.blob_path);
+  // Orden por dependencias (hijos antes que padres). Borra TODO: cuentas, grupos, items, claves.
+  db.exec(`
+    DELETE FROM item_confirmations;
+    DELETE FROM items;
+    DELETE FROM vault_keys;
+    DELETE FROM vault_members;
+    DELETE FROM vaults;
+    DELETE FROM screenshot_alerts;
+    DELETE FROM refresh_tokens;
+    DELETE FROM invites;
+    DELETE FROM users;
+  `);
+  res.json({ ok: true, deletedUsers });
+});
+
+const PORT = process.env.PORT || 3000;
+// Escuchar en TODAS las interfaces (0.0.0.0) para que sea accesible desde la red / internet
+// (port forwarding en el router). HOST configurable por si se quiere limitar.
+const HOST = process.env.HOST || "0.0.0.0";
+
+// HTTPS directo (opcional): si se definen SSL_KEY_FILE y SSL_CERT_FILE, el servidor sirve TLS.
+// Si no, sirve HTTP (para desarrollo local, o detrás de un proxy como Caddy que pone el HTTPS).
+const SSL_KEY = process.env.SSL_KEY_FILE, SSL_CERT = process.env.SSL_CERT_FILE;
+
+// Fail-fast: en producción NO arrancar con secretos por defecto (JWT firmable por cualquiera,
+// KEK conocida). Evita desplegar sin configurar los secretos críticos.
+if (process.env.NODE_ENV === "production") {
+  const problems = [];
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16)
+    problems.push("JWT_SECRET ausente o demasiado corto (≥16 chars): cualquiera podría falsificar tokens.");
+  if ((process.env.KMS_PROVIDER || "local") === "local" && !(process.env.MASTER_KEY && process.env.MASTER_KEY.length === 64))
+    problems.push("MASTER_KEY ausente o inválida (64 hex) con KMS local: la KEK quedaría en un valor conocido.");
+  if (problems.length) {
+    console.error("Configuración insegura en producción:\n - " + problems.join("\n - "));
+    process.exit(1);
+  }
+}
+
+// Barredor de borrados diferidos vencidos. Cada SWEEP_INTERVAL_SEC (60 s por defecto).
+if (process.env.NODE_ENV !== "test") {
+  const every = Math.max(10, Number(process.env.SWEEP_INTERVAL_SEC || 60)) * 1000;
+  setInterval(() => {
+    try { const n = sweepAllExpiredItems(); if (n) console.log(`barredor: ${n} foto(s) borradas al vencer su plazo`); }
+    catch (e) { console.error("barredor: fallo", e.message); }
+  }, every).unref();
+}
+
+if (process.env.NODE_ENV !== "test") {
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter(i => i && i.family === "IPv4" && !i.internal).map(i => i.address);
+  const banner = (scheme) => {
+    console.log(`BÃ³veda backend escuchando en ${HOST}:${PORT} (${scheme.toUpperCase()})`);
+    console.log(`  Local:   ${scheme}://localhost:${PORT}`);
+    for (const ip of ips) console.log(`  Red LAN: ${scheme}://${ip}:${PORT}   (IP privada para el port forwarding)`);
+  };
+  if (SSL_KEY && SSL_CERT) {
+    const opts = { key: fs.readFileSync(SSL_KEY), cert: fs.readFileSync(SSL_CERT) };
+    https.createServer(opts, app).listen(PORT, HOST, () => banner("https"));
+  } else {
+    http.createServer(app).listen(PORT, HOST, () => {
+      banner("http");
+      console.log(`  ⚠️  HTTP en claro. Para internet usá HTTPS (ver docs/HTTPS.md): proxy Caddy, túnel Cloudflare o SSL_CERT_FILE/SSL_KEY_FILE.`);
+    });
+  }
+}
+
+export { app, executeDestroy, sweepAllExpiredItems };

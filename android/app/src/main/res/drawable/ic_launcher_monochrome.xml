@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Versión monocroma (iconos temáticos de Android 13+): cuerpo de la bóveda, aro del dial y corazón.
+     Mismo lienzo que el icono en color, dentro de la zona segura. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M38,30h32a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-32a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z"
+        android:strokeColor="#FF000000" android:strokeWidth="3" />
+    <path android:pathData="M54,54m-12,0a12,12 0 1,0 24,0a12,12 0 1,0 -24,0"
+        android:strokeColor="#FF000000" android:strokeWidth="2.5" />
+    <group android:translateX="48" android:translateY="48" android:scaleX="0.5" android:scaleY="0.5">
+        <path android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"
+            android:fillColor="#FF000000" />
+    </group>
+</vector>

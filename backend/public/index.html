@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bóveda</title>
+<style>
+  :root{--bg:#0e1726;--panel:#16223a;--accent:#5b8def;--accent2:#3f6fd6;--danger:#e5484d;
+    --ok:#36b37e;--text:#e8eefc;--muted:#93a3c4;--line:#27344f;--tile:#22304c;}
+  *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  body{margin:0;background:radial-gradient(1000px 500px at 50% -10%,#1b2942,#0a111e);color:var(--text);min-height:100vh}
+  .app{max-width:460px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:24px;margin:0 0 2px} h2{font-size:18px;margin:0 0 12px}
+  .muted{color:var(--muted);font-size:14px;line-height:1.5}
+  input,button,textarea{font-size:15px}
+  input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0f1a2e;color:var(--text);margin:6px 0}
+  button{border:none;border-radius:11px;padding:12px 14px;font-weight:700;cursor:pointer;width:100%;margin-top:8px}
+  .primary{background:var(--accent);color:#fff} .primary:hover{background:var(--accent2)}
+  .ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .danger{background:var(--danger);color:#fff}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:14px}
+  .center{text-align:center}
+  .logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(140deg,var(--accent),#8a5bef);display:inline-flex;align-items:center;justify-content:center;font-size:30px;margin-bottom:8px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .tile{aspect-ratio:1;border-radius:14px;background:var(--tile);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden}
+  .tile .ic{font-size:24px} .tile .tag{font-size:11px;color:#dfe7fb;margin-top:6px;text-align:center;padding:0 6px}
+  .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .add{border:1.5px dashed var(--line);color:var(--muted)}
+  .code{font-family:monospace;font-size:30px;letter-spacing:2px;text-align:center;margin:10px 0}
+  .phrase{font-family:monospace;background:#0f1a2e;border:1px solid var(--line);border-radius:12px;padding:14px;line-height:1.8;word-spacing:6px}
+  .row{display:flex;gap:8px} .row>*{flex:1}
+  .banner{background:#3a1416;border:1px solid #5e2226;color:#ffb3b6;font-size:13px;padding:10px;border-radius:10px;margin:8px 0}
+  .pill{display:inline-block;font-size:11px;padding:3px 9px;border-radius:20px;background:#16305a;color:#a9c6ff}
+  .err{color:#ffb3b6;font-size:13px;margin-top:8px;min-height:16px}
+  .topbar{display:flex;justify-content:space-between;align-items:center}
+  .link{color:var(--accent);cursor:pointer;font-size:13px;background:none;border:none;width:auto;padding:0;margin:0}
+  .big{font-size:52px;font-weight:800;color:var(--danger);text-align:center}
+  .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px;line-height:1.6}
+  .cookie-note{position:fixed;left:12px;right:12px;bottom:12px;max-width:460px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;color:var(--text);z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+  .cookie-note a{color:var(--accent)}
+  .cookie-note button{width:auto;margin:8px 0 0;padding:8px 14px;font-size:13px}
+  .foot a{color:var(--accent)}
+  .modal{position:fixed;inset:0;background:rgba(4,9,18,.8);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .viewer{max-width:90vw;max-height:80vh;border-radius:12px}
+  /* Dificultar guardar/copiar/arrastrar imágenes (no impide capturas de pantalla del SO). */
+  canvas, img{ -webkit-user-select:none; user-select:none; -webkit-user-drag:none; -webkit-touch-callout:none; pointer-events:none; }
+  #v-cv{ pointer-events:auto; } /* el canvas recibe clics solo para cerrar */
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="foot">
+  E2EE de verdad: el cifrado ocurre en tu navegador. Para probar el flujo de pareja, abrí esta
+  página en una <b>ventana normal</b> y otra en <b>incógnito</b> (son dos usuarios distintos).
+  <br><a href="/privacidad">Privacidad</a> · <a href="/cookies">Cookies</a>
+</div>
+
+<script type="module">
+import * as C from "./cryptoweb.js";
+
+// ---------- estado ----------
+const LS = {
+  get t(){return localStorage.getItem("access")}, set t(v){v?localStorage.setItem("access",v):localStorage.removeItem("access")},
+  get r(){return localStorage.getItem("refresh")}, set r(v){v?localStorage.setItem("refresh",v):localStorage.removeItem("refresh")},
+  get uid(){return localStorage.getItem("uid")}, set uid(v){v?localStorage.setItem("uid",v):localStorage.removeItem("uid")},
+  get priv(){const s=localStorage.getItem("priv");return s?JSON.parse(s):null}, set priv(v){v?localStorage.setItem("priv",JSON.stringify(v)):localStorage.removeItem("priv")},
+  get pub(){return localStorage.getItem("pub")}, set pub(v){v?localStorage.setItem("pub",v):localStorage.removeItem("pub")},
+};
+let S = { screen:"loading", vaults:[], vault:null, members:[], items:[], alerts:[], me:null, err:"", phrase:null, needsRecovery:false, inviteCode:null, viewingBytes:null, pendingEmail:null, devCode:null, resetEmail:null, resetSent:false, resetDevCode:null };
+let dek = null;                 // DEK del grupo actual, en memoria
+let cachedWrapped = null;
+let pollTimer = null;           // refresco automático mientras se espera a la pareja
+let tickTimer = null;           // re-dibujo de countdowns de borrado (1s, sin recargar datos)
+let currentVaultId = null;      // grupo seleccionado (null = lista de grupos)
+// Agrega ?vaultId= a las llamadas de un grupo (el backend lo lee de la query).
+function vp(path){ return currentVaultId ? path + (path.includes("?")?"&":"?") + "vaultId=" + currentVaultId : path; }
+
+// ---------- API con auto-refresh ----------
+async function api(method, path, opts={}){
+  const headers={}; if(LS.t) headers.Authorization="Bearer "+LS.t;
+  let body;
+  if(opts.json!==undefined){headers["Content-Type"]="application/json";body=JSON.stringify(opts.json);}
+  if(opts.raw!==undefined){headers["Content-Type"]="application/octet-stream";body=opts.raw;}
+  let res=await fetch(path,{method,headers,body});
+  if(res.status===401 && LS.r && path!=="/auth/refresh"){
+    if(await tryRefresh()){ headers.Authorization="Bearer "+LS.t; res=await fetch(path,{method,headers,body}); }
+  }
+  const ct=res.headers.get("content-type")||"";
+  const data=ct.includes("application/json")?await res.json():new Uint8Array(await res.arrayBuffer());
+  return {status:res.status,data};
+}
+async function tryRefresh(){
+  const res=await fetch("/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken:LS.r})});
+  if(!res.ok){return false;} const d=await res.json(); LS.t=d.token; LS.r=d.refreshToken; return true;
+}
+
+// ---------- acciones ----------
+async function register(email, password, birthDate){
+  S.err="";
+  if(!LS.priv){ const kp=await C.generateKeypair(); LS.priv=kp.privateJwk; LS.pub=kp.publicKeyB64; }
+  // La clave privada ya no se sube envuelta con la contraseña: se respalda solo con la frase de recuperación.
+  const r=await api("POST","/auth/register",{json:{lang:"es",email,password,birthDate,publicKey:LS.pub}});
+  if(r.status!==200){
+    const map={underage:"Debés ser mayor de 18.",birth_date_required:"Fecha inválida.",weak_password:"La contraseña debe tener al menos 8 caracteres.",email_taken:"Ese email ya está registrado. Iniciá sesión."};
+    S.err=map[r.data.error]||"Error de registro."; return render();
+  }
+  // El servidor envió un código por email; hay que verificarlo.
+  S.pendingEmail=email; S.devCode=r.data.devCode||null; S.screen="verify"; render();
+}
+async function verifyCode(code){
+  S.err="";
+  const r=await api("POST","/auth/verify",{json:{email:S.pendingEmail,code:code.trim()}});
+  if(r.status!==200){ S.err = r.data.error==="expired_code"?"El código venció. Pedí uno nuevo.":"Código incorrecto."; return render(); }
+  LS.t=r.data.token; LS.r=r.data.refreshToken; LS.uid=r.data.userId; S.me=r.data.userId;
+  S.pendingEmail=null; S.devCode=null;
+  await syncIdentity(); await refresh();
+}
+async function resendCode(){
+  S.err="";
+  const r=await api("POST","/auth/resend",{json:{lang:"es",email:S.pendingEmail}});
+  S.devCode=r.data.devCode||null; S.err="Te enviamos un código nuevo."; render();
+}
+// --- Recuperación de contraseña ---
+async function requestReset(email){
+  S.err="";
+  const r=await api("POST","/auth/password/reset-request",{json:{lang:"es",email}});
+  if(r.status!==200){ S.err="No se pudo enviar el código. Reintentá en un momento."; return render(); }
+  S.resetEmail=email; S.resetSent=true; S.resetDevCode=r.data.devCode||null;
+  S.err="Te enviamos un código a tu email."; render();
+}
+async function confirmReset(code,newPw){
+  S.err="";
+  if(!newPw||newPw.length<8){ S.err="La contraseña debe tener al menos 8 caracteres."; return render(); }
+  const r=await api("POST","/auth/password/reset-confirm",{json:{email:S.resetEmail,code:code.trim(),newPassword:newPw}});
+  if(r.status!==200){ S.err = r.data.error==="expired_code"?"El código venció. Pedí uno nuevo.":"Código incorrecto."; return render(); }
+  S.resetSent=false; S.resetDevCode=null; S.screen="login";
+  S.err="Contraseña cambiada. Iniciá sesión con la nueva. (Si en otro dispositivo te pide la frase de recuperación, es normal: la bóveda se restaura con esas 12 palabras.)";
+  render();
+}
+async function login(email, password){
+  S.err="";
+  const r=await api("POST","/auth/login",{json:{email,password}});
+  if(r.status===403 && r.data.error==="email_not_verified"){
+    S.pendingEmail=email; await resendCode(); S.screen="verify"; S.err="Tenés que verificar tu email. Te enviamos un código."; return render();
+  }
+  if(r.status!==200){ S.err="Email o contraseña incorrectos."; return render(); }
+  LS.t=r.data.token; LS.r=r.data.refreshToken; LS.uid=r.data.userId; S.me=r.data.userId;
+  // La contraseña no abre ninguna clave: si este navegador no tiene la clave privada, se pide la frase.
+  await syncIdentity(); await refresh();
+}
+async function syncIdentity(){
+  const r=await api("GET","/auth/recovery"); if(r.status!==200) return;
+  cachedWrapped=r.data.wrappedPrivateKey;
+  if(r.data.publicKey && r.data.publicKey!==LS.pub){ S.needsRecovery=true; S.screen="restore"; return; }
+  if(!cachedWrapped){
+    const secret=C.newRecoverySecret();
+    await api("POST","/auth/recovery",{json:{wrappedPrivateKey:await C.wrapPrivateKey(C.privRawFromJwk(LS.priv),secret)}});
+    S.phrase=await C.secretToMnemonic(secret); S.screen="phrase";
+  }
+}
+async function restore(phrase){
+  S.err="";
+  try{
+    const secret=await C.mnemonicToSecret(phrase);
+    if(!cachedWrapped){ const r=await api("GET","/auth/recovery"); cachedWrapped=r.data.wrappedPrivateKey; }
+    if(!cachedWrapped){ S.err="No hay copia de recuperación."; return render(); }
+    const privRaw=await C.unwrapPrivateKey(cachedWrapped,secret);
+    const r=await api("GET","/auth/recovery"); const serverPub=r.data.publicKey;
+    LS.priv=C.jwkFromRaw(privRaw, serverPub); LS.pub=serverPub;
+    S.needsRecovery=false; await refresh();
+  }catch(e){ S.err="La frase no coincide."; render(); }
+}
+// Crear un grupo nuevo y entrar en él. Genera la DEK del grupo y la sella para sí mismo.
+async function createGroup(name){
+  S.err="";
+  const r=await api("POST","/vaults",{json:{name}});
+  if(r.status!==200){
+    const map={max_vaults:"Llegaste al máximo de grupos."};
+    S.err=map[r.data.error]||("No se pudo crear el grupo ("+(r.data.error||r.status)+")."); return render();
+  }
+  currentVaultId=r.data.vaultId;
+  dek=C.newDEK();
+  await api("POST",vp("/vault/keys"),{json:{forUserId:LS.uid,wrappedDek:await C.seal(dek,LS.pub)}});
+  S.inviteCode=r.data.inviteCode;
+  await refresh();
+}
+// Unirse a un grupo por código.
+async function joinGroup(code){
+  S.err="";
+  const r=await api("POST","/pair/accept",{json:{code:code.toUpperCase()}});
+  if(r.status!==200){
+    const map={invalid_code:"Código inválido.",already_member:"Ya estás en ese grupo.",vault_full:"Ese grupo está completo.",max_vaults:"Llegaste al máximo de grupos."};
+    S.err=map[r.data.error]||("No se pudo unir ("+(r.data.error||r.status)+")."); return render();
+  }
+  currentVaultId=r.data.vaultId; dek=null;
+  await refresh();
+}
+function enterGroup(id){ currentVaultId=id; dek=null; S.inviteCode=null; refresh(); }
+function leaveToGroups(){ currentVaultId=null; dek=null; S.inviteCode=null; S.vault=null; refresh(); }
+// Obtener (y mostrar) el código para sumar gente al grupo actual.
+async function showInviteCode(){
+  const r=await api("GET","/vaults/"+currentVaultId+"/invite");
+  if(r.status===200){ S.inviteCode=r.data.inviteCode; render(); }
+  else { S.err = r.data.error==="vault_full"?"El grupo está completo.":"No se pudo obtener el código."; render(); }
+}
+let lastSig="";
+function stateSig(){
+  return JSON.stringify([S.screen,!!dek,currentVaultId,S.vault&&S.vault.status,S.members.length,
+    S.vaults.map(v=>v.id+v.memberCount),
+    S.items.map(i=>i.id+i.status+i.confirmedByMe+i.confirmations+(i.deleteAt?"D":"")),(S.alerts||[]).length,S.needsRecovery,!!S.phrase,S.inviteCode,S.err,(S.pending||[]).map(p=>p.userId)]);
+}
+async function refresh(opts={}){
+  if(!LS.t){ S.screen="onboarding"; return render(); }
+  if(S.needsRecovery){ S.screen="restore"; return maybeRender(opts); }
+  if(S.phrase){ S.screen="phrase"; return maybeRender(opts); }
+  // 1) Lista de grupos
+  const gv=await api("GET","/vaults");
+  if(gv.status===401){ LS.t=null; LS.r=null; dek=null; S.vault=null; currentVaultId=null; S.screen="onboarding"; return render(); }
+  if(gv.status!==200){ if(!opts.poll) render(); return; }
+  S.vaults=gv.data.vaults||[];
+  // 2) ¿Estoy dentro de un grupo válido?
+  if(!currentVaultId || !S.vaults.find(v=>v.id===currentVaultId)){
+    currentVaultId=null; dek=null; S.vault=null; S.screen="groups"; return maybeRender(opts);
+  }
+  // 3) Detalle del grupo actual
+  const r=await api("GET",vp("/vault"));
+  if(r.status!==200){ currentVaultId=null; S.screen="groups"; return maybeRender(opts); }
+  S.me=r.data.me||S.me; S.vault=r.data.vault; S.items=r.data.items||[]; S.members=r.data.members||[]; S.alerts=r.data.alerts||[];
+  await syncKeys();
+  if(S.vault.status==="destroyed"){ currentVaultId=null; S.vault=null; S.screen="groups"; }
+  else if(S.vault.status==="pending_destroy"){ S.screen="pending"; startCountdown(); }
+  else if(S.members.length<2){ S.screen="invite"; }   // grupo de 1: mostrar código para sumar gente
+  else { S.screen="vault"; }
+  maybeRender(opts);
+}
+function maybeRender(opts){
+  const sig=stateSig();
+  if(opts && opts.poll && sig===lastSig) return;
+  lastSig=sig; render();
+}
+async function syncKeys(){
+  if(!S.vault || S.vault.status==="destroyed"){ dek=null; return; }
+  if(!dek){
+    const r=await api("GET",vp("/vault/key"));
+    if(r.status===200 && r.data.wrappedDek){ try{ dek=await C.open(r.data.wrappedDek, LS.priv, LS.pub); }catch{} }
+  }
+  // Quien espera la clave NO la recibe sola: alguien del grupo tiene que darle acceso a mano.
+  S.pending=[];
+  if(dek){
+    const m=await api("GET",vp("/vault/members"));
+    S.pending=(m.data.members||[]).filter(mem=>mem.userId!==S.me && !mem.hasKey && mem.publicKey);
+  }
+}
+async function grantKey(userId){
+  const mem=(S.pending||[]).find(m=>m.userId===userId); if(!mem||!dek) return;
+  await api("POST",vp("/vault/keys"),{json:{forUserId:mem.userId,wrappedDek:await C.seal(dek,mem.publicKey)}});
+  await refresh();
+}
+// Captura desde la CÁMARA dentro de la app (la foto se crea acá, no se carga una existente).
+async function openCamera(){
+  if(!dek){ S.err="Esperando la clave de la bóveda…"; return render(); }
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}); }
+  catch(e){ S.err="No se pudo acceder a la cámara: "+e.message+". Dale permiso de cámara al navegador."; return render(); }
+  const m=document.createElement("div"); m.className="modal";
+  m.innerHTML=`<div class="center" style="width:100%;max-width:420px">
+     <video id="cam-v" autoplay playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
+     <div class="row" style="margin-top:10px">
+       <button class="ghost" id="cam-x">Cancelar</button>
+       <button class="primary" id="cam-c">📸 Capturar</button>
+     </div>
+     <div class="muted" style="margin-top:8px">Se cifra y sube directo. No se guarda en tu galería.</div>
+   </div>`;
+  document.body.appendChild(m);
+  const v=m.querySelector("#cam-v"); v.srcObject=stream;
+  const stop=()=>{ stream.getTracks().forEach(t=>t.stop()); m.remove(); };
+  m.querySelector("#cam-x").onclick=stop;
+  m.querySelector("#cam-c").onclick=async()=>{
+    const cv=document.createElement("canvas"); cv.width=v.videoWidth||640; cv.height=v.videoHeight||480;
+    cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
+    const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.9));
+    stop();
+    const bytes=new Uint8Array(await blob.arrayBuffer());
+    await api("POST",vp("/vault/items"),{raw:await C.encryptPhoto(dek,bytes)});
+    await refresh();
+  };
+}
+async function confirm(id){ await api("POST",vp(`/vault/items/${id}/confirm`)); await refresh(); }
+async function view(id){
+  if(!dek) return;
+  const r=await api("GET",vp(`/vault/items/${id}/content`)); if(r.status!==200) return;
+  S.viewingId=id; S.viewingBytes=await C.decryptPhoto(dek, r.data); render();   // se dibuja en canvas
+}
+async function deleteItem(id){
+  await api("DELETE",vp(`/vault/items/${id}`));   // gracia de 60s por defecto
+  S.viewingBytes=null; S.viewingId=null;
+  document.querySelectorAll(".modal").forEach(m=>m.remove());
+  await refresh();
+}
+async function cancelDelete(id){ await api("POST",vp(`/vault/items/${id}/delete/cancel`)); await refresh(); }
+async function clearAll(){ await api("POST",vp("/vault/clear"),{json:{graceSeconds:60}}); await refresh(); }
+async function cancelClear(){ await api("POST",vp("/vault/clear/cancel")); await refresh(); }
+// Subir desde la galería (solo lectura; el navegador no da acceso de escritura). Se cifra antes de subir.
+async function uploadFromGallery(file){
+  if(!dek){ S.err="Esperando la clave del grupo…"; return render(); }
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  await api("POST",vp("/vault/items"),{raw:await C.encryptPhoto(dek,bytes)});
+  await refresh();
+}
+async function destroy(grace){ await api("POST",vp("/vault/destroy"),{json:{graceSeconds:grace?60:0}}); dek=grace?dek:null; await refresh(); }
+async function cancelDestroy(){ await api("POST",vp("/vault/destroy/cancel")); await refresh(); }
+function logout(){ if(LS.r) api("POST","/auth/logout",{json:{refreshToken:LS.r}}); LS.t=null;LS.r=null; dek=null; currentVaultId=null; S.vault=null; S.vaults=[]; S.inviteCode=null; S.screen="onboarding"; render(); }
+
+let countdownTimer=null;
+function startCountdown(){
+  clearInterval(countdownTimer);
+  countdownTimer=setInterval(()=>{
+    if(!S.vault||S.vault.status!=="pending_destroy"){clearInterval(countdownTimer);return;}
+    const left=Math.max(0,Math.round((S.vault.destroyAt/1000)-Date.now()/1000));
+    document.getElementById("cd") && (document.getElementById("cd").textContent=left>0?left:"Borrando…");
+    if(left<=0){clearInterval(countdownTimer);refresh();}
+  },500);
+}
+
+// ---------- render ----------
+const el=document.getElementById("app");
+function h(html){ el.innerHTML=html; }
+function render(){
+  clearInterval(pollTimer); pollTimer=null;   // detener cualquier refresco previo
+  clearInterval(tickTimer); tickTimer=null;
+  if(S.screen==="loading"){ h(`<div class="card center"><div class="muted">Cargando…</div></div>`); return; }
+  if(S.screen==="onboarding") return renderOnboarding();
+  if(S.screen==="login") return renderLogin();
+  if(S.screen==="forgot") return renderForgot();
+  if(S.screen==="verify") return renderVerify();
+  if(S.screen==="phrase") return renderPhrase();
+  if(S.screen==="restore") return renderRestore();
+  if(S.screen==="groups") return renderGroups();
+  if(S.screen==="invite") return renderInvite();
+  if(S.screen==="vault") return renderVault();
+  if(S.screen==="pending") return renderPending();
+  if(S.screen==="destroyed") return renderDestroyed();
+}
+
+function renderOnboarding(){
+  h(`<div class="center"><div class="logo">💞</div><h1>Bóveda</h1></div>
+   <div class="card">
+     <p class="muted">Bóveda íntima cifrada de extremo a extremo. Las fotos nunca salen de la app sin cifrar. Si se separan, cualquiera puede borrarlas para los dos.</p>
+     <input id="email" type="email" placeholder="Tu email">
+     <input id="pass" type="password" placeholder="Contraseña (mín. 8 caracteres)">
+     <label class="muted">Fecha de nacimiento</label>
+     <input id="dob" type="date">
+     <div class="err">${S.err}</div>
+     <button class="primary" id="go">Crear cuenta</button>
+     <button class="link" id="tologin" style="margin:12px auto 0;display:block">¿Ya tenés cuenta? Iniciar sesión</button>
+   </div>`);
+  document.getElementById("go").onclick=()=>{
+    const e=document.getElementById("email").value.trim(); const p=document.getElementById("pass").value; const d=document.getElementById("dob").value;
+    if(e&&p&&d) register(e,p,d); else S.err="Completá email, contraseña y fecha.", render();
+  };
+  document.getElementById("tologin").onclick=()=>{ S.err=""; S.screen="login"; render(); };
+}
+function renderVerify(){
+  h(`<div class="center"><div class="logo">✉️</div><h1>Verificá tu email</h1></div>
+   <div class="card">
+     <p class="muted">Te enviamos un código de 6 dígitos a <b>${S.pendingEmail||""}</b>. Ingresalo para activar tu cuenta.</p>
+     ${S.devCode?`<p class="muted">Modo prueba (sin email configurado). Tu código es: <b style="font-family:monospace">${S.devCode}</b></p>`:""}
+     <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
+     <div class="err">${S.err}</div>
+     <button class="primary" id="go">Verificar</button>
+     <button class="link" id="resend" style="margin:12px auto 0;display:block">Reenviar código</button>
+   </div>`);
+  document.getElementById("go").onclick=()=>{ const c=document.getElementById("code").value.trim(); if(c) verifyCode(c); };
+  document.getElementById("resend").onclick=resendCode;
+}
+function renderLogin(){
+  h(`<div class="center"><div class="logo">💞</div><h1>Iniciar sesión</h1></div>
+   <div class="card">
+     <input id="email" type="email" placeholder="Tu email">
+     <input id="pass" type="password" placeholder="Contraseña">
+     <div class="err">${S.err}</div>
+     <button class="primary" id="go">Entrar</button>
+     <button class="link" id="toforgot" style="margin:12px auto 0;display:block">¿Olvidaste tu contraseña?</button>
+     <button class="link" id="toreg" style="margin:8px auto 0;display:block">¿No tenés cuenta? Crear una</button>
+   </div>`);
+  document.getElementById("go").onclick=()=>{ const e=document.getElementById("email").value.trim(); const p=document.getElementById("pass").value; if(e&&p) login(e,p); };
+  document.getElementById("toreg").onclick=()=>{ S.err=""; S.screen="onboarding"; render(); };
+  document.getElementById("toforgot").onclick=()=>{ S.err=""; S.resetSent=false; S.resetEmail=document.getElementById("email").value.trim()||null; S.screen="forgot"; render(); };
+}
+// Recuperación de contraseña por email (paso 1: pedir código; paso 2: confirmar y cambiar).
+function renderForgot(){
+  h(`<div class="center"><div class="logo">🔑</div><h1>Recuperar contraseña</h1></div>
+   <div class="card">
+     ${!S.resetSent ? `
+       <p class="muted">Ingresá tu email y te enviamos un código para cambiar la contraseña.</p>
+       <input id="email" type="email" placeholder="Tu email" value="${S.resetEmail||""}">
+       <div class="err">${S.err}</div>
+       <button class="primary" id="go">Enviar código</button>
+     ` : `
+       <p class="muted">Ingresá el código que enviamos a <b>${S.resetEmail||""}</b> y tu nueva contraseña.</p>
+       ${S.resetDevCode?`<p class="muted">Modo prueba (sin email configurado). Tu código es: <b style="font-family:monospace">${S.resetDevCode}</b></p>`:""}
+       <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
+       <input id="newpass" type="password" placeholder="Nueva contraseña (mín. 8)">
+       <div class="err">${S.err}</div>
+       <button class="primary" id="go">Cambiar contraseña</button>
+       <button class="link" id="resend" style="margin:12px auto 0;display:block">Reenviar código</button>
+     `}
+     <button class="link" id="back" style="margin:12px auto 0;display:block">Volver a iniciar sesión</button>
+   </div>`);
+  document.getElementById("back").onclick=()=>{ S.err=""; S.resetSent=false; S.screen="login"; render(); };
+  if(!S.resetSent){
+    document.getElementById("go").onclick=()=>{ const e=document.getElementById("email").value.trim(); if(e) requestReset(e); };
+  } else {
+    document.getElementById("go").onclick=()=>{ const c=document.getElementById("code").value.trim(); const p=document.getElementById("newpass").value; if(c&&p) confirmReset(c,p); };
+    document.getElementById("resend").onclick=()=>requestReset(S.resetEmail);
+  }
+}
+function renderPhrase(){
+  h(`<div class="card center">
+     <div style="font-size:40px">🛡️</div>
+     <h2>Guardá tu frase de recuperación</h2>
+     <p class="muted">Es la ÚNICA forma de recuperar tu bóveda si perdés el acceso a este dispositivo. Anotala en un lugar seguro. Nadie más puede dártela.</p>
+     <div class="phrase">${S.phrase}</div>
+     <label class="muted"><input type="checkbox" id="saved" style="width:auto"> La guardé en un lugar seguro</label>
+     <button class="primary" id="cont" disabled>Continuar</button>
+   </div>`);
+  document.getElementById("saved").onchange=e=>document.getElementById("cont").disabled=!e.target.checked;
+  document.getElementById("cont").onclick=()=>{ S.phrase=null; refresh(); };
+}
+function renderRestore(){
+  h(`<div class="card center">
+     <div style="font-size:40px">🔑</div>
+     <h2>Restaurar acceso</h2>
+     <p class="muted">Este dispositivo no tiene tu clave. Ingresá tu frase de recuperación (12 palabras) para recuperar el acceso a tu bóveda.</p>
+     <textarea id="phrase" rows="3" placeholder="palabra1 palabra2 …"></textarea>
+     <div class="err">${S.err}</div>
+     <button class="primary" id="go">Restaurar</button>
+     <button class="link" id="lo">Cerrar sesión</button>
+   </div>`);
+  document.getElementById("go").onclick=()=>restore(document.getElementById("phrase").value);
+  document.getElementById("lo").onclick=logout;
+}
+// Lista de grupos + crear/unirse.
+function renderGroups(){
+  const items=S.vaults.map(v=>`<div class="card" data-gid="${v.id}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
+     <div><b>${v.name||"Grupo"}</b><div class="muted" style="font-size:12px">${v.memberCount}/${v.maxMembers} integrantes</div></div>
+     <span class="muted">›</span></div>`).join("");
+  h(`<div class="topbar"><h1>Tus grupos</h1><button class="link" id="lo">Salir</button></div>
+   ${items||'<p class="muted">Todavía no tenés grupos. Creá uno o unite con un código.</p>'}
+   <div class="card">
+     <p class="muted">Crear un grupo nuevo (pareja, familia, equipo…):</p>
+     <input id="gname" placeholder="Nombre del grupo" maxlength="40">
+     <button class="primary" id="create">Crear grupo</button>
+   </div>
+   <div class="card">
+     <p class="muted">…o unite a un grupo con su código:</p>
+     <input id="code" placeholder="CÓDIGO" style="text-transform:uppercase">
+     <button class="ghost" id="join">Unirme</button>
+   </div>
+   <div class="err">${S.err||""}</div>`);
+  el.querySelectorAll("[data-gid]").forEach(c=>c.onclick=()=>enterGroup(c.dataset.gid));
+  document.getElementById("create").onclick=()=>{ const n=document.getElementById("gname").value.trim(); if(n) createGroup(n); };
+  document.getElementById("join").onclick=()=>{ const c=document.getElementById("code").value.trim(); if(c) joinGroup(c); };
+  document.getElementById("lo").onclick=logout;
+}
+// Grupo con un solo integrante: mostrar el código para sumar gente.
+function renderInvite(){
+  h(`<div class="topbar"><h1>${S.vault?.name||"Grupo"}</h1><button class="link" id="back">‹ Grupos</button></div>
+   <div class="card center">
+     ${S.inviteCode?`<p class="muted">Compartí este código para que se sumen (hasta ${S.vault?.maxMembers||5}):</p><div class="code">${S.inviteCode}</div><span class="pill">Esperando a que se unan…</span>`
+       :`<button class="primary" id="inv">Mostrar código de invitación</button>`}
+   </div>
+   <div class="err">${S.err||""}</div>`);
+  const inv=document.getElementById("inv"); if(inv) inv.onclick=showInviteCode;
+  document.getElementById("back").onclick=leaveToGroups;
+  if(S.inviteCode){ pollTimer=setInterval(()=>refresh({poll:true}),3000); }
+}
+function renderVault(){
+  const now=Date.now();
+  const tiles=S.items.map(it=>{
+    if(it.deleteAt){   // borrado diferido en curso
+      const left=Math.max(0,Math.round((it.deleteAt/1000)-now/1000));
+      const mine=it.deletedBy===S.me;
+      return `<div class="tile" data-cancel="${mine?it.id:''}"><div class="ic">🗑️</div><div class="tag">Borrando ${left}s${mine?" · tocá para cancelar":""}</div></div>`;
+    }
+    const shared=it.status==="shared";
+    const tag=shared?"Compartida":(it.confirmedByMe?`Esperando (${it.confirmations}/${S.vault?.memberCount})`:"Confirmá para compartir");
+    return `<div class="tile" data-id="${it.id}" data-shared="${shared}"><div class="ic">${shared?"🔒":"🕓"}</div><div class="tag">${tag}</div></div>`;
+  }).join("");
+  h(`<div class="topbar"><h1>${S.vault?.name||"Grupo"}</h1><div><button class="link" id="set">Ajustes</button></div></div>
+   <div class="muted" style="font-size:12px;margin-bottom:8px">${S.vault?.memberCount||0} integrantes · <span class="link" id="back2">‹ Grupos</span> · <span class="link" id="addppl">Invitar</span></div>
+   ${S.alerts&&S.alerts.length?`<div class="banner">⚠️ Alguien del grupo intentó hacer una captura de pantalla.</div>`:""}
+   ${dek?"":`<div class="banner">Esperando la clave de cifrado. Pedile a alguien del grupo que abra la app y te dé acceso.</div>`}
+   ${(S.pending||[]).map(p=>`<div class="banner">Alguien se unió al grupo y espera la clave. Dale acceso solo si sabés quién es. <button class="primary" data-grant="${p.userId}">Dar acceso</button></div>`).join("")}
+   ${S.inviteCode?`<div class="card center"><p class="muted">Código para sumar gente:</p><div class="code">${S.inviteCode}</div></div>`:""}
+   <div class="grid">${tiles}
+     <div class="tile add" id="cam"><div class="ic">📷</div><div class="tag">Tomar foto</div></div>
+     <label class="tile add"><div class="ic">🖼️</div><div class="tag">Subir de galería</div><input id="gal" type="file" accept="image/*" style="display:none"></label>
+   </div>
+   <div class="err">${S.err}</div>`);
+  document.getElementById("cam").onclick=openCamera;
+  document.getElementById("gal").onchange=e=>{ if(e.target.files[0]) uploadFromGallery(e.target.files[0]); };
+  document.getElementById("set").onclick=renderSettings;
+  document.getElementById("back2").onclick=leaveToGroups;
+  document.getElementById("addppl").onclick=showInviteCode;
+  el.querySelectorAll("[data-grant]").forEach(b=>b.onclick=()=>grantKey(b.dataset.grant));
+  el.querySelectorAll(".tile[data-id]").forEach(t=>t.onclick=()=>{
+    const id=t.dataset.id; if(t.dataset.shared==="true") view(id); else confirm(id);
+  });
+  el.querySelectorAll(".tile[data-cancel]").forEach(t=>{ if(t.dataset.cancel) t.onclick=()=>cancelDelete(t.dataset.cancel); });
+  pollTimer=setInterval(()=>refresh({poll:true}), 3000);
+  // Si hay borrados en curso, re-dibujar cada segundo para que el countdown avance (sin recargar datos).
+  if(S.items.some(i=>i.deleteAt)) tickTimer=setInterval(render, 1000);
+}
+function renderSettings(){
+  // "Borrando todas" = hay fotos y todas tienen borrado diferido programado.
+  const clearing = S.items.length>0 && S.items.every(i=>i.deleteAt);
+  const clearLeft = clearing ? Math.max(0, Math.round((Math.min(...S.items.map(i=>i.deleteAt))/1000)-Date.now()/1000)) : 0;
+  h(`<div class="topbar"><h1>Ajustes · ${S.vault?.name||""}</h1><button class="link" id="back">Volver</button></div>
+   <div class="card">
+     <p class="muted">🔒 Cifrado de extremo a extremo activo · el servidor nunca ve tus fotos.</p>
+     <label class="muted"><input type="checkbox" id="grace" checked style="width:auto"> Ventana de gracia (60s para cancelar)</label>
+     <div class="banner">Todo borrado es unilateral: no pide permiso a los demás. Hay 60s de gracia para cancelar.</div>
+   </div>
+   <div class="card">
+     <p class="muted">Borrar solo las fotos (el grupo sigue existiendo):</p>
+     ${clearing?`<span class="pill">Borrando todas las fotos… ${clearLeft}s</span><button class="ghost" id="cancelclear">Cancelar borrado de fotos</button>`
+       :`<button class="ghost" id="clearall">Borrar todas las fotos del grupo</button>`}
+     <p class="muted" style="margin-top:16px">Borrar el grupo entero (fotos + grupo):</p>
+     <button class="danger" id="del">Revocar y borrar todo el grupo</button>
+   </div>
+   <button class="link" id="lo" style="margin:14px auto;display:block">Cerrar sesión</button>`);
+  document.getElementById("back").onclick=()=>render();
+  document.getElementById("del").onclick=()=>{ if(confirm2()) destroy(document.getElementById("grace").checked); };
+  const ca=document.getElementById("clearall"); if(ca) ca.onclick=()=>{ if(confirm("¿Borrar TODAS las fotos del grupo? Tenés 60s para cancelar.")) { clearAll(); render(); } };
+  const cc2=document.getElementById("cancelclear"); if(cc2) cc2.onclick=cancelClear;
+  document.getElementById("lo").onclick=logout;
+}
+function confirm2(){ return window.confirm("¿Borrar todo el contenido compartido? Es irreversible y la otra persona perderá el acceso de inmediato."); }
+function renderPending(){
+  const iAmInitiator = S.vault && S.vault.destroyedBy===S.me;
+  h(`<div class="card center"><div style="font-size:40px">🗑️</div>
+     <div class="big" id="cd">…</div>
+     ${iAmInitiator
+       ? `<p class="muted">Se borrará todo el contenido para ambos. Podés cancelar dentro de la ventana de gracia.</p>
+          <button class="primary" id="cancel">Cancelar borrado</button>`
+       : `<p class="muted">La otra persona pidió borrar todo el contenido compartido. Va a desaparecer para ambos. Este borrado es unilateral y no se puede cancelar desde acá.</p>`}
+   </div>`);
+  const c=document.getElementById("cancel"); if(c) c.onclick=cancelDestroy;
+  startCountdown();
+  pollTimer=setInterval(()=>refresh({poll:true}),2000); // detectar cancelación/borrado del otro lado
+}
+function renderDestroyed(){
+  h(`<div class="card center"><div style="font-size:40px">🗑️</div>
+     <h2>El contenido ya no está disponible</h2>
+     <p class="muted">La bóveda fue borrada. Nadie puede ver ni recuperar las fotos.</p>
+     <button class="ghost" id="lo">Cerrar sesión</button></div>`);
+  document.getElementById("lo").onclick=logout;
+}
+
+// visor de imagen (modal)
+async function renderViewer(){
+  if(!S.viewingBytes) return;
+  if(document.getElementById("viewer-modal")) return;   // ya está abierto (evita duplicados por el refresco)
+  const m=document.createElement("div"); m.className="modal"; m.id="viewer-modal";
+  m.innerHTML=`<div class="center" style="width:100%;max-width:420px">
+     <canvas id="v-cv" style="max-width:100%;max-height:70vh;border-radius:12px"></canvas><br>
+     <span class="pill">👁️ Solo ver — sin descargar ni compartir</span>
+     <div class="muted" style="font-size:11px;margin-top:6px">No se puede guardar ni copiar. En la app móvil, las capturas están bloqueadas.</div>
+     <div class="row" style="margin-top:12px">
+       <button class="ghost" id="v-x">Cerrar</button>
+       <button class="danger" id="v-del">Borrar esta foto</button>
+     </div>
+   </div>`;
+  m.oncontextmenu=e=>{ e.preventDefault(); return false; };   // sin menú "Guardar imagen"
+  const close=()=>{ S.viewingBytes=null; S.viewingId=null; m.remove(); };
+  m.onclick=e=>{ if(e.target===m) close(); };
+  document.body.appendChild(m);
+  // Dibujar en canvas (no hay <img> ni URL: dificulta guardar). El SO igual puede capturar pantalla.
+  const bmp=await createImageBitmap(new Blob([S.viewingBytes]));
+  const cv=document.getElementById("v-cv"); if(cv){ cv.width=bmp.width; cv.height=bmp.height; cv.getContext("2d").drawImage(bmp,0,0); }
+  m.querySelector("#v-x").onclick=close;
+  m.querySelector("#v-del").onclick=()=>{ if(confirm("¿Borrar esta foto para todos? No se puede deshacer.")) deleteItem(S.viewingId); };
+}
+const _render=render; render=function(){ _render(); renderViewer(); };
+
+// ---------- aviso informativo de almacenamiento (no es consentimiento: solo uso técnico) ----------
+(function(){
+  const K="aviso_cookies_visto";
+  try{ if(localStorage.getItem(K)) return; }catch(e){}
+  const n=document.createElement("div");
+  n.className="cookie-note"; n.setAttribute("role","region"); n.setAttribute("aria-label","Aviso de almacenamiento");
+  n.innerHTML='<div>Esta web guarda en tu navegador solo datos técnicos imprescindibles para mantener tu sesión. No usamos cookies de publicidad ni de seguimiento. <a href="/cookies">Más información</a></div><button type="button" class="primary">Entendido</button>';
+  const b=n.querySelector("button");
+  b.onclick=()=>{ try{ localStorage.setItem(K,"1"); }catch(e){} n.remove(); };
+  n.addEventListener("keydown",e=>{ if(e.key==="Escape") b.click(); });
+  document.body.appendChild(n);
+})();
+
+// ---------- arranque ----------
+(async()=>{ if(LS.t){ await refresh(); } else { S.screen="onboarding"; render(); } })();
+</script>
+</body>
+</html>

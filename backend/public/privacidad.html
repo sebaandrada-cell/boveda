@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Política de Privacidad — Bóveda</title>
+<style>
+  :root { --fg:#1a1a2e; --muted:#555; --accent:#d6336c; --bg:#ffffff; --box:#f7f7fb; --border:#e3e3ee; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+         line-height:1.6; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.9rem; line-height:1.25; margin:.2em 0 .1em; }
+  h2 { font-size: 1.25rem; margin: 2em 0 .4em; padding-top:.3em; border-top:1px solid var(--border); }
+  h3 { font-size: 1.05rem; margin: 1.3em 0 .2em; }
+  p, li { color: var(--fg); }
+  .muted { color: var(--muted); }
+  .lead { font-size: 1.05rem; }
+  a { color: var(--accent); }
+  code { background:var(--box); padding:.1em .35em; border-radius:4px; font-size:.92em; }
+  .box { background:var(--box); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin:1em 0; }
+  table { border-collapse: collapse; width:100%; margin:1em 0; font-size:.95rem; }
+  th, td { border:1px solid var(--border); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--box); }
+  .updated { color:var(--muted); font-size:.95rem; }
+  footer { margin-top:3em; padding-top:1em; border-top:1px solid var(--border); color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted"><a href="/privacy">English version</a></p>
+  <h1>Política de Privacidad — Bóveda</h1>
+  <p class="updated">Última actualización: 30 de junio de 2026 · Vigente desde: 30 de junio de 2026</p>
+
+  <p class="lead">Bóveda es una aplicación para compartir fotos privadas dentro de un grupo cerrado y pequeño de personas (entre 2 y 5). Está diseñada con <strong>cifrado de extremo a extremo (E2EE)</strong> y es <strong>exclusivamente para personas mayores de 18 años</strong>. Esta política explica qué datos tratamos, con qué finalidad, con quién se comparten y qué derechos tenés.</p>
+
+  <div class="box">
+    <strong>Responsable del tratamiento:</strong> Noviembrepunk (Sebastián Andrada, responsable individual).<br>
+    <strong>Contacto de privacidad:</strong> <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a><br>
+    <strong>Aplicación:</strong> Bóveda (Android).
+  </div>
+
+  <h2>1. Principios de diseño que afectan tu privacidad</h2>
+  <ul>
+    <li><strong>Cifrado de extremo a extremo (E2EE):</strong> tus fotos se cifran en tu dispositivo antes de subirse. Nuestro servidor solo almacena y mueve contenido ya cifrado y <strong>no puede ver ni descifrar tus imágenes</strong>. Las claves para descifrar nunca están disponibles para nosotros en forma utilizable.</li>
+    <li><strong>Minimización de datos:</strong> recogemos lo mínimo necesario para que la app funcione.</li>
+    <li><strong>Borrado real (crypto-shredding):</strong> cualquier integrante puede borrar fotos de forma unilateral, sin pedir permiso, con una <strong>ventana de gracia de 60 segundos</strong> para deshacer. Al destruir un grupo se eliminan las claves cifradas y los archivos, dejando el contenido <strong>irrecuperable</strong>.</li>
+    <li><strong>Sin publicidad ni venta de datos:</strong> no mostramos anuncios, no usamos rastreadores publicitarios y no vendemos ni alquilamos datos personales.</li>
+  </ul>
+
+  <h2>2. Datos que tratamos</h2>
+  <p>Tratamos los siguientes datos:</p>
+
+  <table>
+    <thead>
+      <tr><th>Dato</th><th>Para qué</th><th>Detalle</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Dirección de email</td>
+        <td>Crear tu cuenta, identificarte, iniciar sesión y enviarte el código de verificación</td>
+        <td>Es tu identificador de cuenta.</td>
+      </tr>
+      <tr>
+        <td>Contraseña</td>
+        <td>Autenticación con email y contraseña</td>
+        <td>Nunca se guarda en claro: se almacena solo un <em>hash</em> (scrypt). No podemos recuperar tu contraseña.</td>
+      </tr>
+      <tr>
+        <td>Verificación de edad (18+)</td>
+        <td>Cumplir el requisito legal de impedir el acceso a menores</td>
+        <td>Actualmente la edad se declara por vos al registrarte. Guardamos solo el <strong>veredicto</strong> (mayor de 18: sí/no) y el método; <strong>no almacenamos tu fecha de nacimiento</strong>.</td>
+      </tr>
+      <tr>
+        <td>Código de verificación de email</td>
+        <td>Confirmar que el email es tuyo</td>
+        <td>Código temporal de un solo uso con expiración.</td>
+      </tr>
+      <tr>
+        <td>Claves de cifrado (E2EE)</td>
+        <td>Cifrar y descifrar contenido en tus dispositivos</td>
+        <td>Guardamos tu <strong>clave pública</strong> y tus claves privadas <strong>envueltas (cifradas)</strong> con tu contraseña o tu frase de recuperación. El servidor no puede usarlas para descifrar.</td>
+      </tr>
+      <tr>
+        <td>Tokens de sesión</td>
+        <td>Mantener tu sesión y poder cerrarla/revocarla</td>
+        <td>De los <em>refresh tokens</em> guardamos solo su <em>hash</em>.</td>
+      </tr>
+      <tr>
+        <td>Grupos y membresías</td>
+        <td>Gestionar tus grupos (bóvedas), integrantes e invitaciones</td>
+        <td>Nombre del grupo, quiénes lo integran y códigos de invitación.</td>
+      </tr>
+      <tr>
+        <td>Fotos / imágenes</td>
+        <td>La función principal: compartirlas dentro del grupo</td>
+        <td>Se suben <strong>cifradas de extremo a extremo</strong>. El servidor guarda únicamente el contenido cifrado y metadatos técnicos (identificador, tipo de archivo, estado, fechas, quién la subió y quién pidió su borrado). <strong>No vemos la imagen.</strong></td>
+      </tr>
+      <tr>
+        <td>Confirmaciones de consentimiento</td>
+        <td>Registrar que todos los integrantes marcaron una foto como íntima/privada antes de compartirla</td>
+        <td>Refuerza el consentimiento mutuo.</td>
+      </tr>
+      <tr>
+        <td>Alertas de captura de pantalla</td>
+        <td>Avisar al grupo cuando un dispositivo detecta una captura de pantalla</td>
+        <td>Se registra el evento (grupo, usuario y momento), no el contenido.</td>
+      </tr>
+      <tr>
+        <td>Datos técnicos de conexión</td>
+        <td>Operar y proteger el servicio (seguridad, diagnóstico)</td>
+        <td>Registros mínimos del servidor (p. ej. método y ruta de la petición, código de respuesta, marca de tiempo y, según el proveedor de hosting, la dirección IP).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Datos de categoría especial</h3>
+  <p>Las fotos íntimas son <strong>datos personales de categoría especial</strong> (relativos a la vida sexual). Su tratamiento se basa en tu <strong>consentimiento explícito</strong>, que otorgás al usar la app para compartir ese contenido. Podés retirar el consentimiento en cualquier momento borrando las fotos, saliendo del grupo o eliminando tu cuenta.</p>
+
+  <h2>3. Inicio de sesión con Google o Apple (SSO)</h2>
+  <p>Si elegís "Continuar con Google" o "Continuar con Apple", el proveedor te autentica y nos entrega un <em>token</em> firmado del que obtenemos tu <strong>email verificado</strong> (con el mínimo de datos). No recibimos tu contraseña de Google/Apple. El uso de esos servicios se rige también por las políticas de privacidad de Google y de Apple, respectivamente.</p>
+
+  <h2>4. Permisos del dispositivo</h2>
+  <ul>
+    <li><strong>Internet:</strong> para comunicar la app con el servidor.</li>
+    <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería. No accedemos a tu galería completa.</li>
+  </ul>
+  <p class="muted">No solicitamos permisos de ubicación, contactos, micrófono ni acceso a tus archivos personales.</p>
+
+  <h2>5. Con quién se comparten los datos</h2>
+  <p>No vendemos datos. Compartimos lo estrictamente necesario con proveedores que actúan como encargados de tratamiento por nuestra cuenta, y con autoridades cuando la ley lo exige:</p>
+  <ul>
+    <li><strong>Proveedor de alojamiento (hosting):</strong> ejecuta el servidor y almacena los datos (incluido el contenido cifrado que no puede descifrar).</li>
+    <li><strong>Google y Apple:</strong> solo si usás el inicio de sesión con esos proveedores.</li>
+    <li><strong>Proveedor de envío de email (SMTP):</strong> para entregarte el código de verificación.</li>
+    <li><strong>Proveedor de verificación de edad/identidad:</strong> si en el futuro se integra uno para reforzar la verificación 18+. En ese caso, conservaríamos solo el veredicto y un identificador de verificación, no tus documentos ni datos biométricos.</li>
+    <li><strong>Autoridades competentes:</strong> cuando exista una obligación legal o una orden válida.</li>
+  </ul>
+
+  <h2>6. Transferencias internacionales</h2>
+  <p>Según la ubicación de nuestros proveedores de hosting y servicios, tus datos pueden tratarse en países distintos al tuyo. Cuando corresponda, nos apoyamos en las garantías previstas por la normativa aplicable (por ejemplo, cláusulas contractuales tipo).</p>
+
+  <h2>7. Conservación y borrado</h2>
+  <ul>
+    <li>Conservamos los datos de tu cuenta mientras la cuenta exista.</li>
+    <li>Las fotos se eliminan cuando vos o cualquier integrante las borran (tras la ventana de gracia de 60 segundos) o cuando se destruye el grupo. El borrado implica <strong>crypto-shredding</strong>: el contenido queda irrecuperable.</li>
+    <li>Los códigos de verificación y los tokens caducan automáticamente.</li>
+    <li>Podés solicitar la eliminación de tu cuenta y de los datos asociados escribiéndonos al contacto de privacidad.</li>
+  </ul>
+
+  <h2>8. Tus derechos</h2>
+  <p>Según tu país (por ejemplo, GDPR en la UE/EEE, UK GDPR en el Reino Unido, LGPD en Brasil, Ley 25.326 en Argentina, CCPA/CPRA en California), podés tener derecho a: acceder a tus datos, rectificarlos, suprimirlos, oponerte o limitar su tratamiento, portarlos y retirar tu consentimiento. Para ejercerlos, escribí a <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>. También podés presentar una reclamación ante la autoridad de control de tu país.</p>
+
+  <h2>9. Menores de edad</h2>
+  <p>Bóveda es <strong>solo para mayores de 18 años</strong>. No está dirigida a menores y no recogemos conscientemente datos de personas menores de 18. Si detectamos una cuenta de un menor, la cerramos.</p>
+
+  <h2>10. Seguridad</h2>
+  <p>Aplicamos cifrado en tránsito (HTTPS), cifrado de extremo a extremo del contenido, almacenamiento de contraseñas solo como <em>hash</em> y límites de uso. Ningún sistema es 100% infalible, pero el diseño E2EE reduce al mínimo lo que un atacante o el propio operador podrían ver.</p>
+  <div class="box">
+    <strong>Aviso honesto sobre capturas de pantalla:</strong> ninguna app puede impedir por completo que otra persona fotografíe la pantalla con una segunda cámara. La app aplica las protecciones disponibles del sistema (en Android, marca de ventana segura; en iOS, detección de capturas y aviso al grupo), pero estas medidas no son infalibles. Compartí contenido solo con personas en las que confíes.
+  </div>
+
+  <h2>11. Cambios en esta política</h2>
+  <p>Podemos actualizar esta política. Publicaremos la versión vigente en esta misma dirección y, si los cambios son importantes, procuraremos avisarte dentro de la app. La fecha de "última actualización" indica la versión actual.</p>
+
+  <h2>12. Contacto</h2>
+  <p>Por cualquier consulta sobre privacidad o para ejercer tus derechos: <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>.</p>
+
+  <footer>
+    Bóveda · Política de Privacidad · 30 de junio de 2026
+  </footer>
+</main>
+</body>
+</html>

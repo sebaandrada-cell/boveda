@@ -1,0 +1,39 @@
+# docker-compose.yml — Alternativa VPS: backend + Caddy como reverse proxy con HTTPS automatico.
+# Caddy obtiene y renueva certificados TLS de Let's Encrypt solo (sin configuracion manual).
+# Uso: ver docs/DEPLOY.md (seccion "Opcion B: VPS").
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Definir MASTER_KEY en un archivo .env junto a este compose (NO commitear).
+      - MASTER_KEY=${MASTER_KEY}
+      - JWT_SECRET=${JWT_SECRET}
+      - PORT=3000
+      - DB_PATH=/data/app.db
+      - BLOB_DIR=/data/blobs
+    volumes:
+      - parejas_data:/data
+    expose:
+      - "3000"          # solo interno; Caddy publica al exterior
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+volumes:
+  parejas_data:
+  caddy_data:
+  caddy_config:

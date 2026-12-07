@@ -1,0 +1,90 @@
+# Especificación de interoperabilidad E2EE
+
+Las tres plataformas (servidor de referencia en Node, iOS, Android) deben producir bytes idénticos para interoperar. La implementación canónica está en `backend/reference/clientcrypto.mjs` y verificada por `backend/test/e2e.mjs`.
+
+## Primitivas
+
+- **Acuerdo de claves:** X25519 (Curve25519 ECDH).
+- **Derivación:** HKDF-SHA256.
+- **Cifrado simétrico:** AES-256-GCM.
+- **Codificación en tránsito/almacenamiento:** Base64 estándar para claves y DEK envueltas; los blobs de foto van como bytes crudos (`application/octet-stream`).
+
+## Claves de usuario
+
+Cada usuario genera un par X25519. La clave privada **nunca** sale del dispositivo (Keychain en iOS, Keystore/EncryptedSharedPreferences en Android). La pública se sube al servidor como Base64 de los 32 bytes crudos (en JWK X25519 es el campo `x`, convertido de base64url a base64 estándar).
+
+## DEK (Data Encryption Key)
+
+Clave AES-256 (32 bytes aleatorios) por bóveda, generada en el cliente. Cifra cada foto.
+
+## Sellado de la DEK para una clave pública (sealed-box)
+
+Para entregar la DEK a un integrante con clave pública `R` (32 bytes):
+
+```
+(e, E)  = par X25519 efímero (privada e, pública E de 32 bytes)
+shared  = X25519(e, R)                                   // 32 bytes
+K       = HKDF-SHA256(ikm = shared,
+                      salt = E || R,                     // 64 bytes
+                      info = "AppParejas-seal-v1",
+                      length = 32)
+iv      = 12 bytes en cero                               // seguro: K es única por sello
+ct,tag  = AES-256-GCM(key = K, iv = iv, plaintext = DEK)
+sealed  = E(32) || iv(12) || tag(16) || ct(32)           // total 92 bytes
+```
+
+`sealed` se envía al servidor como Base64. El destinatario lo abre con su clave privada `r` recomputando `shared = X25519(r, E)` y la misma `K` (usando su propia pública como `R`).
+
+## Cifrado de foto con la DEK
+
+```
+iv      = 12 bytes aleatorios
+ct,tag  = AES-256-GCM(key = DEK, iv = iv, plaintext = foto)
+blob    = iv(12) || tag(16) || ct
+```
+
+`blob` se sube como `application/octet-stream`. El servidor lo guarda y lo devuelve sin tocarlo.
+
+## Notas por plataforma
+
+- **iOS (CryptoKit):** `Curve25519.KeyAgreement` para X25519; `HKDF<SHA256>` con `salt`/`info`; `AES.GCM` con nonce explícito. Atención al orden `tag`/`ct`: CryptoKit usa `combined = nonce + ct + tag`; al construir/parsear el formato de esta spec hay que reordenar a `iv || tag || ct`.
+- **Android:** X25519 vía `java.security`/Tink, HKDF-SHA256, AES-GCM (`javax.crypto.Cipher` con `GCMParameterSpec`). El `tag` de GCM va al final en Java; reordenar a `iv || tag || ct`.
+- **GCM tag:** 16 bytes (128 bits) en las tres plataformas.
+
+## Vectores de prueba (para validar iOS y Android contra el Node de referencia)
+
+Útiles como tests unitarios en las apps nativas. Todos en hex salvo el sellado en Base64.
+
+**Cifrado de foto (AES-256-GCM, IV fijo de ceros solo para el vector):**
+
+```
+DEK   = 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+blob  = 000000000000000000000000a6595d1c67f64219a7b1455721d62452ad9d46c1f579866cfe   (iv|tag|ct)
+plano = "foto-demo"
+```
+`decryptPhoto(DEK, blob)` debe dar `"foto-demo"`.
+
+**Sealed-box (abrir una DEK sellada con la clave privada del destinatario):**
+
+```
+recipiente_priv (d) = a0de07f704ba0c0cce59dc6a45c92825dfa222f377b44e6352b80d993778b77d
+recipiente_pub      = 857b32dbea5ee3cd9a2e59db91a7e9a9856e6f8f0baa67921625b19800e90a7e
+sealed_b64          = m0N5TTSqnnyVYA+ofMezQkuT+DnKWV72jUxnKZf1kCgAAAAAAAAAAAAAAABtG0dLW4ne6GXwTAdmN8FJPvRseYpdTzQoU7kCxkC9pwyv+98/o8kXuWcTncglmlI=
+```
+`open(sealed_b64, recipiente_priv)` debe devolver la DEK del vector de foto. (El sellado no es determinista por la clave efímera; este blob fue generado una vez con la implementación de referencia.)
+
+## Recuperación de cuenta (frase de recuperación)
+
+Para no perder el acceso si se pierde el dispositivo, el cliente puede subir su **clave privada envuelta** con una frase de recuperación. El servidor la guarda pero no puede abrirla.
+
+```
+secreto   = 16 bytes aleatorios         // se muestra al usuario como 12 palabras BIP39
+wrapKey   = HKDF-SHA256(ikm = secreto, salt = "AppParejas-recovery-v1", info = "", len = 32)
+wrappedPriv = iv(12) | tag(16) | AES-256-GCM(wrapKey, iv, privadaX25519_32)
+```
+
+`wrappedPriv` (Base64) se sube con `POST /auth/recovery`. En un dispositivo nuevo: el usuario inicia sesión, baja `wrappedPriv` con `GET /auth/recovery`, ingresa la frase → deriva `wrapKey` → desenvuelve la clave privada → recupera el acceso a todas las DEK existentes. La codificación de los 16 bytes a 12 palabras es estándar BIP39 (capa de UX; usar una librería BIP39 en cada plataforma).
+
+## Por qué el borrado sigue siendo irreversible
+
+El servidor solo guarda las DEK **envueltas** (una por integrante) y los blobs cifrados. El borrado elimina todas las DEK envueltas y los blobs. Sin ninguna DEK envuelta, ningún cliente puede volver a derivar la DEK → el contenido es irrecuperable (crypto-shredding), incluso si un blob sobreviviera en un backup.

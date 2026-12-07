@@ -1,0 +1,127 @@
+// db.js — Persistencia con node:sqlite (incluido en Node >= 22.5, flag --experimental-sqlite).
+// Guarda SOLO metadatos (cuentas, bovedas, items, claves envueltas). Las fotos van al object store.
+
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, "..", "data", "app.db");
+
+import fs from "node:fs";
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+
+export const db = new DatabaseSync(DB_PATH);
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id          TEXT PRIMARY KEY,
+    email       TEXT UNIQUE NOT NULL,
+    password_hash TEXT,                         -- scrypt "salt:hash" (autenticacion)
+    public_key  TEXT,                           -- clave publica X25519 (base64). E2EE: el cliente la sube.
+    email_verified INTEGER NOT NULL DEFAULT 0,  -- verificacion de email (codigo enviado por correo)
+    verify_code TEXT,                           -- codigo de verificacion vigente
+    verify_expires INTEGER,                      -- epoch ms de expiracion del codigo
+    age_verified INTEGER NOT NULL DEFAULT 0,    -- verificacion de edad (requisito legal)
+    age_method  TEXT,                           -- 'self_dob' | 'provider:<nombre>' (metodo de verificacion)
+    wrapped_private_key TEXT,                   -- clave privada envuelta con la FRASE de recuperacion (E2EE)
+    wrapped_private_key_pw TEXT,                -- clave privada envuelta con la CONTRASEÑA (login en otro dispositivo)
+    pw_salt     TEXT,                           -- salt para derivar (en el cliente) la clave que envuelve con la contraseña
+    created_at  INTEGER NOT NULL
+  );
+
+  -- Refresh tokens: se guarda SOLO el hash. Permite renovar el access token y revocar sesiones.
+  CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash  TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    expires_at  INTEGER NOT NULL,            -- epoch segundos
+    created_at  INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS vaults (
+    id           TEXT PRIMARY KEY,
+    name         TEXT,                        -- nombre del grupo (ej. "Pareja", "Familia", "Equipo")
+    status       TEXT NOT NULL DEFAULT 'active', -- active | pending_destroy | destroyed
+    destroy_at   INTEGER,                     -- epoch ms cuando se ejecuta el borrado (ventana de gracia)
+    destroyed_by TEXT,
+    created_at   INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS vault_members (
+    vault_id  TEXT NOT NULL,
+    user_id   TEXT NOT NULL,
+    PRIMARY KEY (vault_id, user_id)
+  );
+
+  -- E2EE: la DEK de la boveda, envuelta (sealed-box) con la clave publica de cada integrante.
+  -- El servidor NUNCA ve la DEK en claro. Borrar todas las filas = crypto-shred (irrecuperable).
+  CREATE TABLE IF NOT EXISTS vault_keys (
+    vault_id    TEXT NOT NULL,
+    user_id     TEXT NOT NULL,
+    wrapped_dek TEXT NOT NULL,                 -- DEK sellada para la clave publica del user (base64)
+    PRIMARY KEY (vault_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS invites (
+    code      TEXT PRIMARY KEY,
+    vault_id  TEXT NOT NULL,
+    inviter   TEXT NOT NULL,
+    used      INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS items (
+    id          TEXT PRIMARY KEY,
+    vault_id    TEXT NOT NULL,
+    uploader    TEXT NOT NULL,
+    blob_path   TEXT NOT NULL,
+    mime        TEXT NOT NULL DEFAULT 'image/jpeg',
+    status      TEXT NOT NULL DEFAULT 'pending', -- pending | shared
+    delete_at   INTEGER,                         -- epoch ms del borrado diferido (ventana de gracia); NULL = no programado
+    deleted_by  TEXT,                            -- quién pidió el borrado (solo esa persona puede cancelar)
+    created_at  INTEGER NOT NULL
+  );
+
+  -- Confirmaciones: una foto pasa a 'shared' solo cuando TODOS los integrantes la marcan como intima.
+  CREATE TABLE IF NOT EXISTS item_confirmations (
+    item_id  TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    PRIMARY KEY (item_id, user_id)
+  );
+
+  -- Avisos de captura de pantalla: cuando iOS detecta una captura, se registra para avisar al grupo.
+  CREATE TABLE IF NOT EXISTS screenshot_alerts (
+    vault_id   TEXT NOT NULL,
+    user_id    TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+`);
+
+// --- Migraciones automaticas: agrega columnas nuevas a bases ya existentes (sin perder datos). ---
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+ensureColumn("users", "password_hash", "TEXT");
+ensureColumn("users", "public_key", "TEXT");
+ensureColumn("users", "age_verified", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("users", "age_method", "TEXT");
+ensureColumn("users", "wrapped_private_key", "TEXT");
+ensureColumn("users", "wrapped_private_key_pw", "TEXT");
+ensureColumn("users", "pw_salt", "TEXT");
+ensureColumn("users", "email_verified", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("users", "verify_code", "TEXT");
+ensureColumn("users", "verify_expires", "INTEGER");
+ensureColumn("users", "display_name", "TEXT");
+ensureColumn("vaults", "name", "TEXT");
+ensureColumn("items", "delete_at", "INTEGER");
+ensureColumn("items", "deleted_by", "TEXT");
+ensureColumn("invites", "wrapped_key", "TEXT");   // DEK del grupo envuelta con el secreto del código (el secreto nunca llega al servidor)
+
+// v27: ya no se guarda la clave privada envuelta con la contraseña (quien controle el servidor podía
+// abrirla al ver la contraseña en el login). Se borra la que hubiera; la recuperación es solo por frase.
+db.exec("UPDATE users SET wrapped_private_key_pw = NULL, pw_salt = NULL WHERE wrapped_private_key_pw IS NOT NULL OR pw_salt IS NOT NULL");
+
+export default db;

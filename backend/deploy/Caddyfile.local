@@ -1,0 +1,15 @@
+# Caddyfile.local — Caddy corriendo en tu Mac (no Docker), proxy a la app local.
+# Uso:  sudo caddy run --config ./Caddyfile.local
+# Caddy obtiene/renueva solo el certificado HTTPS de Let's Encrypt para parejas.duckdns.org.
+
+parejas.duckdns.org {
+    reverse_proxy localhost:3000
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        -Server
+    }
+    request_body {
+        max_size 30MB
+    }
+}

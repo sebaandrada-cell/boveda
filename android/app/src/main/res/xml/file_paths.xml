@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Rutas que el FileProvider puede compartir con la app de cámara.
+  Usamos solo cacheDir/camera: archivos temporales que se borran tras subir cifrado.
+  Nada se guarda en la galería ni en almacenamiento accesible al usuario.
+-->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>

@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bóveda</string>
+
+    <!-- Bienvenida -->
+    <string name="welcome_tagline">Sus fotos íntimas, cifradas de extremo a extremo. Si se acaba, cualquiera de los dos puede borrarlas para ambos.</string>
+    <string name="continue_google">Continuar con Google</string>
+    <string name="create_with_email">Crear cuenta con correo</string>
+    <string name="have_account">Ya tengo cuenta</string>
+    <string name="adults_only">Solo para mayores de 18 años</string>
+    <string name="conn_failed">No se pudo conectar con el servidor. Revisa tu conexión.</string>
+
+    <!-- Crear cuenta / iniciar sesión -->
+    <string name="create_account_title">Crea tu cuenta</string>
+    <string name="create_account_hint">Tu nombre lo verá tu grupo.</string>
+    <string name="field_name">Tu nombre</string>
+    <string name="field_email">Correo</string>
+    <string name="field_password">Contraseña</string>
+    <string name="password_min">Mínimo 8 caracteres.</string>
+    <string name="show">Mostrar</string>
+    <string name="hide">Ocultar</string>
+    <string name="birth_label">Fecha de nacimiento</string>
+    <string name="birth_placeholder">dd/mm/aaaa</string>
+    <string name="adults_hint">Solo para mayores de 18 años.</string>
+    <string name="btn_create">Crear cuenta</string>
+    <string name="login_title">Iniciar sesión</string>
+    <string name="btn_login">Iniciar sesión</string>
+    <string name="forgot_password">Olvidé mi contraseña</string>
+    <string name="need_account">¿No tienes cuenta? Crea una</string>
+    <string name="enter_email_recover">Escribe tu correo para recuperar la contraseña.</string>
+    <string name="back">Atrás</string>
+    <string name="ok">Aceptar</string>
+    <string name="cancel">Cancelar</string>
+
+    <!-- Errores de Google -->
+    <string name="google_no_account">No hay ninguna cuenta de Google en este teléfono. Añade una en Ajustes e inténtalo de nuevo.</string>
+    <string name="google_failed">No se pudo iniciar sesión con Google.</string>
+    <string name="google_detail">Detalle: %1$s</string>
+
+    <!-- Grupos -->
+    <string name="groups_title">Tus grupos</string>
+    <string name="groups_subtitle">Privados y cifrados. Solo los ven quienes están dentro.</string>
+    <string name="groups_empty">Todavía no tienes grupos. Crea uno o únete con un código.</string>
+    <string name="group_default_name">Grupo</string>
+    <string name="group_members">%1$d de %2$d miembros</string>
+    <string name="invite_code">Código de invitación</string>
+    <string name="join">Unirme</string>
+    <string name="new_group">Nuevo grupo</string>
+    <string name="group_name_label">Nombre del grupo (pareja, familia, equipo…)</string>
+    <string name="create_group">Crear grupo</string>
+    <string name="menu_more">Más opciones</string>
+    <string name="logout">Cerrar sesión</string>
+    <string name="delete_account">Eliminar mi cuenta</string>
+    <string name="delete_title">Eliminar tu cuenta</string>
+    <string name="delete_text">Esto elimina tu cuenta de forma permanente. Si eres el único miembro de un grupo, ese grupo y sus fotos también se eliminan. No se puede deshacer.</string>
+    <string name="delete">Eliminar</string>
+
+    <!-- Comunes -->
+    <string name="close">Cerrar</string>
+    <string name="continue_btn">Continuar</string>
+    <string name="groups_back">Grupos</string>
+    <string name="back_to_groups">Volver a los grupos</string>
+    <string name="undo">Deshacer</string>
+    <string name="add">Añadir</string>
+    <string name="share">Compartir</string>
+
+    <!-- Verificar el correo -->
+    <string name="verify_title">Verifica tu correo</string>
+    <string name="verify_body">Enviamos un código a %1$s. Escríbelo para activar tu cuenta.</string>
+    <string name="verify_spam_hint">Si no lo ves, mira en la carpeta de spam.</string>
+    <string name="dev_code_label">Modo de prueba: no se pudo enviar el correo. Tu código:</string>
+    <string name="field_code">Código</string>
+    <string name="btn_verify">Verificar</string>
+    <string name="resend_code">Reenviar código</string>
+    <string name="code_resent">Te enviamos un código nuevo.</string>
+    <string name="err_code_invalid">Código incorrecto o caducado. Pide uno nuevo si hace falta.</string>
+
+    <!-- Restablecer la contraseña -->
+    <string name="reset_title">Restablece tu contraseña</string>
+    <string name="reset_body">Escribe el código que enviamos a %1$s y elige una contraseña nueva.</string>
+    <string name="field_new_password">Contraseña nueva</string>
+    <string name="btn_change_password">Cambiar contraseña</string>
+    <string name="password_changed">Contraseña cambiada. Ya puedes iniciar sesión.</string>
+    <string name="err_reset_code">Código incorrecto o caducado.</string>
+
+    <!-- Desbloqueo -->
+    <string name="unlock_title">Desbloquea %1$s</string>
+    <string name="unlock_body">Usa tu huella, tu cara o el bloqueo de pantalla para entrar.</string>
+    <string name="btn_unlock">Desbloquear</string>
+
+    <!-- Fecha de nacimiento tras entrar con Google -->
+    <string name="sso_birth_title">Un último paso</string>
+    <string name="sso_birth_body">Confirma tu fecha de nacimiento. Esta app es solo para mayores de 18 años.</string>
+
+    <!-- Código de recuperación -->
+    <string name="restore_title">Recupera el acceso</string>
+    <string name="restore_body">Este teléfono no tiene tu clave. Escribe tu código de recuperación para volver a abrir tus grupos.</string>
+    <string name="field_recovery_code">Código de recuperación</string>
+    <string name="btn_restore">Recuperar</string>
+    <string name="err_recovery_invalid">Ese código de recuperación no es válido.</string>
+    <string name="err_recovery_missing">Esta cuenta no tiene copia de recuperación.</string>
+    <string name="err_recovery_mismatch">Ese código de recuperación no corresponde a esta cuenta.</string>
+    <string name="recovery_title">Guarda tu código de recuperación</string>
+    <string name="recovery_body">Lo necesitarás para recuperar tus fotos si pierdes el teléfono. Nadie más lo tiene, ni siquiera nosotros.</string>
+    <string name="recovery_saved_check">Lo guardé en un lugar seguro</string>
+
+    <!-- Invitar -->
+    <string name="invite">Invitar</string>
+    <string name="invite_share_hint">Envía este código completo para que se unan (hasta %1$d personas).</string>
+    <string name="invite_waiting">Esperando a que alguien se una…</string>
+    <string name="invite_show_code">Mostrar código de invitación</string>
+    <string name="copy_code">Copiar código</string>
+    <string name="code_copied">Código copiado</string>
+    <string name="share_code_title">Compartir código</string>
+    <string name="invite_share_text">Únete a mi grupo en Bóveda. Instala la app y escribe este código: %1$s</string>
+    <string name="invite_sheet_title">Añadir a alguien</string>
+    <string name="invite_sheet_body">Envía este código completo. Sirve hasta que el grupo esté lleno (%1$d de %2$d).</string>
+    <string name="invite_err_full">El grupo está lleno, así que no hay código para compartir.</string>
+    <string name="invite_err_session">Tu sesión caducó. Vuelve a iniciar sesión.</string>
+    <string name="invite_err_not_found">No se encontró el grupo.</string>
+    <string name="invite_err_network">No se pudo obtener el código. Revisa tu conexión e inténtalo de nuevo.</string>
+
+    <!-- Unirse y crear grupo -->
+    <string name="join_err_incomplete">Ese código parece incompleto. Revísalo e inténtalo de nuevo.</string>
+    <string name="join_err_unknown">Ese código no existe. Revísalo e inténtalo de nuevo.</string>
+    <string name="join_err_secret">El código no es correcto. Revisa los últimos caracteres e inténtalo de nuevo.</string>
+    <string name="join_err_network">No se pudo comprobar el código. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="join_err_rejected">Código no válido, grupo lleno o ya eres miembro.</string>
+    <string name="err_create_group">No se pudo crear el grupo. %1$s</string>
+
+    <!-- Red -->
+    <string name="net_dns">No se encontró el servidor.</string>
+    <string name="net_tls">Falló la conexión segura.</string>
+    <string name="net_connect">El servidor no responde.</string>
+    <string name="net_timeout">La conexión tardó demasiado.</string>
+    <string name="net_generic">Revisa tu conexión e inténtalo de nuevo.</string>
+
+    <!-- Errores de cuenta -->
+    <string name="reg_err_email_taken">Este correo ya tiene cuenta. Inicia sesión.</string>
+    <string name="reg_err_weak">La contraseña debe tener al menos 8 caracteres.</string>
+    <string name="reg_err_underage">Esta app es solo para mayores de 18 años.</string>
+    <string name="reg_err_birth">Revisa tu fecha de nacimiento.</string>
+    <string name="reg_err_email_send">No se pudo enviar el correo de verificación. Inténtalo de nuevo en un momento.</string>
+    <string name="reg_err_generic">No se pudo crear la cuenta. %1$s</string>
+    <string name="login_err_unverified">Tienes que verificar tu correo. Te enviamos un código.</string>
+    <string name="login_err_credentials">Correo o contraseña incorrectos.</string>
+    <string name="login_err_generic">No se pudo iniciar sesión. %1$s</string>
+    <string name="sso_failed">No se pudo iniciar sesión con %1$s.</string>
+
+    <!-- Vista del grupo -->
+    <string name="settings">Ajustes</string>
+    <string name="vault_empty">Todavía no hay fotos. Haz la primera.</string>
+    <string name="take_photo">Hacer foto</string>
+    <string name="gallery">Galería</string>
+    <string name="photo_err_process">No se pudo procesar la foto.</string>
+    <string name="waiting_key_short">Esperando la clave del grupo…</string>
+    <string name="status_screenshot">Alguien del grupo intentó hacer una captura de pantalla</string>
+    <string name="status_name_hint">Añade tu nombre para que los demás sepan quién eres</string>
+    <string name="tile_deleting">Se borra en %1$d s</string>
+    <string name="tile_waiting">Esperando (%1$d/%2$d)</string>
+    <string name="tile_tap">Toca para ver</string>
+    <string name="member_you">tú</string>
+    <string name="member_n">Miembro %1$d</string>
+    <string name="photo_deleted">Foto borrada.</string>
+    <string name="photo_delete_failed">No se pudo borrar la foto.</string>
+    <string name="photo_delete_grace">La foto se borrará en %1$d s. Puedes deshacerlo.</string>
+    <string name="photos_deleted">Todas las fotos borradas.</string>
+    <string name="photos_delete_failed">No se pudieron borrar las fotos.</string>
+    <string name="photos_delete_grace">Todas las fotos se borrarán en %1$d s. Puedes deshacerlo.</string>
+    <string name="deletion_cancelled">Borrado cancelado.</string>
+
+    <!-- Esperando la clave -->
+    <string name="waiting_key_title">Esperando la clave del grupo</string>
+    <string name="waiting_key_body">Alguien que ya está en el grupo tiene que abrir Bóveda y darte acceso.</string>
+    <string name="waiting_key_nudge">Entré a nuestro grupo de Bóveda pero estoy esperando la clave. Abre la app y dame acceso, por favor.</string>
+    <string name="key_request">%1$s espera la clave del grupo. Dale acceso solo si sabes quién es.</string>
+    <string name="key_grant">Dar acceso</string>
+    <string name="key_grant_failed">No se pudo dar acceso. Inténtalo otra vez.</string>
+    <string name="waiting_key_ask">Pedir a alguien que abra la app</string>
+    <string name="ask_someone_title">Pedir a alguien</string>
+
+    <!-- Visor de foto -->
+    <string name="viewer_photo_desc">Foto compartida</string>
+    <string name="viewer_err_decode">No se pudo abrir la foto.</string>
+    <string name="viewer_err_content">No se pudo cargar la foto o falta la clave del grupo.</string>
+    <string name="viewer_decrypting">Descifrando…</string>
+    <string name="viewer_delete">Borrar esta foto</string>
+    <string name="viewer_hint">Solo para ver. Pellizca o toca dos veces para ampliar.</string>
+
+    <!-- Ajustes del grupo -->
+    <string name="settings_name_label">Tu nombre (lo ve el grupo)</string>
+    <string name="save_name">Guardar nombre</string>
+    <string name="settings_grace">Tiempo para deshacer (60 s)</string>
+    <string name="settings_grace_on">Al borrar fotos tienes 60 segundos para deshacer antes de que desaparezcan para todos.</string>
+    <string name="settings_grace_off">Los borrados son inmediatos y no se pueden deshacer.</string>
+    <string name="settings_privacy_title">Privacidad</string>
+    <string name="settings_e2ee">Cifrado de extremo a extremo</string>
+    <string name="settings_screenshots">Capturas de pantalla bloqueadas en este teléfono</string>
+    <string name="settings_unilateral">Cualquiera del grupo puede borrar las fotos para todos, sin pedir permiso.</string>
+    <string name="settings_delete_title">Borrar</string>
+    <string name="settings_clear">Borrar todas las fotos (el grupo sigue)</string>
+    <string name="settings_destroy">Borrar el grupo para todos</string>
+    <string name="clear_title">¿Borrar todas las fotos?</string>
+    <string name="clear_text">Se borrarán todas las fotos para todo el grupo. El grupo sigue, así que pueden seguir compartiendo fotos nuevas.</string>
+    <string name="clear_confirm">Borrar fotos</string>
+    <string name="destroy_title">¿Borrar todo el grupo?</string>
+    <string name="destroy_text">Esto borra todas las fotos y el grupo, y todos pierden el acceso.</string>
+    <string name="destroy_confirm">Borrar grupo</string>
+
+    <!-- Borrado del grupo en curso -->
+    <string name="destroy_deleting">Borrando…</string>
+    <string name="destroy_mine">Todo se borrará para todo el grupo. Puedes cancelar mientras corre la cuenta atrás.</string>
+    <string name="destroy_cancel">Cancelar el borrado</string>
+    <string name="destroy_theirs">Alguien del grupo pidió borrar todo. Desaparecerá para todos. No puedes cancelarlo.</string>
+
+    <!-- Aviso de versión nueva -->
+    <string name="update_available">Hay una versión nueva de Bóveda</string>
+    <string name="update_downloading">Descargando la actualización…</string>
+    <string name="update_ready">Actualización descargada</string>
+    <string name="update_action">Actualizar</string>
+    <string name="update_restart">Reiniciar</string>
+
+    <plurals name="status_deleting">
+        <item quantity="one">Borrando %1$d foto en %2$d s</item>
+        <item quantity="many">Borrando %1$d fotos en %2$d s</item>
+        <item quantity="other">Borrando %1$d fotos en %2$d s</item>
+    </plurals>
+</resources>

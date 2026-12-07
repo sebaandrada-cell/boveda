@@ -1,0 +1,322 @@
+<!-- BÃ³veda — Prototipo interactivo del flujo principal -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BÃ³veda — Prototipo</title>
+<style>
+  :root{
+    --bg:#0e1726; --panel:#16223a; --accent:#5b8def; --accent2:#3f6fd6;
+    --danger:#e5484d; --danger2:#c93a3f; --ok:#36b37e; --text:#e8eefc;
+    --muted:#93a3c4; --line:#27344f; --tile:#22304c;
+  }
+  *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1b2942,#0a111e);color:var(--text);min-height:100vh}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:26px;margin:0 0 4px;font-weight:800;letter-spacing:-.4px}
+  .sub{color:var(--muted);margin:0 0 6px;font-size:14px}
+  .hint{color:var(--muted);font-size:13px;background:#13203a;border:1px solid var(--line);
+    padding:10px 14px;border-radius:12px;margin:14px 0 24px}
+  .phones{display:flex;gap:26px;justify-content:center;flex-wrap:wrap}
+  .device{width:330px}
+  .label{text-align:center;font-weight:700;margin-bottom:10px;font-size:14px;color:var(--muted)}
+  .label .me{color:var(--accent)}
+  .label .ex{color:#d49bff}
+  .frame{background:#000;border-radius:38px;padding:12px;box-shadow:0 24px 60px rgba(0,0,0,.55);border:1px solid #2a3a5a}
+  .screen{background:var(--bg);border-radius:28px;height:600px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:120px;height:22px;background:#000;border-radius:0 0 16px 16px;z-index:5}
+  .topbar{padding:26px 18px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+  .topbar .ttl{font-weight:700;font-size:16px}
+  .topbar .gear{color:var(--muted);cursor:pointer;font-size:18px;background:none;border:none}
+  .body{flex:1;overflow:auto;padding:16px}
+  .center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;height:100%;gap:14px;padding:24px}
+  .logo{width:70px;height:70px;border-radius:20px;background:linear-gradient(140deg,var(--accent),#8a5bef);display:flex;align-items:center;justify-content:center;font-size:34px}
+  .big{font-size:20px;font-weight:800}
+  .p{color:var(--muted);font-size:13px;line-height:1.5}
+  button.btn{border:none;border-radius:14px;padding:13px 16px;font-size:14px;font-weight:700;cursor:pointer;width:100%}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.primary:hover{background:var(--accent2)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .btn.danger{background:var(--danger);color:#fff}
+  .btn.danger:hover{background:var(--danger2)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{aspect-ratio:1;border-radius:14px;background:var(--tile);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid var(--line)}
+  .tile .blur{position:absolute;inset:0;background:linear-gradient(135deg,#3a4a6e,#2a2150);filter:blur(0px)}
+  .tile .ic{position:relative;z-index:2;font-size:26px;opacity:.92}
+  .tile .tag{position:absolute;bottom:6px;left:6px;right:6px;z-index:3;font-size:10px;color:#dfe7fb;background:rgba(0,0,0,.45);border-radius:7px;padding:2px 6px;text-align:center}
+  .tile .lock{position:absolute;top:6px;right:6px;z-index:3;font-size:12px}
+  .add{border:1.5px dashed var(--line);background:#101a2e;color:var(--muted)}
+  .empty{color:var(--muted);text-align:center;font-size:13px;padding:30px 10px}
+  .row{display:flex;gap:10px;margin-top:12px}
+  .row .btn{flex:1}
+  .modal{position:absolute;inset:0;background:rgba(4,9,18,.72);display:flex;align-items:flex-end;z-index:20}
+  .sheet{background:var(--panel);width:100%;border-radius:22px 22px 0 0;padding:20px 18px 22px;border-top:1px solid var(--line);animation:up .22s ease}
+  @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:translateY(0);opacity:1}}
+  .sheet h3{margin:0 0 6px;font-size:16px}
+  .chk{display:flex;gap:10px;align-items:flex-start;background:#0f1a2e;border:1px solid var(--line);padding:12px;border-radius:12px;margin:10px 0;cursor:pointer}
+  .chk input{margin-top:2px}
+  .chk span{font-size:13px;color:var(--text)}
+  .secnote{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:8px;justify-content:center}
+  .viewer{position:absolute;inset:0;background:#05080f;z-index:15;display:flex;flex-direction:column}
+  .viewer .vtop{display:flex;justify-content:space-between;align-items:center;padding:24px 16px 10px;color:var(--muted);font-size:13px}
+  .viewer .vimg{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+  .viewer .vimg .ph{width:78%;aspect-ratio:.78;border-radius:18px;background:linear-gradient(135deg,#4a5b85,#3a2a6a);display:flex;align-items:center;justify-content:center;font-size:46px}
+  .viewer .vbar{padding:12px 16px 22px;border-top:1px solid #15203a;display:flex;justify-content:space-around;color:var(--muted);font-size:11px;text-align:center}
+  .viewer .vbar .x{opacity:.5}
+  .pill{display:inline-block;font-size:10px;padding:3px 8px;border-radius:20px;background:#16305a;color:#a9c6ff;margin-bottom:8px}
+  .settings .item{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:14px}
+  .settings .item small{color:var(--muted);display:block;font-size:11px;margin-top:2px}
+  .toggle{width:42px;height:24px;border-radius:20px;background:var(--accent);position:relative;cursor:pointer;flex:none}
+  .toggle.off{background:#2a3651}
+  .toggle b{position:absolute;top:3px;left:21px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}
+  .toggle.off b{left:3px}
+  .gone{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;gap:12px;padding:30px;color:var(--muted)}
+  .gone .ic{font-size:46px}
+  .countdown{position:absolute;inset:0;background:rgba(4,9,18,.92);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px;text-align:center}
+  .countdown .num{font-size:54px;font-weight:800;color:var(--danger)}
+  .banner{background:#3a1416;border:1px solid #5e2226;color:#ffb3b6;font-size:12px;padding:10px 12px;border-radius:12px;margin-bottom:12px;display:flex;gap:8px;align-items:flex-start}
+  .legend{max-width:760px;margin:30px auto 0;color:var(--muted);font-size:13px;line-height:1.6}
+  .legend b{color:var(--text)}
+  .steps{display:flex;gap:8px;justify-content:center;margin:18px 0 4px;flex-wrap:wrap}
+  .step{font-size:11px;color:var(--muted);background:#13203a;border:1px solid var(--line);padding:5px 10px;border-radius:20px}
+  .reset{display:block;margin:24px auto 0;background:#13203a;border:1px solid var(--line);color:var(--muted);padding:9px 16px;border-radius:12px;cursor:pointer;font-size:13px}
+</style>
+
+<div class="wrap">
+  <h1>BÃ³veda — Prototipo del flujo principal</h1>
+  <p class="sub">Demo interactiva de dos teléfonos sincronizados: el tuyo y el de tu pareja.</p>
+  <div class="hint">Probá el flujo completo: <b>emparejar → subir → catalogar como íntima (ambos confirman) → ver → borrado unilateral</b>. Cuando uses “Revocar y borrar todo” en cualquiera de los dos teléfonos, el contenido desaparece en ambos en tiempo real.</div>
+
+  <div class="steps">
+    <span class="step">1 · Emparejar</span><span class="step">2 · Subir</span><span class="step">3 · Catalogar</span><span class="step">4 · Ver</span><span class="step">5 · Borrar unilateral</span>
+  </div>
+
+  <div class="phones">
+    <div class="device">
+      <div class="label"><span class="me">📱 Vos</span></div>
+      <div class="frame"><div class="screen" id="screen-me"><div class="notch"></div></div></div>
+    </div>
+    <div class="device">
+      <div class="label"><span class="ex">📱 Tu pareja</span></div>
+      <div class="frame"><div class="screen" id="screen-ex"><div class="notch"></div></div></div>
+    </div>
+  </div>
+
+  <button class="reset" onclick="resetDemo()">↺ Reiniciar demo</button>
+
+  <div class="legend">
+    <p><b>Qué muestra este prototipo.</b> Las fotos nunca salen de la app: no hay botón de descarga, reenvío ni guardar en galería (mirá la barra del visor). En Android, las capturas se bloquearían (FLAG_SECURE); en iOS solo se detectan. El botón <b>“Revocar y borrar todo”</b> es unilateral: no pide permiso al otro y destruye la única copia para ambos. La <b>ventana de gracia</b> (configurable en Ajustes) permite cancelar un borrado impulsivo.</p>
+    <p style="font-size:12px;opacity:.8">Las imágenes se representan con marcadores abstractos a propósito; es un prototipo de flujo, no de contenido.</p>
+  </div>
+</div>
+
+<script>
+// ---------- estado compartido en memoria (sin almacenamiento) ----------
+let state;
+function fresh(){
+  return {
+    paired:false,
+    graceWindow:true,            // ventana de gracia activada
+    vault:[],                    // {id, status:'pending'|'shared', confirmedMe, confirmedEx}
+    destroyed:false,
+    nav:{me:'pair', ex:'pair'},  // pantalla actual por teléfono
+    viewing:{me:null, ex:null},
+    sheet:{me:null, ex:null},    // modal abierto
+    counting:null                // {by, n}
+  };
+}
+state = fresh();
+let idc = 1;
+
+const ICONS = ['🌅','🏖️','🌙','💞','🕯️','🌹'];
+
+function other(who){ return who==='me'?'ex':'me'; }
+
+// ---------- acciones ----------
+function pair(){ state.paired=true; state.nav.me='vault'; state.nav.ex='vault'; render(); }
+function go(who,scr){ state.nav[who]=scr; render(); }
+function openUpload(who){ state.sheet[who]='upload'; render(); }
+function addPhoto(who){
+  // sube como pendiente: requiere que AMBOS confirmen que es íntima/compartida
+  state.vault.push({id:idc++, icon:ICONS[(idc)%ICONS.length], status:'pending', confirmedMe:(who==='me'), confirmedEx:(who==='ex')});
+  state.sheet[who]=null; render();
+}
+function openCatalog(who,id){ state.sheet[who]='catalog:'+id; render(); }
+function confirmIntimate(who,id){
+  const p=state.vault.find(x=>x.id===id); if(!p)return;
+  if(who==='me')p.confirmedMe=true; else p.confirmedEx=true;
+  if(p.confirmedMe&&p.confirmedEx)p.status='shared';
+  state.sheet[who]=null; render();
+}
+function view(who,id){ const p=state.vault.find(x=>x.id===id); if(p&&p.status==='shared'){state.viewing[who]=id;render();} }
+function closeView(who){ state.viewing[who]=null; render(); }
+function closeSheet(who){ state.sheet[who]=null; render(); }
+function toggleGrace(){ state.graceWindow=!state.graceWindow; render(); }
+
+function requestDestroy(who){
+  state.sheet[who]=null;
+  if(state.graceWindow){
+    state.counting={by:who,n:5};
+    render();
+    tick();
+  } else {
+    doDestroy();
+  }
+}
+function tick(){
+  if(!state.counting)return;
+  if(state.counting.n<=0){ doDestroy(); return; }
+  setTimeout(()=>{ if(!state.counting)return; state.counting.n--; render(); if(state.counting.n<0){doDestroy();return;} tick(); },1000);
+}
+function cancelDestroy(){ state.counting=null; render(); }
+function doDestroy(){
+  state.counting=null; state.destroyed=true; state.vault=[];
+  state.viewing={me:null,ex:null}; state.sheet={me:null,ex:null};
+  state.nav.me='gone'; state.nav.ex='gone';
+  render();
+}
+function resetDemo(){ state=fresh(); idc=1; render(); }
+
+// ---------- render ----------
+function render(){
+  document.getElementById('screen-me').innerHTML='<div class="notch"></div>'+screenHTML('me');
+  document.getElementById('screen-ex').innerHTML='<div class="notch"></div>'+screenHTML('ex');
+}
+
+function screenHTML(who){
+  if(state.counting && state.counting.by!==null){
+    // mostrar countdown en el teléfono que lo inició; el otro espera
+    if(state.counting.by===who){
+      return `<div class="countdown">
+        <div class="num">${state.counting.n}</div>
+        <div class="big">Borrando todo…</div>
+        <div class="p">El contenido se eliminará para ambos. Podés cancelar dentro de la ventana de gracia.</div>
+        <button class="btn ghost" onclick="cancelDestroy()">Cancelar</button>
+      </div>`;
+    } else {
+      return `<div class="gone"><div class="ic">⏳</div><div class="p">La otra persona inició una acción sobre el contenido compartido…</div></div>`;
+    }
+  }
+  if(state.nav[who]==='gone' || (state.destroyed)){
+    return `<div class="gone"><div class="ic">🗑️</div>
+      <div class="big">El contenido compartido ya no está disponible</div>
+      <div class="p">La bóveda fue borrada. Ninguno de los dos puede ver, recuperar ni acceder a las fotos.</div>
+      <div class="secnote">🔒 Copia única destruida · claves eliminadas</div></div>`;
+  }
+  if(state.nav[who]==='pair') return pairHTML(who);
+
+  // VAULT (con posibles overlays)
+  let html = vaultHTML(who);
+  if(state.nav[who]==='settings') html = settingsHTML(who);
+  if(state.viewing[who]) html += viewerHTML(who);
+  if(state.sheet[who]) html += sheetHTML(who);
+  return html;
+}
+
+function pairHTML(who){
+  return `<div class="center">
+    <div class="logo">💞</div>
+    <div class="big">BÃ³veda</div>
+    <span class="pill">Bóveda íntima cifrada</span>
+    <div class="p">Guardá las fotos privadas que ambos eligen compartir. Nunca salen de la app. Si se separan, cualquiera puede borrarlas para los dos.</div>
+    <button class="btn primary" onclick="pair()">${who==='me'?'Invitar a mi pareja':'Aceptar invitación'}</button>
+    <div class="secnote">🔐 Cifrado de extremo a extremo</div>
+  </div>`;
+}
+
+function vaultHTML(who){
+  const shared = state.vault.filter(p=>p.status==='shared');
+  const pending = state.vault.filter(p=>p.status==='pending');
+  let tiles = '';
+  state.vault.forEach(p=>{
+    const isShared = p.status==='shared';
+    const mineConfirmed = who==='me'?p.confirmedMe:p.confirmedEx;
+    const tag = isShared ? 'Íntima · compartida' : (mineConfirmed?'Esperando al otro…':'Confirmá para compartir');
+    const onclick = isShared ? `view('${who}',${p.id})` : `openCatalog('${who}',${p.id})`;
+    tiles += `<div class="tile" onclick="${onclick}">
+      <div class="blur"></div>
+      <div class="ic">${isShared?p.icon:'➕'}</div>
+      <div class="lock">${isShared?'🔒':'🕓'}</div>
+      <div class="tag">${tag}</div></div>`;
+  });
+  tiles += `<div class="tile add" onclick="openUpload('${who}')"><div class="ic">＋</div><div class="tag">Subir foto</div></div>`;
+
+  return `<div class="topbar">
+      <div class="ttl">Nuestra bóveda</div>
+      <button class="gear" onclick="go('${who}','settings')">⚙︎</button>
+    </div>
+    <div class="body">
+      ${state.vault.length===0?'<div class="empty">Todavía no hay fotos.<br>Tocá “Subir foto” para empezar.</div>':''}
+      <div class="grid">${tiles}</div>
+    </div>`;
+}
+
+function sheetHTML(who){
+  const s = state.sheet[who];
+  if(s==='upload'){
+    return `<div class="modal" onclick="closeSheet('${who}')">
+      <div class="sheet" onclick="event.stopPropagation()">
+        <h3>Subir foto privada</h3>
+        <div class="p">La foto se cifra en tu teléfono y se sube a la bóveda. No se guarda en tu galería.</div>
+        <div class="chk" onclick="addPhoto('${who}')"><span>📷 Tomar foto dentro de la app</span></div>
+        <div class="chk" onclick="addPhoto('${who}')"><span>🖼️ Elegir de una sola vez (no queda copia local)</span></div>
+        <button class="btn ghost" onclick="closeSheet('${who}')">Cancelar</button>
+      </div></div>`;
+  }
+  if(s && s.startsWith('catalog:')){
+    const id=+s.split(':')[1];
+    const p=state.vault.find(x=>x.id===id); if(!p) return '';
+    const mineConfirmed = who==='me'?p.confirmedMe:p.confirmedEx;
+    return `<div class="modal" onclick="closeSheet('${who}')">
+      <div class="sheet" onclick="event.stopPropagation()">
+        <h3>Catalogar como íntima</h3>
+        <div class="p">Para que una foto entre a la bóveda compartida, <b>ambos</b> deben marcarla como íntima y privada.</div>
+        <label class="chk"><input type="checkbox" ${mineConfirmed?'checked disabled':''}><span>Confirmo que es contenido íntimo y privado, y acepto compartirlo solo dentro de la app.</span></label>
+        ${mineConfirmed?'<div class="p">✅ Ya la confirmaste. Falta que tu pareja la confirme en su teléfono.</div>'
+          :`<button class="btn primary" onclick="confirmIntimate('${who}',${id})">Confirmar y compartir</button>`}
+        <button class="btn ghost" onclick="closeSheet('${who}')" style="margin-top:10px">Cerrar</button>
+      </div></div>`;
+  }
+  if(s==='destroy'){
+    return `<div class="modal" onclick="closeSheet('${who}')">
+      <div class="sheet" onclick="event.stopPropagation()">
+        <h3 style="color:var(--danger)">Revocar y borrar todo</h3>
+        <div class="banner">⚠️ Esta acción es unilateral e irreversible. Borra todas las fotos para ambos. No necesitás permiso de la otra persona.</div>
+        <button class="btn danger" onclick="requestDestroy('${who}')">Borrar todo ahora</button>
+        <button class="btn ghost" onclick="closeSheet('${who}')" style="margin-top:10px">Cancelar</button>
+      </div></div>`;
+  }
+  return '';
+}
+
+function viewerHTML(who){
+  const p=state.vault.find(x=>x.id===state.viewing[who]); if(!p) return '';
+  return `<div class="viewer">
+    <div class="vtop"><span>Solo dentro de la app</span><span onclick="closeView('${who}')" style="cursor:pointer">✕</span></div>
+    <div class="vimg"><div class="ph">${p.icon}</div><span class="pill">🔒 Capturas bloqueadas (Android) · detectadas (iOS)</span></div>
+    <div class="vbar">
+      <div class="x">⬇️<br>Descargar</div>
+      <div class="x">↗️<br>Compartir</div>
+      <div class="x">🖼️<br>Guardar</div>
+      <div>👁️<br>Solo ver</div>
+    </div>
+  </div>`;
+}
+
+function settingsHTML(who){
+  return `<div class="topbar">
+      <div class="ttl">Ajustes</div>
+      <button class="gear" onclick="go('${who}','vault')">✕</button>
+    </div>
+    <div class="body settings">
+      <div class="item"><div>Ventana de gracia<small>Cancelar el borrado dentro de 5s</small></div>
+        <div class="toggle ${state.graceWindow?'':'off'}" onclick="toggleGrace()"><b></b></div></div>
+      <div class="item"><div>Cifrado de extremo a extremo<small>Activo</small></div><div class="toggle"><b></b></div></div>
+      <div class="item"><div>Bloqueo de capturas<small>Android: bloquea · iOS: detecta</small></div><div class="toggle"><b></b></div></div>
+      <div style="margin-top:22px">
+        <button class="btn danger" onclick="state.sheet['${who}']='destroy';render()">Revocar y borrar todo</button>
+        <div class="secnote">Acción unilateral · no requiere permiso del otro</div>
+      </div>
+    </div>`;
+}
+
+render();
+</script>

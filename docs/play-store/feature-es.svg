@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="500" viewBox="0 0 1024 500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B2A9C"/><stop offset="0.55" stop-color="#1D1856"/><stop offset="1" stop-color="#0C0F2E"/></linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.5" r="0.5"><stop offset="0" stop-color="#8E6BFF" stop-opacity="0.55"/><stop offset="1" stop-color="#8E6BFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9BF7E0"/><stop offset="1" stop-color="#4FD1B2"/></linearGradient>
+    <clipPath id="r"><rect x="60" y="90" width="320" height="320" rx="72"/></clipPath>
+  </defs>
+  <rect width="1024" height="500" fill="url(#bg)"/>
+  <rect width="1024" height="500" fill="url(#glow)"/>
+  <g clip-path="url(#r)"><image href="icon-512.svg" x="60" y="90" width="320" height="320"/></g>
+  <rect x="60" y="90" width="320" height="320" rx="72" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  <text x="430" y="228" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="104" font-weight="700" fill="#FFFFFF" letter-spacing="-2">Bóveda</text>
+  <rect x="434" y="254" width="96" height="8" rx="4" fill="url(#bar)"/>
+  <text x="430" y="318" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="33" font-weight="500" fill="#E4E0FF">Fotos privadas, solo para tu grupo</text>
+  <text x="430" y="364" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="25" fill="#A9A3D9">Cifrado de extremo a extremo · Solo +18</text>
+</svg>

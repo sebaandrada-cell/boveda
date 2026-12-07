@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos por defecto (inglés). Los de español están en values-es/strings.xml. -->
+<resources>
+    <string name="app_name">Our Vault</string>
+
+    <!-- Bienvenida -->
+    <string name="welcome_tagline">Your intimate photos, end-to-end encrypted. If it ends, either of you can delete them for both.</string>
+    <string name="continue_google">Continue with Google</string>
+    <string name="create_with_email">Create account with email</string>
+    <string name="have_account">I already have an account</string>
+    <string name="adults_only">Only for adults (18+)</string>
+    <string name="conn_failed">Couldn\'t reach the server. Check your connection.</string>
+
+    <!-- Crear cuenta / iniciar sesión -->
+    <string name="create_account_title">Create your account</string>
+    <string name="create_account_hint">Your name is shown to your group.</string>
+    <string name="field_name">Your name</string>
+    <string name="field_email">Email</string>
+    <string name="field_password">Password</string>
+    <string name="password_min">At least 8 characters.</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="birth_label">Date of birth</string>
+    <string name="birth_placeholder">dd/mm/yyyy</string>
+    <string name="adults_hint">Adults only (18+).</string>
+    <string name="btn_create">Create account</string>
+    <string name="login_title">Sign in</string>
+    <string name="btn_login">Sign in</string>
+    <string name="forgot_password">Forgot my password</string>
+    <string name="need_account">Don\'t have an account? Create one</string>
+    <string name="enter_email_recover">Enter your email to recover your password.</string>
+    <string name="back">Back</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Errores de Google -->
+    <string name="google_no_account">There is no Google account on this phone. Add one in Settings and try again.</string>
+    <string name="google_failed">Couldn\'t sign in with Google.</string>
+    <string name="google_detail">Detail: %1$s</string>
+
+    <!-- Grupos -->
+    <string name="groups_title">Your groups</string>
+    <string name="groups_subtitle">Private and encrypted. Only the people inside can see them.</string>
+    <string name="groups_empty">You don\'t have any groups yet. Create one or join with a code.</string>
+    <string name="group_default_name">Group</string>
+    <string name="group_members">%1$d of %2$d members</string>
+    <string name="invite_code">Invitation code</string>
+    <string name="join">Join</string>
+    <string name="new_group">New group</string>
+    <string name="group_name_label">Group name (couple, family, team…)</string>
+    <string name="create_group">Create group</string>
+    <string name="menu_more">More options</string>
+    <string name="logout">Log out</string>
+    <string name="delete_account">Delete my account</string>
+    <string name="delete_title">Delete your account</string>
+    <string name="delete_text">This permanently deletes your account. If you are the only member of a group, that group and its photos are also deleted. This cannot be undone.</string>
+    <string name="delete">Delete</string>
+
+    <!-- Comunes -->
+    <string name="close">Close</string>
+    <string name="continue_btn">Continue</string>
+    <string name="groups_back">Groups</string>
+    <string name="back_to_groups">Back to groups</string>
+    <string name="undo">Undo</string>
+    <string name="add">Add</string>
+    <string name="share">Share</string>
+
+    <!-- Verificar el correo -->
+    <string name="verify_title">Verify your email</string>
+    <string name="verify_body">We sent a code to %1$s. Enter it to activate your account.</string>
+    <string name="verify_spam_hint">If you don\'t see it, check your spam folder.</string>
+    <string name="dev_code_label">Test mode: the email couldn\'t be sent. Your code:</string>
+    <string name="field_code">Code</string>
+    <string name="btn_verify">Verify</string>
+    <string name="resend_code">Resend code</string>
+    <string name="code_resent">We sent you a new code.</string>
+    <string name="err_code_invalid">Incorrect or expired code. Request a new one if needed.</string>
+
+    <!-- Restablecer la contraseña -->
+    <string name="reset_title">Reset your password</string>
+    <string name="reset_body">Enter the code we sent to %1$s and choose a new password.</string>
+    <string name="field_new_password">New password</string>
+    <string name="btn_change_password">Change password</string>
+    <string name="password_changed">Password changed. You can sign in now.</string>
+    <string name="err_reset_code">Incorrect or expired code.</string>
+
+    <!-- Desbloqueo -->
+    <string name="unlock_title">Unlock %1$s</string>
+    <string name="unlock_body">Use your fingerprint, your face or your screen lock to get in.</string>
+    <string name="btn_unlock">Unlock</string>
+
+    <!-- Fecha de nacimiento tras entrar con Google -->
+    <string name="sso_birth_title">One last step</string>
+    <string name="sso_birth_body">Confirm your date of birth. This app is only for adults (18+).</string>
+
+    <!-- Código de recuperación -->
+    <string name="restore_title">Restore access</string>
+    <string name="restore_body">This phone doesn\'t have your key. Enter your recovery code to open your groups again.</string>
+    <string name="field_recovery_code">Recovery code</string>
+    <string name="btn_restore">Restore</string>
+    <string name="err_recovery_invalid">That recovery code is not valid.</string>
+    <string name="err_recovery_missing">This account has no recovery backup.</string>
+    <string name="err_recovery_mismatch">That recovery code doesn\'t match this account.</string>
+    <string name="recovery_title">Save your recovery code</string>
+    <string name="recovery_body">You will need it to get your photos back if you lose your phone. Nobody else has it, not even us.</string>
+    <string name="recovery_saved_check">I saved it in a safe place</string>
+
+    <!-- Invitar -->
+    <string name="invite">Invite</string>
+    <string name="invite_share_hint">Send this whole code so others can join (up to %1$d people).</string>
+    <string name="invite_waiting">Waiting for someone to join…</string>
+    <string name="invite_show_code">Show invitation code</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied">Code copied</string>
+    <string name="share_code_title">Share code</string>
+    <string name="invite_share_text">Join my group on Our Vault. Install the app and enter this code: %1$s</string>
+    <string name="invite_sheet_title">Add someone</string>
+    <string name="invite_sheet_body">Send this whole code. It works until the group is full (%1$d of %2$d).</string>
+    <string name="invite_err_full">The group is full, so there is no code to share.</string>
+    <string name="invite_err_session">Your session expired. Sign in again.</string>
+    <string name="invite_err_not_found">Group not found.</string>
+    <string name="invite_err_network">Couldn\'t get the code. Check your connection and try again.</string>
+
+    <!-- Unirse y crear grupo -->
+    <string name="join_err_incomplete">That code looks incomplete. Check it and try again.</string>
+    <string name="join_err_unknown">That code doesn\'t exist. Check it and try again.</string>
+    <string name="join_err_secret">The code is not right. Check the last characters and try again.</string>
+    <string name="join_err_network">Couldn\'t check the code. Check your connection and try again.</string>
+    <string name="join_err_rejected">Invalid code, group full, or you are already a member.</string>
+    <string name="err_create_group">Couldn\'t create the group. %1$s</string>
+
+    <!-- Red -->
+    <string name="net_dns">Server not found.</string>
+    <string name="net_tls">The secure connection failed.</string>
+    <string name="net_connect">The server is not responding.</string>
+    <string name="net_timeout">The connection took too long.</string>
+    <string name="net_generic">Check your connection and try again.</string>
+
+    <!-- Errores de cuenta -->
+    <string name="reg_err_email_taken">This email already has an account. Sign in.</string>
+    <string name="reg_err_weak">The password must be at least 8 characters.</string>
+    <string name="reg_err_underage">This app is only for adults (18+).</string>
+    <string name="reg_err_birth">Check your date of birth.</string>
+    <string name="reg_err_email_send">Couldn\'t send the verification email. Try again in a moment.</string>
+    <string name="reg_err_generic">Couldn\'t create the account. %1$s</string>
+    <string name="login_err_unverified">You need to verify your email. We sent you a code.</string>
+    <string name="login_err_credentials">Incorrect email or password.</string>
+    <string name="login_err_generic">Couldn\'t sign in. %1$s</string>
+    <string name="sso_failed">Couldn\'t sign in with %1$s.</string>
+
+    <!-- Vista del grupo -->
+    <string name="settings">Settings</string>
+    <string name="vault_empty">No photos yet. Take the first one.</string>
+    <string name="take_photo">Take photo</string>
+    <string name="gallery">Gallery</string>
+    <string name="photo_err_process">Couldn\'t process the photo.</string>
+    <string name="waiting_key_short">Waiting for the group key…</string>
+    <string name="status_screenshot">Someone in the group tried to take a screenshot</string>
+    <string name="status_name_hint">Add your name so the others know who you are</string>
+    <string name="tile_deleting">Deleting in %1$d s</string>
+    <string name="tile_waiting">Waiting (%1$d/%2$d)</string>
+    <string name="tile_tap">Tap to view</string>
+    <string name="member_you">you</string>
+    <string name="member_n">Member %1$d</string>
+    <string name="photo_deleted">Photo deleted.</string>
+    <string name="photo_delete_failed">Couldn\'t delete the photo.</string>
+    <string name="photo_delete_grace">The photo will be deleted in %1$d s. You can undo it.</string>
+    <string name="photos_deleted">All photos deleted.</string>
+    <string name="photos_delete_failed">Couldn\'t delete the photos.</string>
+    <string name="photos_delete_grace">All photos will be deleted in %1$d s. You can undo it.</string>
+    <string name="deletion_cancelled">Deletion cancelled.</string>
+
+    <!-- Esperando la clave -->
+    <string name="waiting_key_title">Waiting for the group key</string>
+    <string name="waiting_key_body">Someone already in the group needs to open Our Vault and give you access.</string>
+    <string name="waiting_key_nudge">I joined our group on Our Vault but I\'m waiting for the key. Please open the app and give me access.</string>
+    <string name="key_request">%1$s is waiting for the group key. Only give access if you know who it is.</string>
+    <string name="key_grant">Give access</string>
+    <string name="key_grant_failed">Couldn\'t give access. Try again.</string>
+    <string name="waiting_key_ask">Ask someone to open the app</string>
+    <string name="ask_someone_title">Ask someone</string>
+
+    <!-- Visor de foto -->
+    <string name="viewer_photo_desc">Shared photo</string>
+    <string name="viewer_err_decode">Couldn\'t open the photo.</string>
+    <string name="viewer_err_content">Couldn\'t load the photo, or the group key is missing.</string>
+    <string name="viewer_decrypting">Decrypting…</string>
+    <string name="viewer_delete">Delete this photo</string>
+    <string name="viewer_hint">View only. Pinch or double-tap to zoom.</string>
+
+    <!-- Ajustes del grupo -->
+    <string name="settings_name_label">Your name (shown to the group)</string>
+    <string name="save_name">Save name</string>
+    <string name="settings_grace">Undo period (60 s)</string>
+    <string name="settings_grace_on">When you delete photos you have 60 seconds to undo before they disappear for everyone.</string>
+    <string name="settings_grace_off">Deletions are immediate and can\'t be undone.</string>
+    <string name="settings_privacy_title">Privacy</string>
+    <string name="settings_e2ee">End-to-end encrypted</string>
+    <string name="settings_screenshots">Screenshots blocked on this phone</string>
+    <string name="settings_unilateral">Anyone in the group can delete the photos for everyone, without asking.</string>
+    <string name="settings_delete_title">Delete</string>
+    <string name="settings_clear">Delete all photos (keeps the group)</string>
+    <string name="settings_destroy">Delete the group for everyone</string>
+    <string name="clear_title">Delete all photos?</string>
+    <string name="clear_text">All photos will be deleted for everyone in the group. The group stays, so you can keep sharing new photos.</string>
+    <string name="clear_confirm">Delete photos</string>
+    <string name="destroy_title">Delete the whole group?</string>
+    <string name="destroy_text">This deletes all the photos and the group itself, and everyone loses access.</string>
+    <string name="destroy_confirm">Delete group</string>
+
+    <!-- Borrado del grupo en curso -->
+    <string name="destroy_deleting">Deleting…</string>
+    <string name="destroy_mine">Everything will be deleted for the whole group. You can still cancel while the countdown runs.</string>
+    <string name="destroy_cancel">Cancel deletion</string>
+    <string name="destroy_theirs">Someone in the group asked to delete everything. It will disappear for everyone. You can\'t cancel it.</string>
+
+    <!-- Aviso de versión nueva -->
+    <string name="update_available">A new version of Our Vault is ready</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_ready">Update downloaded</string>
+    <string name="update_action">Update</string>
+    <string name="update_restart">Restart</string>
+
+    <plurals name="status_deleting">
+        <item quantity="one">Deleting %1$d photo in %2$d s</item>
+        <item quantity="other">Deleting %1$d photos in %2$d s</item>
+    </plurals>
+</resources>

@@ -1,0 +1,146 @@
+# Changelog
+
+Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versionCode`
+del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
+publica en la raíz como `AppParejas-vX.Y.Z.apk`.
+
+## 0.20.1 (versionCode 29)
+- El .aab lleva los símbolos de las librerías nativas (`debugSymbolLevel = SYMBOL_TABLE`) para que Play Console pueda leer los fallos nativos. La 28 ya se subió a Alpha sin ellos.
+
+## 0.20.0 (versionCode 28)
+- Release con R8 (código reducido y ofuscado), como pide Play Console. Reglas de keep para el inicio de sesión con Google y BouncyCastle en `android/app/proguard-rules.pro`.
+- Sin copia de seguridad de Android ni transferencia a otro móvil (`allowBackup=false` y reglas de extracción): la cuenta se recupera con la frase.
+
+## 0.19.0 (versionCode 27)
+Seguridad del cifrado: que ni quien controle el servidor pueda llegar a las fotos.
+- La app ya no da la clave del grupo sola a quien entra sin ella: aparece «X espera la clave del grupo» con el botón «Dar acceso», y alguien del grupo lo aprueba a mano. Quien se une con el código largo de 24 caracteres sigue entrando al instante.
+- La clave privada ya no se guarda en el servidor envuelta con la contraseña. En un móvil nuevo se recupera solo con la frase de recuperación; la contraseña sirve para entrar, no para abrir nada.
+- Backend: el servidor ignora y borra la clave envuelta con contraseña (migración al arrancar) y el login ya no la devuelve; nadie puede pisar la clave de otro integrante (`409 key_exists`); los códigos de invitación caducan a los 7 días (`INVITE_TTL_DAYS`) y unirse tiene límite de intentos por IP y por usuario (`RL_PAIR_PER_15MIN`).
+- Cliente web: los mismos cambios (aprobar a mano y recuperación solo por frase).
+
+## 0.18.0 (versionCode 26)
+- Icono nuevo: bóveda neón violeta y rosa con un corazón en el dial.
+
+## 0.17.3 (versionCode 24)
+- Pantallas rediseñadas y traducidas al español y al inglés: verificar el correo, contraseña nueva, desbloqueo, fecha de nacimiento tras entrar con Google, código de recuperación, invitar, vista del grupo, visor de foto, ajustes y cuenta atrás del borrado (PR #25).
+- Arreglos: el desbloqueo decía «Unlock Couples App»; los errores del código de recuperación no se mostraban; desde «Recupera el acceso» ya se puede cerrar sesión; los textos del borrado del grupo ya no dicen «both» en grupos de hasta 5.
+- Sin cambios del servidor ni del cifrado.
+
+## 0.17.2 (versionCode 23)
+- Icono nuevo: puerta de bóveda con un corazón-cerradura, el mismo de la ficha de Google Play (incluye versión monocroma para iconos temáticos).
+- Sin cambios de comportamiento ni del servidor.
+
+## 0.17.0 (versionCode 21)
+- La invitación lleva la clave del grupo: quien se une la recibe al instante, sin que nadie más abra la app. Código largo (24 caracteres); los códigos de 8 siguen valiendo.
+- Aviso dentro de la app cuando hay una versión nueva en Google Play (actualización flexible).
+- Backend: `POST /vaults/:id/invite/key` y `GET /pair/invite-key/:code` (columna `invites.wrapped_key`); compatible con apps viejas.
+
+## 0.16.0 (versionCode 20)
+- Rediseño de UI/UX: tema oscuro con acento menta, tarjetas de grupo, pantalla de espera de clave, hoja inferior para invitar, cuadrícula de fotos limpia, una sola franja de estado, acciones destructivas separadas en Ajustes.
+
+## 0.15.2 (versionCode 19) - 2026-10-14
+- Quien entra a un grupo ya no se queda con una rueda infinita: la app muestra "Waiting for a group member to share the key" y desactiva las subidas hasta que llegue la clave.
+- La clave del grupo se reparte desde cualquier pantalla (lista de grupos incluida), no solo con el grupo abierto, cada 10 s como maximo.
+
+## [0.15.1] — 2026-10-14 (versionCode 18)
+
+### Corregido
+- Botón Invite: fallaba en silencio (grupo lleno, sesión caducada o sin red). Ahora explica el motivo, muestra el código grande y permite copiarlo o compartirlo.
+
+## [0.15.0] — 2026-10-14 (versionCode 17, incluye lo de 0.14.0)
+
+### Añadido
+- La fecha de nacimiento se elige en un calendario (no se puede elegir una fecha futura).
+- Autofill: email y contraseña usan el gestor de contraseñas del sistema (sugiere contraseña nueva al registrarse y ofrece guardarla). Compose BOM 2024.09.00 -> 2025.06.00 (necesario para la API pública de autofill).
+- Foto a pantalla completa con zoom (pellizco, arrastre, doble toque); ventana con FLAG_SECURE propio.
+
+## [0.14.0] — 2026-10-14 (versionCode 16, no se publicó por separado)
+
+### Añadido
+- Nombre visible: se pide un nombre al crear la cuenta, el grupo muestra quién está ("Ana (you), Beto"), y se puede cambiar en Settings. Cuentas sin nombre muestran "Member N" y un aviso para ponerlo. Backend: columna `users.display_name`, `POST /me/name`, `memberNames`/`myName` en `GET /vault` (compatible con apps viejas). Desplegado en la VM de Oracle el 2026-10-14.
+- La pantalla de inicio dice "Boveda" en vez de "Couples App".
+
+## [0.13.0] — 2026-10-14 (versionCode 15, publicada en Alpha; targetSdk 36)
+
+Feedback de un tester en prueba cerrada.
+
+### Corregido
+- Nombre del icono instalado ("Couples App") ahora es "Boveda" y el icono adaptativo es el mismo de la ficha de Play.
+- Borrar una foto ahora muestra un aviso y una cuenta atrás con botón "Undo"; el refresco es cada 3 s.
+- "Delete all photos" ya no destruye el grupo (usa `/vault/clear`); la acción de destruir el grupo es aparte ("Delete group").
+- La foto pendiente de confirmar muestra "Tap to view" (tocar confirma y abre) en lugar de "Confirm to share".
+- El interruptor de gracia se llama "Undo period (60s)", explica qué hace y ahora se guarda (antes se reseteaba al reabrir el diálogo).
+
+## [0.11.0] — 2026-06-25
+
+### Corregido
+- **Android — login con Google que "volvía al login sin pasar nada".** Para una cuenta nueva
+  en el backend, `/auth/sso` pide la fecha de nacimiento antes de crear la cuenta, momento en
+  que el usuario todavía no está logueado. El ruteo de pantallas evaluaba `!loggedIn ->
+  OnboardingScreen` **antes** que `ssoNeedsBirthdate -> SsoBirthdateScreen`, dejando la pantalla
+  de fecha de nacimiento inalcanzable: al elegir la cuenta de Google, la app volvía al login sin
+  error. Se reordenó el `when` para evaluar `ssoNeedsBirthdate` antes del Onboarding.
+  - Síntoma reportado: "presiono Continuar con Google, selecciono mi usuario y vuelve a la
+    pantalla anterior, como si no pasara nada".
+  - Funcionaba "antes" porque la cuenta ya existía en el backend usado (SSO devolvía "ok"
+    directo); contra producción la cuenta no existía y caía en el camino roto.
+
+## [0.10.0] — 2026-06-25
+
+### Mejorado
+- **Android — visor de fotos más robusto.** Se reescribió `ViewerDialog` (cambios hechos
+  desde Android Studio) para manejar estados explícitos: muestra un indicador "Descifrando…"
+  mientras carga, un mensaje de error claro si no se puede obtener el contenido o falta la
+  clave del grupo, y la imagen descifrada cuando está lista. Misma base que el fix de 0.9.0
+  (descifrado en memoria + caché), con mejor feedback al usuario.
+
+## [0.9.0] — 2026-06-25
+
+### Corregido
+- **Android — las fotos ahora se muestran.** La app descifraba el contenido pero nunca lo
+  dibujaba: la grilla mostraba solo un emoji y el visor descartaba los bytes descifrados
+  (texto "contenido descifrado en memoria"). Esto hacía que pareciera que no se podían ver
+  las fotos —ni las subidas desde la webapp ni las propias—, y que subir/tomar no funcionaba.
+  - `ViewerDialog` ahora renderiza la imagen descifrada (`Image` + `asImageBitmap`).
+  - `Tile` muestra la miniatura real de las fotos compartidas; las pendientes mantienen el
+    estado de confirmación.
+  - Nuevo composable reutilizable `DecryptedPhoto` (descifra en corrutina, spinner mientras carga).
+  - Caché en memoria de fotos descifradas en `AppState` (solo RAM, se limpia al cambiar de
+    grupo o cerrar sesión) para evitar re-descargar y re-descifrar al hacer scroll.
+
+### Verificado (sin cambios necesarios)
+- El formato de cifrado de fotos de Android (`iv|tag|ct`, AES-256-GCM) es idéntico al de la
+  webapp: la interoperabilidad cripto es correcta, las fotos de la webapp se descifran bien.
+- Captura de cámara (`FileProvider` + `file_paths.xml` cubriendo `cache/camera/`) y config de
+  red están correctas.
+
+### Nota
+- Recordá que una foto solo pasa a "compartida" (y por lo tanto visible) cuando **todos** los
+  integrantes la confirman; con un solo integrante queda en estado pendiente por diseño.
+
+## [0.8.0] — 2026-06-25
+
+### Cambiado
+- **iOS:** se unificó el texto de confirmación de "Eliminar mi cuenta". La alerta ahora
+  usa el mismo mensaje que el footer del botón y que Android: *"Esto borra tu cuenta de
+  forma permanente. Si quedás como único integrante de un grupo, ese grupo y sus fotos se
+  borran también. No se puede deshacer."* Antes la alerta decía un texto más amplio que
+  podía sugerir un borrado mayor al real.
+- Bump de versión Android a `0.8.0` (versionCode 8).
+
+### Notas
+- No hay cambios funcionales en el cliente Android respecto a 0.7.0 (su texto ya era el
+  correcto); el APK de esta versión sólo difiere en el número de versión.
+- La corrección de iOS está en el código (`ios/AppParejas/Views.swift`) y se reflejará al
+  compilar con Xcode.
+
+## Versiones anteriores
+
+Releases previas (APK en la raíz del repo), sin notas detalladas registradas en su momento:
+
+- **0.7.0** — 2026-06-25
+- **0.6.0** — 2026-06-24
+- **0.5.0** — 2026-06-24
+- **0.4.0** — 2026-06-24
+- **0.3.0** — 2026-06-24
+- **0.2.0** — 2026-06-23

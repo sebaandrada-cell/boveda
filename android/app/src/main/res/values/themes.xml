@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base theme without ActionBar: UI is drawn by Jetpack Compose with MaterialTheme. -->
+    <style name="Theme.AppParejas" parent="android:Theme.Material.NoActionBar" />
+</resources>

@@ -1,0 +1,50 @@
+# macOS
+.DS_Store
+
+# Secretos — NUNCA versionar
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+backend/deploy/.env
+backend/deploy/duckdns.env
+
+# Backend
+backend/node_modules/
+backend/data/
+*.log
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/local.properties
+android/.idea/
+
+# iOS
+ios/AppParejas.xcodeproj/
+ios/AppParejas.xcworkspace/
+ios/DerivedData/
+ios/.build/
+*.xcuserstate
+
+# Firma de release (NO versionar secretos)
+android/key.properties
+key.properties
+*.jks
+*.keystore
+Boveda-release-signed.aab
+backend/deploy/keys/
+
+# Binarios y copias locales (no versionar)
+*.apk
+*.aab
+release/
+dist/
+*.bak
+.idea/
+
+# Rutas locales de Android (no versionar)
+android/app/local.properties
+android/app/.gradle/

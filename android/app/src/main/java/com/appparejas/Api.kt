@@ -1,0 +1,345 @@
+package com.appparejas
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Api.kt — Cliente HTTP (sin dependencias externas) que refleja el backend.
+ * Persiste los tokens en TokenStore (EncryptedSharedPreferences) y renueva el access
+ * token automáticamente cuando una llamada devuelve 401.
+ */
+/** Traduce una excepción de red a un mensaje claro (para mostrar el error REAL al usuario). */
+fun diagnoseNetwork(e: Throwable): String = when (e) {
+    is java.net.UnknownHostException -> "Server not found (DNS). Check the backend domain."
+    is javax.net.ssl.SSLHandshakeException -> "Untrusted TLS certificate: Android rejected the server certificate (self-signed or incomplete chain?)."
+    is javax.net.ssl.SSLException -> "TLS/SSL error: ${e.message ?: ""}"
+    is java.net.ConnectException -> "Could not connect (port closed or server down)."
+    is java.net.SocketTimeoutException -> "Connection timed out."
+    else -> "${e.javaClass.simpleName}: ${e.message ?: "network error"}"
+}
+
+class Api(
+    // URL por configuración de build (BuildConfig.BASE_URL): debug → emulador (10.0.2.2:3000),
+    // release → dominio HTTPS de producción. Se define en build.gradle.kts.
+    private val baseUrl: String = BuildConfig.BASE_URL,
+    private val store: TokenStore? = null
+) {
+    data class Item(
+        val id: String, val status: String, val uploader: String,
+        val mime: String, val confirmedByMe: Boolean, val confirmations: Int,
+        val deleteAt: Double? = null, val deletedBy: String? = null
+    )
+    data class Vault(val id: String, val name: String?, val status: String, val destroyAt: Double?, val destroyedBy: String?,
+                     val hasMyKey: Boolean, val memberCount: Int, val maxMembers: Int)
+    data class Member(val userId: String, val name: String?)
+    data class VaultResponse(val me: String?, val vault: Vault?, val members: List<String>, val items: List<Item>, val alerts: List<String>,
+                             val memberNames: List<Member> = emptyList(), val myName: String? = null)
+    data class MemberKey(val userId: String, val publicKey: String?, val hasKey: Boolean)
+    data class VaultSummary(val id: String, val name: String?, val status: String, val memberCount: Int, val maxMembers: Int)
+
+    // Agrega ?vaultId= a una ruta de grupo.
+    private fun vp(path: String, vid: String?): String =
+        if (vid == null) path else path + (if (path.contains("?")) "&" else "?") + "vaultId=" + vid
+
+    private class HttpError(val code: Int, msg: String) : RuntimeException(msg)
+
+    val isLoggedIn: Boolean get() = store?.access != null
+
+    private fun open(path: String, method: String): HttpURLConnection {
+        val c = URL(baseUrl + path).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 10000; c.readTimeout = 15000
+        store?.access?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+        return c
+    }
+
+    private fun readBody(c: HttpURLConnection): ByteArray {
+        val s = if (c.responseCode in 200..299) c.inputStream else c.errorStream
+        return s?.readBytes() ?: ByteArray(0)
+    }
+
+    // --- Núcleo HTTP con auto-refresh en 401 ---
+    private suspend fun <T> withRefresh(call: suspend () -> T): T = withContext(Dispatchers.IO) {
+        try { call() }
+        catch (e: HttpError) {
+            if (e.code == 401 && refreshAccess()) call()   // reintenta una vez tras renovar
+            else throw e
+        }
+    }
+
+    // IMPORTANTE: toda la E/S de red corre en Dispatchers.IO. Si no, al llamarse desde un
+    // CoroutineScope de UI (Main) Android lanza NetworkOnMainThreadException y falla TODO el login.
+    private suspend fun rawPostJson(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        val c = open(path, "POST")
+        c.setRequestProperty("Content-Type", "application/json")
+        c.doOutput = true
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val text = String(readBody(c))
+        if (c.responseCode !in 200..299) throw HttpError(c.responseCode, text)
+        if (text.isEmpty()) JSONObject() else JSONObject(text)
+    }
+
+    private suspend fun rawPostBytes(path: String, data: ByteArray, mime: String): Int = withContext(Dispatchers.IO) {
+        val c = open(path, "POST")
+        c.setRequestProperty("Content-Type", "application/octet-stream")
+        c.setRequestProperty("X-Mime", mime)
+        c.doOutput = true
+        c.outputStream.use { it.write(data) }
+        if (c.responseCode == 401) throw HttpError(401, "unauthorized")
+        c.responseCode
+    }
+
+    private suspend fun rawGetBytes(path: String): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
+        val c = open(path, "GET")
+        val code = c.responseCode
+        if (code == 401) throw HttpError(401, "unauthorized")
+        Pair(code, readBody(c))
+    }
+
+    // Renueva el access token usando el refresh guardado. Devuelve true si lo logró.
+    private fun refreshAccess(): Boolean {
+        val rt = store?.refresh ?: return false
+        return try {
+            val c = (URL(baseUrl + "/auth/refresh").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); doOutput = true
+            }
+            c.outputStream.use { it.write(JSONObject().put("refreshToken", rt).toString().toByteArray()) }
+            if (c.responseCode !in 200..299) { store.clear(); return false }
+            val o = JSONObject(String(c.inputStream.readBytes()))
+            store.access = o.getString("token")
+            store.refresh = o.getString("refreshToken")
+            true
+        } catch (e: Exception) { false }
+    }
+
+    // ---- Endpoints de alto nivel ----
+    var myUserId: String? = null
+        private set
+
+    /** Registra. Devuelve el devCode si el backend no pudo mandar el email (para mostrarlo), o null. */
+    suspend fun register(email: String, password: String, birthDate: String, publicKey: String,
+                         name: String = ""): String? {
+        // El backend exige verificar el email: responde { needsVerification, email, devCode? }
+        // SIN tokens. Los tokens se emiten luego en verify(). No parsear token/userId acá.
+        val r = rawPostJson("/auth/register", JSONObject()
+            .put("email", email).put("password", password).put("birthDate", birthDate)
+            .put("publicKey", publicKey)
+            .put("name", name))
+        return if (r.isNull("devCode")) null else r.optString("devCode", null)
+    }
+
+    suspend fun setName(name: String) { withRefresh { rawPostJson("/me/name", JSONObject().put("name", name)) } }
+
+    /** Borra la cuenta del usuario autenticado en el servidor. */
+    suspend fun deleteAccount() { withRefresh { rawPostJson("/auth/delete-account", JSONObject()) } }
+
+    /** Verifica el email con el código recibido. Si es correcto, emite y guarda los tokens. */
+    suspend fun verify(email: String, code: String): Boolean {
+        return try {
+            val r = rawPostJson("/auth/verify", JSONObject().put("email", email).put("code", code))
+            myUserId = r.getString("userId")
+            store?.access = r.getString("token")
+            store?.refresh = r.getString("refreshToken")
+            true
+        } catch (e: Exception) { false }
+    }
+
+    /** Reenvía el código de verificación. Devuelve el devCode si el email no salió, o null. */
+    suspend fun resend(email: String): String? {
+        return try {
+            val r = rawPostJson("/auth/resend", JSONObject().put("email", email))
+            if (r.isNull("devCode")) null else r.optString("devCode", null)
+        } catch (e: Exception) { null }
+    }
+
+    /** Prueba de conectividad contra el backend (/health). null = OK; si no, el motivo. */
+    suspend fun healthCheck(): String? = healthCheckUrl(baseUrl + "/health")
+
+    /** Prueba una URL HTTPS cualquiera. null = conectó; si no, diagnóstico del error. */
+    suspend fun healthCheckUrl(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000; c.requestMethod = "GET"
+            val code = c.responseCode
+            if (code in 200..399) null else "HTTP $code"
+        } catch (e: Exception) { diagnoseNetwork(e) }
+    }
+
+    // Guarda el motivo real del último fallo de SSO (para mostrarlo en la UI en vez de un genérico).
+    var lastSsoError: String? = null
+        private set
+
+    /** SSO con Google/Apple. Devuelve "ok" | "birthdate" (falta DOB) | "error". */
+    suspend fun sso(provider: String, idToken: String, publicKey: String, birthDate: String?): String {
+        return try {
+            lastSsoError = null
+            val j = JSONObject().put("provider", provider).put("idToken", idToken).put("publicKey", publicKey)
+            if (birthDate != null) j.put("birthDate", birthDate)
+            val r = rawPostJson("/auth/sso", j)
+            myUserId = r.getString("userId"); store?.access = r.getString("token"); store?.refresh = r.getString("refreshToken")
+            "ok"
+        } catch (e: Exception) {
+            val msg = e.message ?: ""
+            if (msg.contains("birth_date_required")) "birthdate"
+            else { lastSsoError = if (e is HttpError) msg else diagnoseNetwork(e); "error" }
+        }
+    }
+
+    // errorBody contiene el cuerpo JSON del error del server (p.ej. {"error":"email_not_verified"}).
+    // El login ya no trae la clave privada envuelta con la contraseña: en un dispositivo nuevo se pide la frase.
+    data class LoginResult(val ok: Boolean, val publicKey: String?, val errorBody: String? = null)
+    suspend fun login(email: String, password: String): LoginResult {
+        return try {
+            val r = rawPostJson("/auth/login", JSONObject().put("email", email).put("password", password))
+            myUserId = r.getString("userId"); store?.access = r.getString("token"); store?.refresh = r.getString("refreshToken")
+            LoginResult(true, if (r.isNull("publicKey")) null else r.getString("publicKey"))
+        } catch (e: Exception) {
+            // HttpError → cuerpo JSON del server; otra excepción → diagnóstico de red real.
+            val body = if (e is HttpError) e.message else diagnoseNetwork(e)
+            LoginResult(false, null, body)
+        }
+    }
+
+    /** Borrado selectivo: borra UNA foto (unilateral). */
+    suspend fun deleteItem(vid: String?, id: String, graceSeconds: Int): Int = withRefresh {
+        val c = open(vp(Endpoints.deleteItem(id, graceSeconds), vid), "DELETE")
+        val code = c.responseCode
+        if (code == 401) throw HttpError(401, "unauthorized")
+        code
+    }
+
+    data class Recovery(val wrappedPrivateKey: String?, val publicKey: String?)
+    suspend fun getRecovery(): Recovery = withRefresh {
+        val (_, bytes) = rawGetBytes("/auth/recovery")
+        val o = JSONObject(String(bytes))
+        Recovery(
+            if (o.isNull("wrappedPrivateKey")) null else o.getString("wrappedPrivateKey"),
+            if (o.isNull("publicKey")) null else o.getString("publicKey"))
+    }
+    suspend fun postRecovery(wrappedPrivateKey: String) {
+        withRefresh { rawPostJson("/auth/recovery", JSONObject().put("wrappedPrivateKey", wrappedPrivateKey)) }
+    }
+
+    suspend fun postVaultKey(vid: String?, forUserId: String, wrappedDek: String) {
+        withRefresh { rawPostJson(vp("/vault/keys", vid), JSONObject().put("forUserId", forUserId).put("wrappedDek", wrappedDek)) }
+    }
+    suspend fun getMyWrappedDek(vid: String?): String? = withRefresh {
+        val (code, bytes) = rawGetBytes(vp("/vault/key", vid))
+        if (code !in 200..299) return@withRefresh null
+        val o = JSONObject(String(bytes))
+        if (o.isNull("wrappedDek")) null else o.getString("wrappedDek")
+    }
+    suspend fun getMembers(vid: String?): List<MemberKey> = withRefresh {
+        val (_, bytes) = rawGetBytes(vp("/vault/members", vid))
+        val a = JSONObject(String(bytes)).optJSONArray("members") ?: return@withRefresh emptyList()
+        (0 until a.length()).map { i ->
+            val it = a.getJSONObject(i)
+            MemberKey(it.getString("userId"),
+                if (it.isNull("publicKey")) null else it.getString("publicKey"),
+                it.getBoolean("hasKey"))
+        }
+    }
+
+    // ---- Grupos ----
+    suspend fun listVaults(): List<VaultSummary> = withRefresh {
+        val (_, bytes) = rawGetBytes("/vaults")
+        val a = JSONObject(String(bytes)).optJSONArray("vaults") ?: return@withRefresh emptyList()
+        (0 until a.length()).map { i ->
+            val it = a.getJSONObject(i)
+            VaultSummary(it.getString("id"), if (it.isNull("name")) null else it.getString("name"),
+                it.getString("status"), it.getInt("memberCount"), it.getInt("maxMembers"))
+        }
+    }
+    /** Crea un grupo y devuelve (vaultId, inviteCode). */
+    suspend fun createVault(name: String): Pair<String, String> = withRefresh {
+        val r = rawPostJson("/vaults", JSONObject().put("name", name))
+        Pair(r.getString("vaultId"), r.getString("inviteCode"))
+    }
+    /** Igual que getVaultInvite pero devuelve también el HTTP para poder explicar el fallo (-1 = red). */
+    suspend fun getVaultInviteResult(vid: String): Pair<String?, Int> = try {
+        withRefresh {
+            val (code, bytes) = rawGetBytes("/vaults/$vid/invite")
+            Pair(if (code !in 200..299) null else JSONObject(String(bytes)).optString("inviteCode", null), code)
+        }
+    } catch (e: HttpError) { Pair(null, e.code) } catch (e: Exception) { Pair(null, -1) }
+
+    /** Código de invitación de un grupo (para sumar gente). */
+    suspend fun getVaultInvite(vid: String): String? = withRefresh {
+        val (code, bytes) = rawGetBytes("/vaults/$vid/invite")
+        if (code !in 200..299) null else JSONObject(String(bytes)).optString("inviteCode", null)
+    }
+    /** Un miembro sube la clave del grupo envuelta con el secreto del código (el secreto no se envía). */
+    suspend fun postInviteKey(vid: String, code: String, wrappedKey: String) {
+        withRefresh { rawPostJson("/vaults/$vid/invite/key", JSONObject().put("code", code).put("wrappedKey", wrappedKey)) }
+    }
+    /** (HTTP, blob). blob null = código viejo sin clave. HTTP 404 = el código no existe. */
+    suspend fun getInviteKey(code: String): Pair<Int, String?> = withRefresh {
+        val (http, bytes) = rawGetBytes("/pair/invite-key/$code")
+        if (http !in 200..299) Pair(http, null)
+        else { val o = JSONObject(String(bytes)); Pair(http, if (o.isNull("inviteKey")) null else o.getString("inviteKey")) }
+    }
+    /** Unirse a un grupo por código; devuelve el vaultId. */
+    suspend fun accept(code: String): String? = withRefresh {
+        val r = rawPostJson("/pair/accept", JSONObject().put("code", code))
+        r.optString("vaultId", null)
+    }
+
+    suspend fun vault(vid: String?): VaultResponse = withRefresh {
+        val (_, bytes) = rawGetBytes(vp("/vault", vid))
+        val o = JSONObject(String(bytes))
+        val v = o.optJSONObject("vault")?.let {
+            Vault(it.getString("id"), if (it.isNull("name")) null else it.optString("name", null),
+                it.getString("status"),
+                if (it.isNull("destroyAt")) null else it.optDouble("destroyAt"),
+                it.optString("destroyedBy", null),
+                it.optBoolean("hasMyKey", false),
+                it.optInt("memberCount", 0), it.optInt("maxMembers", 5))
+        }
+        val me = if (o.isNull("me")) null else o.optString("me", null)
+        val members = o.optJSONArray("members")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        val items = VaultParser.items(o)
+        val alerts = o.optJSONArray("alerts")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("userId") } } ?: emptyList()
+        VaultResponse(me, v, members, items, alerts, VaultParser.memberNames(o), VaultParser.myName(o))
+    }
+
+    suspend fun upload(vid: String?, jpeg: ByteArray) { withRefresh { rawPostBytes(vp("/vault/items", vid), jpeg, "image/jpeg") } }
+    suspend fun confirm(vid: String?, id: String) { withRefresh { rawPostJson(vp("/vault/items/$id/confirm", vid), JSONObject()) } }
+    suspend fun content(vid: String?, id: String): ByteArray? = withRefresh {
+        val (code, bytes) = rawGetBytes(vp("/vault/items/$id/content", vid))
+        if (code in 200..299) bytes else null
+    }
+    /** Borrado UNILATERAL del grupo. graceSeconds > 0 => diferido cancelable. */
+    suspend fun destroy(vid: String?, graceSeconds: Int) { withRefresh { rawPostJson(vp("/vault/destroy", vid), JSONObject().put("graceSeconds", graceSeconds)) } }
+    /** Vacía el contenido pero CONSERVA el grupo. */
+    suspend fun clear(vid: String?, graceSeconds: Int) { withRefresh { rawPostJson(vp(Endpoints.CLEAR, vid), JSONObject().put("graceSeconds", graceSeconds)) } }
+    suspend fun cancelClear(vid: String?) { withRefresh { rawPostJson(vp(Endpoints.CLEAR_CANCEL, vid), JSONObject()) } }
+    suspend fun cancelDeleteItem(vid: String?, id: String) { withRefresh { rawPostJson(vp(Endpoints.cancelDeleteItem(id), vid), JSONObject()) } }
+    suspend fun cancelDestroy(vid: String?) { withRefresh { rawPostJson(vp("/vault/destroy/cancel", vid), JSONObject()) } }
+
+    suspend fun logout() {
+        store?.refresh?.let { rt ->
+            try { rawPostJson("/auth/logout", JSONObject().put("refreshToken", rt)) } catch (_: Exception) {}
+        }
+        store?.clear()
+    }
+
+    /** Solicita un código de reset. Devuelve el devCode si el email no salió (para mostrarlo), o null. */
+    suspend fun passwordResetRequest(email: String): String? {
+        return try {
+            val r = rawPostJson("/auth/password/reset-request", JSONObject().put("email", email))
+            if (r.isNull("devCode")) null else r.optString("devCode", null)
+        } catch (e: Exception) { null }
+    }
+
+    /** Confirma el reset con el código y la nueva contraseña. */
+    suspend fun passwordResetConfirm(email: String, code: String, newPw: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            rawPostJson("/auth/password/reset-confirm", JSONObject()
+                .put("email", email).put("code", code).put("newPassword", newPw))
+            true
+        } catch (e: Exception) { false }
+    }
+}

@@ -1,0 +1,150 @@
+package com.appparejas
+
+import org.json.JSONObject
+
+/** Lógica pura (sin Android) para poder testearla en JVM. */
+object Grace {
+    const val DEFAULT_SECONDS = 60
+    fun seconds(enabled: Boolean): Int = if (enabled) DEFAULT_SECONDS else 0
+}
+
+/** Ajuste persistente "periodo de gracia" (por defecto activado). */
+class GraceSetting(private val get: (String, Boolean) -> Boolean, private val put: (String, Boolean) -> Unit) {
+    var enabled: Boolean
+        get() = get("grace_enabled", true)
+        set(v) = put("grace_enabled", v)
+}
+
+object Labels {
+    fun remaining(deleteAtMs: Double, nowMs: Long): Int = maxOf(0, ((deleteAtMs - nowMs) / 1000).toInt())
+
+    /** Qué enseña el tile. El texto de cada caso está en strings.xml (lo pone la interfaz). */
+    fun kind(status: String, confirmedByMe: Boolean, deleteAt: Double?): TileKind = when {
+        deleteAt != null -> TileKind.DELETING
+        status == "shared" -> TileKind.PHOTO
+        confirmedByMe -> TileKind.WAITING
+        else -> TileKind.TAP
+    }
+}
+
+enum class TileKind { PHOTO, DELETING, WAITING, TAP }
+
+object Endpoints {
+    const val CLEAR = "/vault/clear"
+    const val CLEAR_CANCEL = "/vault/clear/cancel"
+    fun deleteItem(id: String, graceSeconds: Int) = "/vault/items/$id?graceSeconds=$graceSeconds"
+    fun cancelDeleteItem(id: String) = "/vault/items/$id/delete/cancel"
+}
+
+/** Zoom y desplazamiento de la foto (lógica pura). */
+object Zoom {
+    const val MIN = 1f
+    const val MAX = 5f
+    const val DOUBLE_TAP = 2.5f
+    fun scale(current: Float, gesture: Float): Float = (current * gesture).coerceIn(MIN, MAX)
+    /** Desplazamiento permitido: nunca más allá de los bordes de la imagen ampliada. */
+    fun pan(offset: Float, scale: Float, size: Float): Float {
+        val max = (scale - 1f) * size / 2f
+        return offset.coerceIn(-max, max)
+    }
+    fun doubleTap(current: Float): Float = if (current > MIN) MIN else DOUBLE_TAP
+}
+
+object Dates {
+    /** Fecha del calendario (UTC, ms) => "ddMMyyyy". */
+    fun digitsFromUtcMillis(ms: Long): String {
+        val c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = ms }
+        return "%02d%02d%04d".format(c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.YEAR))
+    }
+    fun isSelectable(utcMillis: Long, nowMs: Long): Boolean = utcMillis <= nowMs
+}
+
+object Invite {
+    /** Motivo por el que no hay código, según el HTTP (-1 = sin red). null = todo bien. */
+    fun error(http: Int): InviteError? = when {
+        http in 200..299 -> null
+        http == 409 -> InviteError.FULL
+        http == 401 -> InviteError.SESSION
+        http == 404 -> InviteError.NOT_FOUND
+        else -> InviteError.NETWORK
+    }
+    fun sheetVisible(code: String?, error: String?): Boolean = code != null || error != null
+    /** "AB12CD34" -> "AB12 CD34" (más fácil de leer y dictar). */
+    fun grouped(code: String): String = code.chunked(4).joinToString(" ")
+    /** Para mostrar: un código largo se parte en dos líneas de tres grupos. */
+    fun display(code: String): String =
+        if (code.length <= 8) grouped(code)
+        else code.chunked(12).joinToString("\n") { grouped(it) }
+}
+
+enum class InviteError { FULL, SESSION, NOT_FOUND, NETWORK }
+
+enum class StatusKind { NONE, DELETING, SCREENSHOT, NOTICE, NAME_HINT }
+
+/** Una sola franja de estado a la vez; esta es la prioridad (lo accionable primero). */
+object Status {
+    fun pick(screenshot: Boolean, deleting: Int, notice: String?, needsName: Boolean): StatusKind = when {
+        deleting > 0 -> StatusKind.DELETING
+        screenshot -> StatusKind.SCREENSHOT
+        notice != null -> StatusKind.NOTICE
+        needsName -> StatusKind.NAME_HINT
+        else -> StatusKind.NONE
+    }
+}
+
+object Names {
+    const val MAX = 40
+    fun clean(n: String): String = n.replace(Regex("\\s+"), " ").trim().take(MAX)
+
+    /**
+     * "Ana (you), Beto": nombres del grupo; sin nombre => "Member N" (N = posición).
+     * [you] y [member] llegan traducidos desde la interfaz; los valores por defecto son el inglés.
+     */
+    fun header(members: List<Api.Member>, myId: String?, you: String = "you",
+               member: (Int) -> String = { "Member $it" }): String =
+        members.mapIndexed { i, m ->
+            val base = m.name?.takeIf { it.isNotBlank() } ?: member(i + 1)
+            if (m.userId == myId && !m.name.isNullOrBlank()) "$base ($you)" else base
+        }.joinToString(", ")
+}
+
+/** Nombre de un integrante para mostrarlo; sin nombre => "Member N" (N = posición en el grupo). */
+fun Names.of(members: List<Api.Member>, userId: String, member: (Int) -> String = { "Member $it" }): String {
+    val i = members.indexOfFirst { it.userId == userId }
+    val name = members.getOrNull(i)?.name?.takeIf { it.isNotBlank() }
+    return name ?: member(if (i >= 0) i + 1 else members.size + 1)
+}
+
+object VaultParser {
+    fun memberNames(o: JSONObject): List<Api.Member> {
+        val a = o.optJSONArray("memberNames") ?: return emptyList()
+        return (0 until a.length()).map { i ->
+            val m = a.getJSONObject(i)
+            Api.Member(m.getString("userId"), if (m.isNull("name")) null else m.getString("name"))
+        }
+    }
+    fun myName(o: JSONObject): String? = if (o.isNull("myName")) null else o.optString("myName", null)
+
+    fun items(o: JSONObject): List<Api.Item> {
+        val a = o.optJSONArray("items") ?: return emptyList()
+        return (0 until a.length()).map { i ->
+            val it = a.getJSONObject(i)
+            Api.Item(it.getString("id"), it.getString("status"), it.getString("uploader"),
+                it.getString("mime"), it.getBoolean("confirmedByMe"), it.getInt("confirmations"),
+                if (it.isNull("deleteAt")) null else it.getDouble("deleteAt"),
+                if (it.isNull("deletedBy")) null else it.getString("deletedBy"))
+        }
+    }
+}
+
+/** Un miembro del grupo visto desde quien reparte la clave. */
+data class KeyCandidate(val userId: String, val hasKey: Boolean, val hasPublicKey: Boolean)
+
+/** Quién del grupo espera la clave. Se muestra para aprobarlo a mano; la app nunca la entrega sola. */
+object KeyShare {
+    fun recipients(myId: String?, members: List<KeyCandidate>): List<String> =
+        members.filter { it.userId != myId && !it.hasKey && it.hasPublicKey }.map { it.userId }
+}
+
+/** Fase del aviso de versión nueva. Sus textos están en strings.xml (ver Texts.kt). */
+enum class UpdateStage { NONE, AVAILABLE, DOWNLOADING, READY }

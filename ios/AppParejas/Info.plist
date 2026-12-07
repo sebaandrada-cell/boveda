@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>BÃ³veda</string>
+    <key>UILaunchScreen</key>
+    <dict/>
+    <!-- ATS: permite HTTP solo en red local (backend de desarrollo). Quitar en producción. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+    <!-- Justificación del acceso a la cámara (la foto se toma dentro de la app). -->
+    <key>NSCameraUsageDescription</key>
+    <string>Para tomar fotos dentro de la app. Se cifran y van directo a tu bóveda; no se guardan en tu galería.</string>
+</dict>
+</plist>

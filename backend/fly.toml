@@ -1,0 +1,35 @@
+# fly.toml — Despliegue en Fly.io con HTTPS automatico.
+# Ajustá app y primary_region antes de desplegar (ver docs/DEPLOY.md).
+app = "app-parejas"
+primary_region = "eze"   # Buenos Aires (EZE). Ver `flyctl platform regions`.
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "3000"
+  DB_PATH = "/data/app.db"
+  BLOB_DIR = "/data/blobs"
+
+# Servicio HTTP: Fly termina TLS y fuerza HTTPS automaticamente.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+
+# Volumen persistente para la DB y los blobs cifrados.
+[mounts]
+  source = "parejas_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

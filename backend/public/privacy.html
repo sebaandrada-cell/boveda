@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Privacy Policy — Our Vault</title>
+<style>
+  :root { --fg:#1a1a2e; --muted:#555; --accent:#d6336c; --bg:#ffffff; --box:#f7f7fb; --border:#e3e3ee; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+         line-height:1.6; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.9rem; line-height:1.25; margin:.2em 0 .1em; }
+  h2 { font-size: 1.25rem; margin: 2em 0 .4em; padding-top:.3em; border-top:1px solid var(--border); }
+  h3 { font-size: 1.05rem; margin: 1.3em 0 .2em; }
+  p, li { color: var(--fg); }
+  .muted { color: var(--muted); }
+  .lead { font-size: 1.05rem; }
+  a { color: var(--accent); }
+  code { background:var(--box); padding:.1em .35em; border-radius:4px; font-size:.92em; }
+  .box { background:var(--box); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin:1em 0; }
+  table { border-collapse: collapse; width:100%; margin:1em 0; font-size:.95rem; }
+  th, td { border:1px solid var(--border); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--box); }
+  .updated { color:var(--muted); font-size:.95rem; }
+  footer { margin-top:3em; padding-top:1em; border-top:1px solid var(--border); color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted"><a href="/privacidad">Versión en español</a></p>
+  <h1>Privacy Policy — Our Vault</h1>
+  <p class="updated">Last updated: June 30, 2026 · Effective since: June 30, 2026</p>
+
+  <p class="lead">Our Vault (called "Bóveda" in Spanish) is an app for sharing private photos within a small, closed group of people (between 2 and 5). It is designed with <strong>end-to-end encryption (E2EE)</strong> and is <strong>only for people aged 18 or over</strong>. This policy explains what data we process, why, who it is shared with and what rights you have.</p>
+
+  <div class="box">
+    <strong>Data controller:</strong> Noviembrepunk (Sebastián Andrada, individual controller).<br>
+    <strong>Privacy contact:</strong> <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a><br>
+    <strong>App:</strong> Our Vault (Android).
+  </div>
+
+  <h2>1. Design principles that affect your privacy</h2>
+  <ul>
+    <li><strong>End-to-end encryption (E2EE):</strong> your photos are encrypted on your device before they are uploaded. Our server only stores and moves content that is already encrypted and <strong>cannot see or decrypt your images</strong>. The keys needed to decrypt them are never available to us in a usable form.</li>
+    <li><strong>Data minimisation:</strong> we collect only what is necessary for the app to work.</li>
+    <li><strong>Real deletion (crypto-shredding):</strong> any member can delete photos unilaterally, without asking permission, with a <strong>60-second grace window</strong> to undo. When a group is destroyed, the encrypted keys and files are removed, leaving the content <strong>unrecoverable</strong>.</li>
+    <li><strong>No advertising and no sale of data:</strong> we show no ads, use no advertising trackers and do not sell or rent personal data.</li>
+  </ul>
+
+  <h2>2. Data we process</h2>
+  <p>We process the following data:</p>
+
+  <table>
+    <thead>
+      <tr><th>Data</th><th>Purpose</th><th>Details</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Email address</td>
+        <td>Create your account, identify you, sign you in and send you the verification code</td>
+        <td>It is your account identifier.</td>
+      </tr>
+      <tr>
+        <td>Password</td>
+        <td>Authentication with email and password</td>
+        <td>It is never stored in plain text: only a <em>hash</em> (scrypt) is stored. We cannot recover your password.</td>
+      </tr>
+      <tr>
+        <td>Age verification (18+)</td>
+        <td>Meet the legal requirement to prevent minors from accessing the service</td>
+        <td>Currently your age is self-declared when you sign up. We store only the <strong>result</strong> (over 18: yes/no) and the method; <strong>we do not store your date of birth</strong>.</td>
+      </tr>
+      <tr>
+        <td>Email verification code</td>
+        <td>Confirm that the email address is yours</td>
+        <td>A temporary, single-use code with an expiry.</td>
+      </tr>
+      <tr>
+        <td>Encryption keys (E2EE)</td>
+        <td>Encrypt and decrypt content on your devices</td>
+        <td>We store your <strong>public key</strong> and your private keys <strong>wrapped (encrypted)</strong> with your password or your recovery phrase. The server cannot use them to decrypt anything.</td>
+      </tr>
+      <tr>
+        <td>Session tokens</td>
+        <td>Keep you signed in and let you sign out or revoke sessions</td>
+        <td>For <em>refresh tokens</em> we store only their <em>hash</em>.</td>
+      </tr>
+      <tr>
+        <td>Groups and memberships</td>
+        <td>Manage your groups (vaults), members and invitations</td>
+        <td>Group name, who belongs to it and invitation codes.</td>
+      </tr>
+      <tr>
+        <td>Photos / images</td>
+        <td>The core feature: sharing them within the group</td>
+        <td>They are uploaded <strong>end-to-end encrypted</strong>. The server stores only the encrypted content and technical metadata (identifier, file type, status, dates, who uploaded it and who requested its deletion). <strong>We cannot see the image.</strong></td>
+      </tr>
+      <tr>
+        <td>Consent confirmations</td>
+        <td>Record that all members marked a photo as intimate/private before it is shared</td>
+        <td>Reinforces mutual consent.</td>
+      </tr>
+      <tr>
+        <td>Screenshot alerts</td>
+        <td>Warn the group when a device detects a screenshot</td>
+        <td>The event is recorded (group, user and time), not the content.</td>
+      </tr>
+      <tr>
+        <td>Technical connection data</td>
+        <td>Operate and protect the service (security, diagnostics)</td>
+        <td>Minimal server logs (e.g. request method and path, response code, timestamp and, depending on the hosting provider, the IP address).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Special category data</h3>
+  <p>Intimate photos are <strong>special category personal data</strong> (relating to sex life). Their processing is based on your <strong>explicit consent</strong>, which you give by using the app to share that content. You can withdraw consent at any time by deleting the photos, leaving the group or deleting your account.</p>
+
+  <h2>3. Sign in with Google or Apple (SSO)</h2>
+  <p>If you choose "Continue with Google" or "Continue with Apple", the provider authenticates you and gives us a signed <em>token</em> from which we obtain your <strong>verified email</strong> (with the minimum data). We do not receive your Google/Apple password. Use of those services is also governed by Google's and Apple's privacy policies, respectively.</p>
+
+  <h2>4. Device permissions</h2>
+  <ul>
+    <li><strong>Internet:</strong> to connect the app to the server.</li>
+    <li><strong>Camera:</strong> photos are captured through the system camera app. The photo is stored temporarily and removed from your device after it is uploaded encrypted; it does not stay in your gallery. We do not access your full gallery.</li>
+  </ul>
+  <p class="muted">We do not request location, contacts, microphone or access to your personal files.</p>
+
+  <h2>5. Who we share data with</h2>
+  <p>We do not sell data. We share only what is strictly necessary with providers acting as processors on our behalf, and with authorities when the law requires it:</p>
+  <ul>
+    <li><strong>Hosting provider:</strong> runs the server and stores the data (including encrypted content it cannot decrypt).</li>
+    <li><strong>Google and Apple:</strong> only if you use sign-in with those providers.</li>
+    <li><strong>Email delivery provider (SMTP):</strong> to deliver the verification code to you.</li>
+    <li><strong>Age/identity verification provider:</strong> if one is integrated in the future to strengthen the 18+ check. In that case we would keep only the result and a verification identifier, not your documents or biometric data.</li>
+    <li><strong>Competent authorities:</strong> when there is a legal obligation or a valid order.</li>
+  </ul>
+
+  <h2>6. International transfers</h2>
+  <p>Depending on the location of our hosting and service providers, your data may be processed in countries other than your own. Where applicable, we rely on the safeguards provided by the applicable rules (for example, standard contractual clauses).</p>
+
+  <h2>7. Retention and deletion</h2>
+  <ul>
+    <li>We keep your account data for as long as the account exists.</li>
+    <li>Photos are deleted when you or any member delete them (after the 60-second grace window) or when the group is destroyed. Deletion means <strong>crypto-shredding</strong>: the content becomes unrecoverable.</li>
+    <li>Verification codes and tokens expire automatically.</li>
+    <li>You can request deletion of your account and associated data by writing to the privacy contact.</li>
+  </ul>
+
+  <h2>8. Your rights</h2>
+  <p>Depending on your country (for example GDPR in the EU/EEA, UK GDPR in the United Kingdom, LGPD in Brazil, Law 25.326 in Argentina, CCPA/CPRA in California), you may have the right to access your data, rectify it, erase it, object to or restrict its processing, port it and withdraw your consent. To exercise them, write to <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>. You may also lodge a complaint with the supervisory authority in your country.</p>
+
+  <h2>9. Minors</h2>
+  <p>Our Vault is <strong>only for people aged 18 or over</strong>. It is not directed at minors and we do not knowingly collect data from anyone under 18. If we detect a minor's account, we close it.</p>
+
+  <h2>10. Security</h2>
+  <p>We apply encryption in transit (HTTPS), end-to-end encryption of content, password storage only as a <em>hash</em> and usage limits. No system is 100% infallible, but the E2EE design minimises what an attacker or the operator could see.</p>
+  <div class="box">
+    <strong>An honest note about screenshots:</strong> no app can completely prevent someone from photographing the screen with a second camera. The app applies the protections available from the system (on Android, a secure-window flag; on iOS, screenshot detection and a warning to the group), but these measures are not foolproof. Share content only with people you trust.
+  </div>
+
+  <h2>11. Changes to this policy</h2>
+  <p>We may update this policy. We will publish the current version at this same address and, if the changes are important, we will try to notify you in the app. The "last updated" date shows the current version.</p>
+
+  <h2>12. Contact</h2>
+  <p>For any privacy question or to exercise your rights: <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>.</p>
+
+  <footer>
+    Our Vault · Privacy Policy · June 30, 2026
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# project.yml — Spec de XcodeGen para generar AppParejas.xcodeproj con un comando.
+# Uso:
+#   brew install xcodegen     # si no lo tenés
+#   cd ios && xcodegen generate
+#   open AppParejas.xcodeproj
+name: AppParejas
+options:
+  bundleIdPrefix: com.appparejas
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  AppParejas:
+    type: application
+    platform: iOS
+    sources:
+      - path: AppParejas
+    info:
+      path: AppParejas/Info.plist
+      properties:
+        CFBundleDisplayName: BÃ³veda
+        UILaunchScreen: {}
+        # Permite HTTP solo a localhost para desarrollo con el backend local.
+        # En producción (HTTPS) quitar este bloque.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.app
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"   # iPhone
+  AppParejasTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppParejasTests
+    dependencies:
+      - target: AppParejas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.tests
+schemes:
+  AppParejas:
+    build:
+      targets: { AppParejas: all }
+    test:
+      targets: [AppParejasTests]

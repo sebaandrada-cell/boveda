@@ -1,0 +1,19 @@
+# Caddyfile — HTTPS automatico para el backend.
+# Dominio real: parejas.duckdns.org (apuntar el registro A de DuckDNS a la IP publica de la VM).
+# Caddy gestiona el certificado TLS de Let's Encrypt automaticamente.
+
+parejas.duckdns.org {
+    reverse_proxy backend:3000
+
+    # Cabeceras de seguridad basicas.
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        -Server
+    }
+
+    # Limite de tamaño de subida (fotos).
+    request_body {
+        max_size 30MB
+    }
+}
