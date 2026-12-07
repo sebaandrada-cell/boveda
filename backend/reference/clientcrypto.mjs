@@ -1,4 +1,4 @@
-// clientcrypto.mjs — ESPECIFICACION CANONICA del cripto de cliente E2EE de BÃ³veda.
+// clientcrypto.mjs — ESPECIFICACION CANONICA del cripto de cliente E2EE de Bóveda.
 //
 // Esto NO corre en el servidor (el servidor nunca ve claves). Es:
 //   1) la referencia exacta del esquema que deben implementar iOS (CryptoKit) y Android,

@@ -1,7 +1,7 @@
 {
   "name": "app-parejas-backend",
   "version": "0.1.0",
-  "description": "Backend de BÃ³veda: boveda intima cifrada con borrado unilateral (crypto-shredding).",
+  "description": "Backend de Bóveda: boveda intima cifrada con borrado unilateral (crypto-shredding).",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

@@ -20,7 +20,7 @@ Configurá SMTP por variables de entorno (en `.env` o en los secretos del hostin
    SMTP_SECURE=false
    SMTP_USER=tucorreo@gmail.com
    SMTP_PASS=la_app_password_de_16_letras
-   SMTP_FROM=BÃ³veda <tucorreo@gmail.com>
+   SMTP_FROM=Bóveda <tucorreo@gmail.com>
    ```
 
 ### Proveedor transaccional (recomendado para volumen): SendGrid, Mailgun, Postmark, AWS SES
@@ -30,7 +30,7 @@ SMTP_HOST=smtp.sendgrid.net
 SMTP_PORT=587
 SMTP_USER=apikey
 SMTP_PASS=tu_api_key
-SMTP_FROM=BÃ³veda <no-reply@tudominio.com>
+SMTP_FROM=Bóveda <no-reply@tudominio.com>
 ```
 
 Reiniciá el backend después de configurar. Con SMTP activo, el código deja de mostrarse en pantalla y viaja solo por email.

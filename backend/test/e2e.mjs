@@ -45,7 +45,7 @@ async function reg(json) {
 }
 
 try {
-  console.log("E2E BÃ³veda (E2EE)\n");
+  console.log("E2E Bóveda (E2EE)\n");
 
   // --- claves de cada cliente (la privada NUNCA va al servidor) ---
   const meKeys = cc.generateKeypair();

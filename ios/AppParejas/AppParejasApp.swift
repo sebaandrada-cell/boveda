@@ -31,7 +31,7 @@ struct PrivacyCurtain: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "lock.fill").font(.largeTitle)
-                Text("BÃ³veda").font(.headline)
+                Text("Bóveda").font(.headline)
             }.foregroundColor(.white.opacity(0.7))
         }
     }

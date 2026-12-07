@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# start.sh — Arranque del backend de BÃ³veda.
+# start.sh — Arranque del backend de Bóveda.
 # - Genera las claves UNA sola vez en .env (estables entre reinicios) y las reutiliza.
 # - Instala dependencias si faltan.
 # - Levanta el servidor con el flag de node:sqlite.
@@ -112,7 +112,7 @@ fi
 
 # 5) Levantar. El server corre en PRIMER PLANO: esta terminal queda "ocupada" a
 #    propósito mientras el backend vive. Cuando logra escuchar imprime su banner
-#    ("BÃ³veda backend escuchando en…"). Para pararlo: Ctrl+C.
+#    ("Bóveda backend escuchando en…"). Para pararlo: Ctrl+C.
 #
 #    Watchdog: si en BOOT_TIMEOUT segundos NO apareció el banner, casi seguro la
 #    apertura de SQLite se colgó (típicamente porque iCloud está bajando los
@@ -143,5 +143,5 @@ WATCHDOG_PID=$!
 # Cuando el server termine (Ctrl+C), limpiar el watchdog.
 trap 'kill "$WATCHDOG_PID" 2>/dev/null; rm -f "$LOG"' EXIT
 
-echo "→ Arrancando BÃ³veda backend…  (Ctrl+C para parar)"
+echo "→ Arrancando Bóveda backend…  (Ctrl+C para parar)"
 node --env-file=.env --experimental-sqlite src/server.js 2>&1 | tee "$LOG"

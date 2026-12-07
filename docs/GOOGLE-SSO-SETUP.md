@@ -4,7 +4,7 @@ Esto se hace **una vez** en Google Cloud Console (gratis). El concepto clave que
 
 ## 1. Crear el proyecto y la pantalla de consentimiento
 
-1. Entrá a https://console.cloud.google.com/ → creá un proyecto (ej. "BÃ³veda").
+1. Entrá a https://console.cloud.google.com/ → creá un proyecto (ej. "Bóveda").
 2. Menú → **APIs y servicios → Pantalla de consentimiento de OAuth**.
    - Tipo: **Externo**.
    - Completá nombre de la app, email de soporte y email del desarrollador.
@@ -15,15 +15,15 @@ Esto se hace **una vez** en Google Cloud Console (gratis). El concepto clave que
 
 Menú → **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**:
 
-1. **Web application** → nombre "BÃ³veda Web/Server".
+1. **Web application** → nombre "Bóveda Web/Server".
    - Este es el que usa el **backend**. Anotá su Client ID: termina en `.apps.googleusercontent.com`.
-2. **Android** → nombre "BÃ³veda Android".
+2. **Android** → nombre "Bóveda Android".
    - Package name: `com.appparejas`
    - SHA-1: el de tu clave de firma. Para debug:
      ```
      keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
      ```
-3. **iOS** → nombre "BÃ³veda iOS".
+3. **iOS** → nombre "Bóveda iOS".
    - Bundle ID: `com.appparejas.app`
 
 ## 3. Configurar el backend

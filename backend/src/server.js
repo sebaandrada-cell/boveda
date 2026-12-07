@@ -1,4 +1,4 @@
-// server.js — API de BÃ³veda (modo E2EE puro).
+// server.js — API de Bóveda (modo E2EE puro).
 //
 // El servidor NUNCA puede descifrar el contenido:
 //   - Solo almacena y mueve ciphertext (las fotos llegan ya cifradas por el cliente).
@@ -871,7 +871,7 @@ if (process.env.NODE_ENV !== "test") {
   const ips = Object.values(os.networkInterfaces()).flat()
     .filter(i => i && i.family === "IPv4" && !i.internal).map(i => i.address);
   const banner = (scheme) => {
-    console.log(`BÃ³veda backend escuchando en ${HOST}:${PORT} (${scheme.toUpperCase()})`);
+    console.log(`Bóveda backend escuchando en ${HOST}:${PORT} (${scheme.toUpperCase()})`);
     console.log(`  Local:   ${scheme}://localhost:${PORT}`);
     for (const ip of ips) console.log(`  Red LAN: ${scheme}://${ip}:${PORT}   (IP privada para el port forwarding)`);
   };

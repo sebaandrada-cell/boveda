@@ -17,7 +17,7 @@ targets:
     info:
       path: AppParejas/Info.plist
       properties:
-        CFBundleDisplayName: BÃ³veda
+        CFBundleDisplayName: Bóveda
         UILaunchScreen: {}
         # Permite HTTP solo a localhost para desarrollo con el backend local.
         # En producción (HTTPS) quitar este bloque.
