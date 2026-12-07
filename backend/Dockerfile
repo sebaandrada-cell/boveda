@@ -1,4 +1,4 @@
-# Dockerfile — BÃ³veda backend
+# Dockerfile — Bóveda backend
 # Node 22 trae el modulo nativo node:sqlite (flag --experimental-sqlite).
 FROM node:22-slim
 

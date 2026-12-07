@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BÃ³veda"
+rootProject.name = "Bóveda"
 include(":app")

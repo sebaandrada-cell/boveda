@@ -1,4 +1,4 @@
-# BÃ³veda — iOS (Swift / SwiftUI)
+# Bóveda — iOS (Swift / SwiftUI)
 
 Código fuente de la app iOS. Implementa el flujo principal contra el backend:
 onboarding + verificación de edad → emparejar → subir (cifrado) → catalogar → ver → borrado unilateral.

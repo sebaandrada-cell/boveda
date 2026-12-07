@@ -1,4 +1,4 @@
-# Correr BÃ³veda en tu máquina (de punta a punta)
+# Correr Bóveda en tu máquina (de punta a punta)
 
 Guía para levantar el backend y ver las dos apps en simulador/emulador. Para probar el flujo completo (incluido el borrado unilateral entre dos personas) conviene correr **dos clientes a la vez**: por ejemplo iOS + Android, o dos simuladores iOS.
 
@@ -63,7 +63,7 @@ Necesitás Android Studio.
 
 ```bash
 cd android
-# Abrí esta carpeta desde Android Studio: File > Open > .../BÃ³veda/android
+# Abrí esta carpeta desde Android Studio: File > Open > .../Bóveda/android
 ```
 
 - Al abrir, Android Studio descarga el Gradle wrapper y sincroniza. (Si preferís CLI y tenés Gradle: `gradle wrapper` y luego `./gradlew installDebug`.)

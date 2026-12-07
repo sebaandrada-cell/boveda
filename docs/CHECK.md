@@ -1,4 +1,4 @@
-# Check de punta a punta — BÃ³veda
+# Check de punta a punta — Bóveda
 
 Estado revisado del sistema completo. La **web es solo para testing interno**; lo que sale al público son las **apps móviles (iOS/Android)**.
 

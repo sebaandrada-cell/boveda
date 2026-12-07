@@ -1,4 +1,4 @@
-// build.gradle.kts (módulo :app) — BÃ³veda Android
+// build.gradle.kts (módulo :app) — Bóveda Android
 import java.util.Properties
 import java.io.FileInputStream
 

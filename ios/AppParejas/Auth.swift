@@ -74,7 +74,7 @@ final class BiometricLock: ObservableObject {
         let ctx = LAContext()
         var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { unlocked = true; return } // sin biometría → no bloquear
-        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Desbloqueá BÃ³veda") { ok, _ in
+        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Desbloqueá Bóveda") { ok, _ in
             DispatchQueue.main.async { self.unlocked = ok }
         }
     }
@@ -85,7 +85,7 @@ struct BiometricGate: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "faceid").font(.system(size: 52)).foregroundStyle(.blue)
-            Text("BÃ³veda").font(.title2.bold())
+            Text("Bóveda").font(.title2.bold())
             Text("Desbloqueá con Face ID / Touch ID").foregroundStyle(.secondary)
             Button("Desbloquear") { lock.authenticate() }.buttonStyle(.borderedProminent)
         }.onAppear { lock.authenticate() }

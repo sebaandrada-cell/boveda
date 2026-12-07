@@ -2,7 +2,7 @@
 
 - **Estado:** propuesto
 - **Fecha:** 2026-06-11
-- **Contexto:** BÃ³veda. Hoy el cifrado lo gestiona el servidor (envelope encryption con KMS).
+- **Contexto:** Bóveda. Hoy el cifrado lo gestiona el servidor (envelope encryption con KMS).
 
 ## Contexto
 

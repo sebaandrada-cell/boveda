@@ -27,7 +27,7 @@ struct OnboardingView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "lock.heart.fill").font(.system(size: 52)).foregroundStyle(.blue)
-            Text("BÃ³veda").font(.largeTitle.bold())
+            Text("Bóveda").font(.largeTitle.bold())
             if mode == .register {
                 Text("Bóveda íntima cifrada de extremo a extremo. Si se separan, cualquiera puede borrarlas para los dos.")
                     .font(.callout).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal)
