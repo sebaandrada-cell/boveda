@@ -1,5 +1,5 @@
 # Compila y firma el App Bundle (.aab) de Bóveda en los servidores de GitHub.
-# Se lanza solo al subir cambios de Android a la rama boveda, y también a mano:
+# Se lanza solo al subir cambios de Android a la rama main, y también a mano:
 # pestaña Actions > "Android release bundle" > Run workflow (el botón solo aparece si el
 # archivo está en la rama por defecto del repositorio, por eso existe el disparador por push).
 # Necesita 4 secretos del repositorio (Settings > Secrets and variables > Actions):
@@ -8,7 +8,7 @@ name: Android release bundle
 
 on:
   push:
-    branches: [boveda]
+    branches: [main]
     paths:
       - "android/**"
       - ".github/workflows/android-release.yml"

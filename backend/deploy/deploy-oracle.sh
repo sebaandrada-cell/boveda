@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# deploy-oracle.sh — Despliega el backend de BÃ³veda en una VM Ubuntu de Oracle Cloud
+# deploy-oracle.sh — Despliega el backend de Bóveda en una VM Ubuntu de Oracle Cloud
 # (Always Free). Instala Docker, abre puertos 80/443 en el firewall local y levanta
 # backend + Caddy (HTTPS automatico) con docker compose.
 #
 # CORRER EN LA VM (no en tu Mac), desde la carpeta backend/deploy:
-#   cd ~/App-Parejas/backend/deploy
+#   cd ~/boveda/backend/deploy
 #   chmod +x deploy-oracle.sh
 #   ./deploy-oracle.sh
 #
