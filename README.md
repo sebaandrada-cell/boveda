@@ -27,6 +27,11 @@ Known limits:
 
 History of security fixes: [`docs/SECURITY-REVIEW.md`](docs/SECURITY-REVIEW.md) (June 2026 review) and the 0.19.0 entry in [`CHANGELOG.md`](CHANGELOG.md).
 
+## Install
+
+- **Google Play:** closed testing for now. Join via the website: https://sebaandrada-cell.github.io/boveda-web/
+- **APK:** signed builds are attached to each [GitHub release](https://github.com/sebaandrada-cell/boveda/releases), with a SHA-256 checksum. The APK is signed with a different key than the Play version, so don't install it over the Play app. Sign-in with Google may not work in the APK; email sign-in does.
+
 ## Repository layout
 
 ```
