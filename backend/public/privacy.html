@@ -32,7 +32,7 @@
 <main>
   <p class="muted"><a href="/privacidad">Versión en español</a></p>
   <h1>Privacy Policy — Our Vault</h1>
-  <p class="updated">Last updated: June 30, 2026 · Effective since: June 30, 2026</p>
+  <p class="updated">Last updated: December 11, 2026 · Effective since: December 11, 2026</p>
 
   <p class="lead">Our Vault (called "Bóveda" in Spanish) is an app for sharing private photos within a small, closed group of people (between 2 and 5). It is designed with <strong>end-to-end encryption (E2EE)</strong> and is <strong>only for people aged 18 or over</strong>. This policy explains what data we process, why, who it is shared with and what rights you have.</p>
 
@@ -45,8 +45,9 @@
   <h2>1. Design principles that affect your privacy</h2>
   <ul>
     <li><strong>End-to-end encryption (E2EE):</strong> your photos are encrypted on your device before they are uploaded. Our server only stores and moves content that is already encrypted and <strong>cannot see or decrypt your images</strong>. The keys needed to decrypt them are never available to us in a usable form.</li>
+    <li><strong>Key sharing with approval:</strong> a group's key only reaches a new person if a member approves it on their phone, or if that person uses the full invitation code, whose secret never passes through our server. This way neither we nor anyone who takes over the server can slip into a group to read its photos.</li>
     <li><strong>Data minimisation:</strong> we collect only what is necessary for the app to work.</li>
-    <li><strong>Real deletion (crypto-shredding):</strong> any member can delete photos unilaterally, without asking permission, with a <strong>60-second grace window</strong> to undo. When a group is destroyed, the encrypted keys and files are removed, leaving the content <strong>unrecoverable</strong>.</li>
+    <li><strong>Real deletion (crypto-shredding):</strong> any member can delete photos unilaterally, without asking permission, with a <strong>60-second grace window</strong> to undo. Once that window ends, the server deletes the photo automatically, even if nobody opens the app again. When a group is destroyed, the encrypted keys and files are removed, leaving the content <strong>unrecoverable</strong>.</li>
     <li><strong>No advertising and no sale of data:</strong> we show no ads, use no advertising trackers and do not sell or rent personal data.</li>
   </ul>
 
@@ -81,7 +82,7 @@
       <tr>
         <td>Encryption keys (E2EE)</td>
         <td>Encrypt and decrypt content on your devices</td>
-        <td>We store your <strong>public key</strong> and your private keys <strong>wrapped (encrypted)</strong> with your password or your recovery phrase. The server cannot use them to decrypt anything.</td>
+        <td>We store your <strong>public key</strong> and your private key <strong>wrapped (encrypted)</strong> only with your recovery code, which you never send us. Your password lets you sign in; it does not unlock your keys. The server cannot use them to decrypt anything.</td>
       </tr>
       <tr>
         <td>Session tokens</td>
@@ -91,7 +92,7 @@
       <tr>
         <td>Groups and memberships</td>
         <td>Manage your groups (vaults), members and invitations</td>
-        <td>Group name, who belongs to it and invitation codes.</td>
+        <td>Group name, who belongs to it and invitation codes. Invitation codes expire after 7 days.</td>
       </tr>
       <tr>
         <td>Photos / images</td>
@@ -126,6 +127,7 @@
   <ul>
     <li><strong>Internet:</strong> to connect the app to the server.</li>
     <li><strong>Camera:</strong> photos are captured through the system camera app. The photo is stored temporarily and removed from your device after it is uploaded encrypted; it does not stay in your gallery. We do not access your full gallery.</li>
+    <li><strong>Android backup:</strong> the app is excluded from the system backup and from device-to-device transfer. To sign in on a new phone you use your recovery code.</li>
   </ul>
   <p class="muted">We do not request location, contacts, microphone or access to your personal files.</p>
 
@@ -147,6 +149,7 @@
     <li>We keep your account data for as long as the account exists.</li>
     <li>Photos are deleted when you or any member delete them (after the 60-second grace window) or when the group is destroyed. Deletion means <strong>crypto-shredding</strong>: the content becomes unrecoverable.</li>
     <li>Verification codes and tokens expire automatically.</li>
+    <li>We make backups of the server so that data is not lost if something breaks. They hold the same as the server (photos only in encrypted form) and are deleted after 14 days, so a deleted photo may remain, encrypted and unreadable to us, in a backup for that long.</li>
     <li>You can request deletion of your account and associated data by writing to the privacy contact.</li>
   </ul>
 
@@ -169,7 +172,7 @@
   <p>For any privacy question or to exercise your rights: <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>.</p>
 
   <footer>
-    Our Vault · Privacy Policy · June 30, 2026
+    Our Vault · Privacy Policy · December 11, 2026
   </footer>
 </main>
 </body>

@@ -32,7 +32,7 @@
 <main>
   <p class="muted"><a href="/privacy">English version</a></p>
   <h1>Política de Privacidad — Bóveda</h1>
-  <p class="updated">Última actualización: 30 de junio de 2026 · Vigente desde: 30 de junio de 2026</p>
+  <p class="updated">Última actualización: 11 de diciembre de 2026 · Vigente desde: 11 de diciembre de 2026</p>
 
   <p class="lead">Bóveda es una aplicación para compartir fotos privadas dentro de un grupo cerrado y pequeño de personas (entre 2 y 5). Está diseñada con <strong>cifrado de extremo a extremo (E2EE)</strong> y es <strong>exclusivamente para personas mayores de 18 años</strong>. Esta política explica qué datos tratamos, con qué finalidad, con quién se comparten y qué derechos tenés.</p>
 
@@ -45,8 +45,9 @@
   <h2>1. Principios de diseño que afectan tu privacidad</h2>
   <ul>
     <li><strong>Cifrado de extremo a extremo (E2EE):</strong> tus fotos se cifran en tu dispositivo antes de subirse. Nuestro servidor solo almacena y mueve contenido ya cifrado y <strong>no puede ver ni descifrar tus imágenes</strong>. Las claves para descifrar nunca están disponibles para nosotros en forma utilizable.</li>
+    <li><strong>Reparto de claves con aprobación:</strong> la clave de un grupo solo llega a una persona nueva si un integrante lo aprueba en su móvil, o si esa persona usa el código de invitación completo, cuyo secreto nunca pasa por nuestro servidor. Así, ni nosotros ni alguien que controle el servidor podemos colarnos en un grupo para leer sus fotos.</li>
     <li><strong>Minimización de datos:</strong> recogemos lo mínimo necesario para que la app funcione.</li>
-    <li><strong>Borrado real (crypto-shredding):</strong> cualquier integrante puede borrar fotos de forma unilateral, sin pedir permiso, con una <strong>ventana de gracia de 60 segundos</strong> para deshacer. Al destruir un grupo se eliminan las claves cifradas y los archivos, dejando el contenido <strong>irrecuperable</strong>.</li>
+    <li><strong>Borrado real (crypto-shredding):</strong> cualquier integrante puede borrar fotos de forma unilateral, sin pedir permiso, con una <strong>ventana de gracia de 60 segundos</strong> para deshacer. Pasado ese plazo, el servidor borra la foto automáticamente aunque nadie vuelva a abrir la app. Al destruir un grupo se eliminan las claves cifradas y los archivos, dejando el contenido <strong>irrecuperable</strong>.</li>
     <li><strong>Sin publicidad ni venta de datos:</strong> no mostramos anuncios, no usamos rastreadores publicitarios y no vendemos ni alquilamos datos personales.</li>
   </ul>
 
@@ -81,7 +82,7 @@
       <tr>
         <td>Claves de cifrado (E2EE)</td>
         <td>Cifrar y descifrar contenido en tus dispositivos</td>
-        <td>Guardamos tu <strong>clave pública</strong> y tus claves privadas <strong>envueltas (cifradas)</strong> con tu contraseña o tu frase de recuperación. El servidor no puede usarlas para descifrar.</td>
+        <td>Guardamos tu <strong>clave pública</strong> y tu clave privada <strong>envuelta (cifrada)</strong> solo con tu código de recuperación, que nunca nos enviás. Tu contraseña sirve para entrar, no para abrir tus claves. El servidor no puede usarlas para descifrar.</td>
       </tr>
       <tr>
         <td>Tokens de sesión</td>
@@ -91,7 +92,7 @@
       <tr>
         <td>Grupos y membresías</td>
         <td>Gestionar tus grupos (bóvedas), integrantes e invitaciones</td>
-        <td>Nombre del grupo, quiénes lo integran y códigos de invitación.</td>
+        <td>Nombre del grupo, quiénes lo integran y códigos de invitación. Los códigos de invitación caducan a los 7 días.</td>
       </tr>
       <tr>
         <td>Fotos / imágenes</td>
@@ -126,6 +127,7 @@
   <ul>
     <li><strong>Internet:</strong> para comunicar la app con el servidor.</li>
     <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería. No accedemos a tu galería completa.</li>
+    <li><strong>Copia de seguridad de Android:</strong> la app no se incluye en la copia de seguridad del sistema ni en la transferencia a otro móvil. Para entrar en un móvil nuevo usás tu código de recuperación.</li>
   </ul>
   <p class="muted">No solicitamos permisos de ubicación, contactos, micrófono ni acceso a tus archivos personales.</p>
 
@@ -147,6 +149,7 @@
     <li>Conservamos los datos de tu cuenta mientras la cuenta exista.</li>
     <li>Las fotos se eliminan cuando vos o cualquier integrante las borran (tras la ventana de gracia de 60 segundos) o cuando se destruye el grupo. El borrado implica <strong>crypto-shredding</strong>: el contenido queda irrecuperable.</li>
     <li>Los códigos de verificación y los tokens caducan automáticamente.</li>
+    <li>Hacemos copias de seguridad del servidor para no perder datos ante una avería. Contienen lo mismo que el servidor (las fotos, solo cifradas) y se borran a los 14 días, así que una foto borrada puede seguir, cifrada e ilegible para nosotros, en una copia durante ese tiempo.</li>
     <li>Podés solicitar la eliminación de tu cuenta y de los datos asociados escribiéndonos al contacto de privacidad.</li>
   </ul>
 
@@ -169,7 +172,7 @@
   <p>Por cualquier consulta sobre privacidad o para ejercer tus derechos: <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>.</p>
 
   <footer>
-    Bóveda · Política de Privacidad · 30 de junio de 2026
+    Bóveda · Política de Privacidad · 11 de diciembre de 2026
   </footer>
 </main>
 </body>
