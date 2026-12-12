@@ -87,4 +87,10 @@ Cuando esto cargue, volvé a Play Console y **enviamos los 15 cambios a revisió
 ### Notas
 - La VM Always Free no se apaga sola: queda 24/7 sin costo.
 - Si más adelante querés migrar/actualizar: `git pull` (o re-`scp`) y `sudo docker compose up -d --build`.
-- Backups: los datos viven en el volumen docker `parejas_data` (DB + blobs cifrados). Hacé backup periódico.
+- Backups: los datos viven en el volumen docker `parejas_data` (DB + blobs cifrados). `backup.sh` hace
+  una copia diaria desde cron dentro de la VM (instantánea coherente de SQLite con `VACUUM INTO` + fotos
+  cifradas) en `~/backups/parejas-AAAA-MM-DD-HHMM.tar.gz` y borra las de más de 14 días. Instalación en
+  la cabecera del script. Las copias están en la misma VM: para sobrevivir a la pérdida de la VM hay que
+  bajarlas también a otro sitio (por ejemplo con `scp` desde tu ordenador).
+- Restaurar una copia: parar el backend, vaciar el volumen, descomprimir la copia en él y renombrar
+  `snapshot.db` a `app.db`; después `sudo docker compose up -d`.
