@@ -153,6 +153,11 @@ function issueTokens(userId) {
 const MAX_MEMBERS = Number(process.env.MAX_MEMBERS || 5);
 const MAX_VAULTS = Number(process.env.MAX_VAULTS || 5);
 // Los códigos de invitación caducan: uno filtrado o adivinado deja de servir pasado este plazo.
+// El código de verificación/recuperación solo vuelve en la respuesta HTTP fuera de producción y cuando
+// el correo no salió (desarrollo y tests). En producción nunca: si el envío falla, quien lo pide no
+// recibe el código, y así pedirlo no basta para tomar una cuenta ajena (issue #5).
+const codeForResponse = (code, emailSent) =>
+  process.env.NODE_ENV !== "production" && (!smtpConfigured() || !emailSent) ? code : undefined;
 const INVITE_TTL_MS = Number(process.env.INVITE_TTL_DAYS || 7) * 24 * 60 * 60 * 1000;
 const inviteExpired = (inv) => !inv || inv.created_at + INVITE_TTL_MS <= Date.now();
 // Invitación válida por código (null si no existe o caducó; las caducadas se borran).
@@ -275,7 +280,7 @@ app.post("/auth/register", async (req, res) => {
   }
   // Si el email no se pudo enviar (SMTP mal configurado, p.ej. Gmail sin App Password) o no hay SMTP,
   // devolvemos el código para no bloquear la verificación (la app/web lo muestran en pantalla).
-  res.json({ needsVerification: true, email, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+  res.json({ needsVerification: true, email, devCode: codeForResponse(code, emailSent) });
 });
 
 // Verificar el email con el código → marca verificado y emite tokens.
@@ -306,7 +311,7 @@ app.post("/auth/resend", async (req, res) => {
     emailSent = false;
     console.error(`✗ Reenvío de código falló para ${email}: ${e.message}`);
   }
-  res.json({ ok: true, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+  res.json({ ok: true, devCode: codeForResponse(code, emailSent) });
 });
 
 // SSO con Google / Apple. El cliente obtiene el ID token del proveedor (permisos mínimos: email)
@@ -371,8 +376,8 @@ app.post("/auth/password/reset-request", async (req, res) => {
     emailSent = false;
     console.error(`✗ Email de recuperación falló para ${email}: ${e.message}`);
   }
-  // Si el email no salió (Gmail sin App Password, etc.), devolvemos el código para no bloquear la recuperación.
-  res.json({ ok: true, devCode: (!smtpConfigured() || !emailSent) ? code : undefined });
+  // Si el email no salió, en producción no se devuelve el código (ver codeForResponse).
+  res.json({ ok: true, devCode: codeForResponse(code, emailSent) });
 });
 
 // Paso 2: Confirmar código y cambiar contraseña
@@ -852,6 +857,8 @@ if (process.env.NODE_ENV === "production") {
     problems.push("JWT_SECRET ausente o demasiado corto (≥16 chars): cualquiera podría falsificar tokens.");
   if ((process.env.KMS_PROVIDER || "local") === "local" && !(process.env.MASTER_KEY && process.env.MASTER_KEY.length === 64))
     problems.push("MASTER_KEY ausente o inválida (64 hex) con KMS local: la KEK quedaría en un valor conocido.");
+  if (!smtpConfigured())
+    problems.push("SMTP_HOST ausente: los códigos de verificación y de recuperación no llegarían a nadie.");
   if (problems.length) {
     console.error("Configuración insegura en producción:\n - " + problems.join("\n - "));
     process.exit(1);

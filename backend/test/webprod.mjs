@@ -3,7 +3,7 @@ import fs from "node:fs"; import path from "node:path"; import os from "node:os"
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"webprod-"));
 process.env.DB_PATH=path.join(tmp,"t.db"); process.env.BLOB_DIR=path.join(tmp,"b");
 process.env.MASTER_KEY="55".repeat(32); process.env.JWT_SECRET="secreto-de-prueba-largo";
-process.env.NODE_ENV="production"; process.env.HOST="127.0.0.1"; process.env.PORT="0";
+process.env.NODE_ENV="production"; process.env.SMTP_HOST="127.0.0.1"; process.env.SMTP_PORT="9"; process.env.HOST="127.0.0.1"; process.env.PORT="0";
 const {app}=await import("../src/server.js");
 const srv=app.listen(0); await new Promise(r=>srv.once("listening",r));
 const base=`http://127.0.0.1:${srv.address().port}`;
