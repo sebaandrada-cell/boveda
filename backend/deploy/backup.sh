@@ -12,6 +12,7 @@
 # Para restaurar hace falta la clave privada correspondiente: age -d -i clave.txt copia.tar.gz.age | tar xz
 set -euo pipefail
 umask 077
+export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"   # cron trae un PATH mínimo
 
 COMPOSE_DIR="${COMPOSE_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 VOLUME="${VOLUME:-deploy_parejas_data}"
@@ -21,7 +22,7 @@ STAMP="$(date +%F-%H%M)"
 AGE_RECIPIENT_FILE="${AGE_RECIPIENT_FILE:-$HOME/.config/boveda/age-recipient}"
 OUT="$BACKUP_DIR/parejas-$STAMP.tar.gz"
 if [ -s "$AGE_RECIPIENT_FILE" ]; then
-  command -v age >/dev/null || { echo "$(date -Is) ERROR: falta age (sudo apt install age)" >&2; exit 1; }
+  command -v age >/dev/null || { echo "$(date -Is) ERROR: falta age >= 1.4 (binario oficial de github.com/FiloSottile/age/releases, verificado por hash)" >&2; exit 1; }
   OUT="$OUT.age"
 fi
 PARTE="$OUT.parte"
