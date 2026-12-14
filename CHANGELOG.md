@@ -4,6 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Backend, sin versión de app (14/12/2026)
+- En producción el código de verificación y de recuperación ya no vuelve en la respuesta HTTP aunque falle el correo, y el servidor no arranca sin `SMTP_HOST` (issue #5).
+- Inicio de sesión con Google o Apple: si el proveedor no marca el email como verificado, no se entra ni se crea cuenta.
+
 ## 0.20.1 (versionCode 29)
 - El .aab lleva los símbolos de las librerías nativas (`debugSymbolLevel = SYMBOL_TABLE`) para que Play Console pueda leer los fallos nativos. La 28 ya se subió a Alpha sin ellos.
 

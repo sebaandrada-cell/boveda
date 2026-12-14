@@ -326,6 +326,8 @@ app.post("/auth/sso", async (req, res) => {
   try { info = await verifyIdToken(provider, idToken, aud); }
   catch (e) { return res.status(401).json({ error: "invalid_sso_token", detail: e.message }); }
   if (!info.email) return res.status(400).json({ error: "no_email", hint: "el proveedor no entregó un email" });
+  // Sin email verificado por el proveedor no se crea ni se abre ninguna cuenta con ese email.
+  if (!info.emailVerified) return res.status(403).json({ error: "email_not_verified", hint: "el proveedor no verificó el email" });
 
   let user = db.prepare("SELECT * FROM users WHERE email = ?").get(info.email);
   if (!user) {

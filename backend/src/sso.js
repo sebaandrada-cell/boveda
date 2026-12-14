@@ -45,7 +45,8 @@ export async function verifyIdToken(provider, token, audience, keysOverride) {
   const auds = (Array.isArray(audience) ? audience : String(audience || "").split(",")).map(s => s.trim()).filter(Boolean);
   if (auds.length && !auds.includes(payload.aud)) throw new Error("bad_aud");
   if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) throw new Error("expired");
-  return { email: payload.email, emailVerified: payload.email_verified !== false, sub: payload.sub };
+  // Solo cuenta como verificado si el proveedor lo dice (Apple lo manda como texto "true").
+  return { email: payload.email, emailVerified: payload.email_verified === true || payload.email_verified === "true", sub: payload.sub };
 }
 
 // Audiencia esperada (client ID) por proveedor, desde variables de entorno.
