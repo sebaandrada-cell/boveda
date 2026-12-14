@@ -28,6 +28,12 @@ try {
 
   const r = await verifyIdToken("google", makeToken(base), "mi-client-id", KEYS);
   assert.equal(r.email, "user@gmail.com"); assert.equal(r.emailVerified, true); ok("token válido aceptado, email extraído");
+  for (const [v, exp] of [[undefined, false], [false, false], ["false", false], ["true", true]]) {
+    const { email_verified, ...sin } = base;
+    const t = await verifyIdToken("google", makeToken(v === undefined ? sin : { ...base, email_verified: v }), "mi-client-id", KEYS);
+    assert.equal(t.emailVerified, exp);
+  }
+  ok("email_verified ausente o falso no cuenta como verificado");
 
   // firma adulterada
   let bad = false;
