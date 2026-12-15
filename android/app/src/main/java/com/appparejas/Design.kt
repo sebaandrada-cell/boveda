@@ -222,14 +222,6 @@ fun MonoBox(text: String, modifier: Modifier = Modifier, color: Color = Material
     }
 }
 
-/** Solo cuando el servidor no pudo enviar el correo: enseña el código en pantalla. */
-@Composable
-fun DevCode(code: String) {
-    Text(stringResource(R.string.dev_code_label), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-    MonoBox(code, color = MaterialTheme.colorScheme.tertiary)
-}
-
 /** El código de invitación, grande y partido en grupos de cuatro para poder dictarlo. */
 @Composable
 fun InviteCodeBox(code: String, container: Color) {

@@ -58,7 +58,6 @@ final class Session: ObservableObject {
     @Published var recoveryPhraseToShow: String?   // se muestra UNA vez tras crear la cuenta
     @Published var needsRecovery = false           // dispositivo nuevo: hay que ingresar la frase
     @Published var pendingPasswordResetEmail: String?
-    @Published var devCodeToShow: String?          // código para mostrar en modo prueba (si el email falló)
     private var cachedWrappedPrivateKey: String?
 
     init() {
@@ -88,7 +87,6 @@ final class Session: ObservableObject {
 
             if let needsVerify = r["needsVerification"] as? Bool, needsVerify {
                 pendingVerifyEmail = email
-                devCodeToShow = r["devCode"] as? String
                 errorMessage = nil
             } else {
                 // Caso legacy o auto-login (si se desactiva verificacion en server)
@@ -109,7 +107,6 @@ final class Session: ObservableObject {
             myUserId = r["userId"] as? String
             store(access: r["token"] as? String, refresh: r["refreshToken"] as? String)
             pendingVerifyEmail = nil
-            devCodeToShow = nil
             errorMessage = nil
             await syncIdentity()
             await refresh()
@@ -119,8 +116,7 @@ final class Session: ObservableObject {
     func resendVerification() async {
         guard let email = pendingVerifyEmail else { return }
         do {
-            let r = try await API(baseURL: Self.baseURL, token: nil).post("/auth/resend", body: ["email": email])
-            devCodeToShow = r["devCode"] as? String
+            _ = try await API(baseURL: Self.baseURL, token: nil).post("/auth/resend", body: ["email": email])
             errorMessage = "Código reenviado."
         } catch { errorMessage = "No se pudo reenviar el código." }
     }
@@ -372,9 +368,8 @@ final class Session: ObservableObject {
     // MARK: Password Recovery
     func requestPasswordReset(email: String) async {
         do {
-            let r = try await API(baseURL: Self.baseURL, token: nil).post("/auth/password/reset-request", body: ["email": email])
+            _ = try await API(baseURL: Self.baseURL, token: nil).post("/auth/password/reset-request", body: ["email": email])
             pendingPasswordResetEmail = email
-            devCodeToShow = r["devCode"] as? String
             errorMessage = nil
         } catch { errorMessage = "No se pudo solicitar el cambio de contraseña." }
     }
@@ -385,7 +380,6 @@ final class Session: ObservableObject {
             _ = try await API(baseURL: Self.baseURL, token: nil)
                 .post("/auth/password/reset-confirm", body: ["email": email, "code": code, "newPassword": newPw])
             pendingPasswordResetEmail = nil
-            devCodeToShow = nil
             errorMessage = "Contraseña cambiada. Iniciá sesión con la nueva."
         } catch { errorMessage = "Código incorrecto o vencido." }
     }

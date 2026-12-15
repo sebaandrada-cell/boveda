@@ -11,6 +11,8 @@ Anular invitaciones y sacar a alguien del grupo.
 - Al salir alguien, el grupo cambia de clave (DEK versión nueva) antes de aceptar fotos nuevas: quien se fue no puede abrir nada de lo que se suba después, ni aunque consiga los archivos cifrados. Las fotos anteriores se siguen viendo gracias a una cadena de claves (la anterior va cifrada con la nueva). Lo que esa persona ya vio o guardó no se puede revocar.
 - Backend: `DELETE /vaults/:id/invite`, `POST /vaults/:id/members/:userId/remove`, `POST /vaults/:id/leave`, `POST /vault/rotate`, `GET /vault/key/chain`; columnas `vaults.key_version`, `vaults.rekey_needed`, `vaults.created_by`, `items.key_version`; tablas `vault_key_chain` y `vault_events`. Borrar la cuenta cuenta como salir de cada grupo. Las subidas, «Dar acceso» y la clave del código llevan la versión de la clave (`X-Key-Version` / `keyVersion`); sin ella solo se aceptan en grupos que nunca rotaron, así que las apps 0.20.x siguen funcionando hasta que alguien salga de su grupo. Ver `docs/E2EE-SPEC.md`.
 - El workflow de Android pasa también las pruebas unitarias.
+- La app Android, la de iOS y el cliente web de pruebas ya no leen ni enseñan el código de verificación o de recuperación que antes podía venir en la respuesta (`devCode`). El código solo llega por correo (issue #5).
+- El servidor deja de devolver `devCode` en cualquier entorno, también en desarrollo y en los tests: sin SMTP el código solo se imprime en la consola del servidor. Los tests lo leen de la base de datos.
 
 ## Backend, sin versión de app (14/12/2026)
 - En producción el código de verificación y de recuperación ya no vuelve en la respuesta HTTP aunque falle el correo, y el servidor no arranca sin `SMTP_HOST` (issue #5).

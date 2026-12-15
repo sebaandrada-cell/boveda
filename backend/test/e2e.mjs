@@ -3,6 +3,7 @@
 // Demuestra que el servidor solo mueve ciphertext y que el borrado es irrecuperable.
 // Correr:  npm test    (usa --experimental-sqlite)
 
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -37,10 +38,10 @@ async function api(method, pathname, { token, json, raw, mime } = {}) {
   return { status: res.status, data };
 }
 
-// Registra y verifica el email (usando el devCode que devuelve el server sin SMTP). Devuelve tokens.
+// Registra y verifica el email (el código se lee de la base de datos). Devuelve tokens.
 async function reg(json) {
   const r = await api("POST", "/auth/register", { json });
-  const v = await api("POST", "/auth/verify", { json: { email: json.email, code: r.data.devCode } });
+  const v = await api("POST", "/auth/verify", { json: { email: json.email, code: await codeFor(json.email) } });
   return v.data;
 }
 
@@ -63,13 +64,17 @@ try {
   // El registro pide verificacion por email (no emite tokens hasta verificar).
   const meReg = await api("POST", "/auth/register", { json: { email: "me@x.com", password: mePass, birthDate: "1990-05-10", publicKey: meKeys.publicKeyB64, wrappedPrivateKeyPw: meWrapPw, pwSalt: mePwSalt.toString("base64") } });
   assert.ok(meReg.data.needsVerification && !meReg.data.token); ok("registro pide verificacion por email (sin tokens aun)");
+  // Sin SMTP (modo test) el código tampoco vuelve por HTTP: solo sale por correo o por la consola del servidor.
+  assert.ok(!("devCode" in meReg.data));
+  const meResend = await api("POST", "/auth/resend", { json: { email: "me@x.com" } });
+  assert.ok(meResend.data.ok && !("devCode" in meResend.data)); ok("sin SMTP el código no vuelve en la respuesta (register, resend)");
   assert.equal((await api("POST", "/auth/verify", { json: { email: "me@x.com", code: "000000" } })).status, 400); ok("codigo de verificacion incorrecto rechazado");
-  const me = (await api("POST", "/auth/verify", { json: { email: "me@x.com", code: meReg.data.devCode } })).data;
+  const me = (await api("POST", "/auth/verify", { json: { email: "me@x.com", code: await codeFor("me@x.com") } })).data;
   assert.ok(me.token && me.refreshToken); ok("verificacion correcta emite JWT + refresh");
   // login antes de verificar: rechazado
   const exReg = await api("POST", "/auth/register", { json: { email: "ex@x.com", password: exPass, birthDate: "1988-03-02", publicKey: exKeys.publicKeyB64, wrappedPrivateKeyPw: exWrapPw, pwSalt: exPwSalt.toString("base64") } });
   assert.equal((await api("POST", "/auth/login", { json: { email: "ex@x.com", password: exPass } })).status, 403); ok("login bloqueado hasta verificar el email");
-  const ex = (await api("POST", "/auth/verify", { json: { email: "ex@x.com", code: exReg.data.devCode } })).data;
+  const ex = (await api("POST", "/auth/verify", { json: { email: "ex@x.com", code: await codeFor("ex@x.com") } })).data;
 
   // --- email ya verificado rechazado; login con contrasena ---
   assert.equal((await api("POST", "/auth/register", { json: { email: "me@x.com", password: mePass, birthDate: "1990-05-10" } })).status, 409); ok("email ya verificado: rechazado");

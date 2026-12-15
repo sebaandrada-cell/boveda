@@ -213,9 +213,6 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     var pendingVerifyEmail by mutableStateOf<String?>(null)
     var pendingPasswordResetEmail by mutableStateOf<String?>(null)
 
-    // Verification code to show on screen when backend couldn't send the email.
-    var verifyDevCode by mutableStateOf<String?>(null)
-
     suspend fun saveName(n: String) {
         val c = Names.clean(n); if (c.isEmpty()) return
         runCatching { api.setName(c) }.onSuccess { myName = c }; refresh()
@@ -223,10 +220,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     suspend fun register(email: String, password: String, birthDate: String, name: String = "") {
         val pub = Crypto.myPublicKeyB64(store)
-        val dc: String?
         try {
             // La clave privada no se sube envuelta con la contraseña: solo con la frase de recuperación.
-            dc = api.register(email, password, birthDate, pub, Names.clean(name))
+            api.register(email, password, birthDate, pub, Names.clean(name))
         } catch (e: Exception) {
             val m = e.message ?: ""
             error = when {
@@ -240,14 +236,13 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             return
         }
         error = null; info = null
-        verifyDevCode = dc          // if email failed, show code on screen
         pendingVerifyEmail = email
     }
 
     suspend fun verifyEmail(code: String) {
         val email = pendingVerifyEmail ?: return
         if (api.verify(email, code.trim())) {
-            pendingVerifyEmail = null; verifyDevCode = null; error = null; info = null
+            pendingVerifyEmail = null; error = null; info = null
             myUserId = api.myUserId; loggedIn = store.access != null; unlocked = true
             syncIdentity(); refresh()
         } else {
@@ -255,9 +250,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         }
     }
     suspend fun resendVerify() {
-        pendingVerifyEmail?.let { verifyDevCode = api.resend(it); error = null; info = s(R.string.code_resent) }
+        pendingVerifyEmail?.let { api.resend(it); error = null; info = s(R.string.code_resent) }
     }
-    fun cancelVerify() { pendingVerifyEmail = null; verifyDevCode = null; error = null; info = null }
+    fun cancelVerify() { pendingVerifyEmail = null; error = null; info = null }
 
     suspend fun deleteAccount() {
         runCatching { api.deleteAccount() }
@@ -311,7 +306,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             val body = r.errorBody ?: ""
             error = when {
                 body.contains("email_not_verified") -> {
-                    verifyDevCode = api.resend(email); pendingVerifyEmail = email
+                    api.resend(email); pendingVerifyEmail = email
                     s(R.string.login_err_unverified)
                 }
                 body.contains("invalid_credentials") -> s(R.string.login_err_credentials)
@@ -325,18 +320,16 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         syncIdentity(); refresh()
     }
 
-    var resetDevCode by mutableStateOf<String?>(null)
-
     suspend fun requestPasswordReset(email: String) {
         pendingPasswordResetEmail = email
-        resetDevCode = api.passwordResetRequest(email)
+        api.passwordResetRequest(email)
         error = null; info = null
     }
 
     suspend fun confirmPasswordReset(code: String, newPw: String) {
         val email = pendingPasswordResetEmail ?: return
         if (api.passwordResetConfirm(email, code, newPw)) {
-            pendingPasswordResetEmail = null; resetDevCode = null
+            pendingPasswordResetEmail = null
             error = null; info = s(R.string.password_changed)
         } else {
             error = s(R.string.err_reset_code)

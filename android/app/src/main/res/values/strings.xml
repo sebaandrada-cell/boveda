@@ -69,7 +69,6 @@
     <string name="verify_title">Verify your email</string>
     <string name="verify_body">We sent a code to %1$s. Enter it to activate your account.</string>
     <string name="verify_spam_hint">If you don\'t see it, check your spam folder.</string>
-    <string name="dev_code_label">Test mode: the email couldn\'t be sent. Your code:</string>
     <string name="field_code">Code</string>
     <string name="btn_verify">Verify</string>
     <string name="resend_code">Resend code</string>

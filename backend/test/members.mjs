@@ -1,6 +1,7 @@
 // members.mjs — Anular invitaciones, sacar a un integrante, salir del grupo y rotar la clave (DEK).
 // Clientes reales con cripto de referencia: comprueba que quien sale no puede abrir lo nuevo y que
 // los que quedan siguen abriendo lo viejo a través de la cadena de claves.
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs"; import path from "node:path"; import os from "node:os";
 import * as cc from "../reference/clientcrypto.mjs";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "members-"));
@@ -20,7 +21,7 @@ let ok = 0; const t = (n, c) => { if (!c) throw new Error("FALLO: " + n); consol
 async function mk(email, name) {
   const keys = cc.generateKeypair();
   const reg = await api("POST", "/auth/register", null, { json: { email, password: "pass1234", birthDate: "1990-01-01", publicKey: keys.publicKeyB64, name } });
-  const ver = await api("POST", "/auth/verify", null, { json: { email, code: reg.data.devCode } });
+  const ver = await api("POST", "/auth/verify", null, { json: { email, code: await codeFor(email) } });
   return { tok: ver.data.token, id: ver.data.userId, keys };
 }
 const openDek = (u, sealed) => cc.open(sealed, u.keys.privateKey, u.keys.publicKeyB64);

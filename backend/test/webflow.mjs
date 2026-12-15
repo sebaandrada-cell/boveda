@@ -3,6 +3,7 @@
 // incluyendo reparto de claves, subida/ver cifrados, recuperación con frase y borrado.
 // Correr:  node --experimental-sqlite test/webflow.mjs
 
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -40,8 +41,8 @@ function Client() {
     async register(email, password, birthDate) {
       if (!this.priv) { const kp = await C.generateKeypair(); this.priv = kp.privateJwk; this.pub = kp.publicKeyB64; }
       const r = await this.api("POST", "/auth/register", { json: { email, password, birthDate, publicKey: this.pub } });
-      // Verificar el email con el código de desarrollo.
-      const v = await this.api("POST", "/auth/verify", { json: { email, code: r.data.devCode } });
+      // Verificar el email con el código (leído de la base de datos).
+      const v = await this.api("POST", "/auth/verify", { json: { email, code: await codeFor(email) } });
       this.token = v.data.token; this.refresh = v.data.refreshToken; this.uid = v.data.userId; return v;
     },
     async login(email, password) {

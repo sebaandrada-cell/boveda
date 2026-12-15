@@ -1,3 +1,4 @@
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs"; import path from "node:path"; import os from "node:os";
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"invkey-"));
 process.env.DB_PATH=path.join(tmp,"t.db"); process.env.BLOB_DIR=path.join(tmp,"b");
@@ -8,7 +9,7 @@ async function api(m,p,tok,json){const h={};if(tok)h.Authorization="Bearer "+tok
 let ok=0;const t=(n,c)=>{if(!c)throw new Error("FALLO: "+n);console.log("  ✓ "+n);ok++;};
 async function mk(email){
   const reg=await api("POST","/auth/register",null,{email,password:"pass1234",birthDate:"1990-01-01",publicKey:"pk-"+email});
-  const ver=await api("POST","/auth/verify",null,{email,code:reg.data.devCode});
+  const ver=await api("POST","/auth/verify",null,{email,code:await codeFor(email)});
   return {tok:ver.data.token,id:ver.data.userId};
 }
 try{

@@ -1,3 +1,4 @@
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import assert from "node:assert";
 import * as C from "../public/cryptoweb.js";
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"scope-"));
@@ -11,7 +12,7 @@ let ok=0;const t=(n,c)=>{if(!c)throw new Error("FALLO: "+n);console.log("  ✓ "
 try{
   const kp=await C.generateKeypair();
   const reg=await api("POST","/auth/register",{json:{email:"u@x.com",password:"pass1234",birthDate:"1990-01-01",publicKey:kp.publicKeyB64}});
-  const ver=await api("POST","/auth/verify",{json:{email:"u@x.com",code:reg.data.devCode}});
+  const ver=await api("POST","/auth/verify",{json:{email:"u@x.com",code:await codeFor("u@x.com")}});
   tok=ver.data.token; const uid=ver.data.userId;
   // dos grupos, cada uno con su DEK
   const g1=(await api("POST","/vaults",{json:{name:"G1"}})).data;
