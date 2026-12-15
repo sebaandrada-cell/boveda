@@ -55,7 +55,7 @@ jobs:
 
       - name: Pruebas unitarias
         working-directory: android
-        run: ./gradlew :app:testReleaseUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Compilar el bundle de release
         working-directory: android
