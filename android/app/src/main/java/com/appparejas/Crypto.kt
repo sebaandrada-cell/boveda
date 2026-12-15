@@ -88,6 +88,12 @@ object Crypto {
         return aesGcmDecrypt(dek, iv, ct + tag)
     }
 
+    // --- Cadena de claves: la DEK anterior cifrada con la nueva (mismo formato que una foto) ---
+    fun wrapPrevKey(newDek: ByteArray, prevDek: ByteArray): String =
+        Base64.encodeToString(encryptPhoto(newDek, prevDek), Base64.NO_WRAP)
+    fun unwrapPrevKey(dek: ByteArray, wrappedPrevB64: String): ByteArray =
+        decryptPhoto(dek, Base64.decode(wrappedPrevB64, Base64.NO_WRAP))
+
     // --- Recuperación (clave privada envuelta con la frase) ---
     private val RECOVERY_SALT = "AppParejas-recovery-v1".toByteArray()
 

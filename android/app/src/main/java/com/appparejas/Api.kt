@@ -30,13 +30,20 @@ class Api(
     data class Item(
         val id: String, val status: String, val uploader: String,
         val mime: String, val confirmedByMe: Boolean, val confirmations: Int,
-        val deleteAt: Double? = null, val deletedBy: String? = null
+        val deleteAt: Double? = null, val deletedBy: String? = null,
+        val keyVersion: Int = 0                                   // versión de la DEK con que se cifró
     )
     data class Vault(val id: String, val name: String?, val status: String, val destroyAt: Double?, val destroyedBy: String?,
-                     val hasMyKey: Boolean, val memberCount: Int, val maxMembers: Int)
+                     val hasMyKey: Boolean, val memberCount: Int, val maxMembers: Int,
+                     val keyVersion: Int = 0, val rekeyNeeded: Boolean = false)
     data class Member(val userId: String, val name: String?)
     data class VaultResponse(val me: String?, val vault: Vault?, val members: List<String>, val items: List<Item>, val alerts: List<String>,
-                             val memberNames: List<Member> = emptyList(), val myName: String? = null)
+                             val memberNames: List<Member> = emptyList(), val myName: String? = null,
+                             val events: List<Event> = emptyList())
+    /** Alguien salió del grupo: kind = "removed" (lo sacó [by]) o "left" (se fue). */
+    data class Event(val kind: String, val by: String, val userId: String, val name: String?, val at: Double)
+    /** Mi DEK sellada (null si aún no me la dieron) y la versión vigente de la clave del grupo. */
+    data class MyKey(val wrappedDek: String?, val keyVersion: Int, val rekeyNeeded: Boolean)
     data class MemberKey(val userId: String, val publicKey: String?, val hasKey: Boolean)
     data class VaultSummary(val id: String, val name: String?, val status: String, val memberCount: Int, val maxMembers: Int)
 
@@ -82,10 +89,11 @@ class Api(
         if (text.isEmpty()) JSONObject() else JSONObject(text)
     }
 
-    private suspend fun rawPostBytes(path: String, data: ByteArray, mime: String): Int = withContext(Dispatchers.IO) {
+    private suspend fun rawPostBytes(path: String, data: ByteArray, mime: String, keyVersion: Int): Int = withContext(Dispatchers.IO) {
         val c = open(path, "POST")
         c.setRequestProperty("Content-Type", "application/octet-stream")
         c.setRequestProperty("X-Mime", mime)
+        c.setRequestProperty("X-Key-Version", keyVersion.toString())
         c.doOutput = true
         c.outputStream.use { it.write(data) }
         if (c.responseCode == 401) throw HttpError(401, "unauthorized")
@@ -223,14 +231,45 @@ class Api(
         withRefresh { rawPostJson("/auth/recovery", JSONObject().put("wrappedPrivateKey", wrappedPrivateKey)) }
     }
 
-    suspend fun postVaultKey(vid: String?, forUserId: String, wrappedDek: String) {
-        withRefresh { rawPostJson(vp("/vault/keys", vid), JSONObject().put("forUserId", forUserId).put("wrappedDek", wrappedDek)) }
+    suspend fun postVaultKey(vid: String?, forUserId: String, wrappedDek: String, keyVersion: Int) {
+        withRefresh { rawPostJson(vp("/vault/keys", vid), JSONObject().put("forUserId", forUserId)
+            .put("wrappedDek", wrappedDek).put("keyVersion", keyVersion)) }
     }
-    suspend fun getMyWrappedDek(vid: String?): String? = withRefresh {
+    suspend fun getMyKey(vid: String?): MyKey? = withRefresh {
         val (code, bytes) = rawGetBytes(vp("/vault/key", vid))
         if (code !in 200..299) return@withRefresh null
         val o = JSONObject(String(bytes))
-        if (o.isNull("wrappedDek")) null else o.getString("wrappedDek")
+        MyKey(if (o.isNull("wrappedDek")) null else o.getString("wrappedDek"),
+            o.optInt("keyVersion", 0), o.optBoolean("rekeyNeeded", false))
+    }
+    /** Cadena de claves: versión → DEK(versión-1) cifrada con DEK(versión). */
+    suspend fun getKeyChain(vid: String?): Map<Int, String> = withRefresh {
+        val (code, bytes) = rawGetBytes(vp("/vault/key/chain", vid))
+        if (code !in 200..299) return@withRefresh emptyMap()
+        val a = JSONObject(String(bytes)).optJSONArray("chain") ?: return@withRefresh emptyMap()
+        (0 until a.length()).associate { i -> a.getJSONObject(i).let { it.getInt("version") to it.getString("wrappedPrev") } }
+    }
+    /** Rota la DEK tras una salida. Devuelve el HTTP (200 bien; 409 la versión o los integrantes cambiaron). */
+    suspend fun rotateKey(vid: String?, fromVersion: Int, keys: List<Pair<String, String>>, prevWrapped: String): Int = try {
+        val arr = org.json.JSONArray()
+        keys.forEach { (uid, w) -> arr.put(JSONObject().put("userId", uid).put("wrappedDek", w)) }
+        withRefresh { rawPostJson(vp("/vault/rotate", vid), JSONObject().put("fromVersion", fromVersion)
+            .put("keys", arr).put("prevWrapped", prevWrapped)) }
+        200
+    } catch (e: HttpError) { e.code }
+    /** Saca a otro integrante del grupo. */
+    suspend fun removeMember(vid: String, userId: String) {
+        withRefresh { rawPostJson("/vaults/$vid/members/$userId/remove", JSONObject()) }
+    }
+    /** Salir del grupo. */
+    suspend fun leaveVault(vid: String) { withRefresh { rawPostJson("/vaults/$vid/leave", JSONObject()) } }
+    /** Anula el código de invitación del grupo (el siguiente que se pida será otro). */
+    suspend fun revokeInvite(vid: String) {
+        withRefresh {
+            val c = open("/vaults/$vid/invite", "DELETE")
+            val code = c.responseCode
+            if (code !in 200..299) throw HttpError(code, String(readBody(c)))
+        }
     }
     suspend fun getMembers(vid: String?): List<MemberKey> = withRefresh {
         val (_, bytes) = rawGetBytes(vp("/vault/members", vid))
@@ -272,8 +311,9 @@ class Api(
         if (code !in 200..299) null else JSONObject(String(bytes)).optString("inviteCode", null)
     }
     /** Un miembro sube la clave del grupo envuelta con el secreto del código (el secreto no se envía). */
-    suspend fun postInviteKey(vid: String, code: String, wrappedKey: String) {
-        withRefresh { rawPostJson("/vaults/$vid/invite/key", JSONObject().put("code", code).put("wrappedKey", wrappedKey)) }
+    suspend fun postInviteKey(vid: String, code: String, wrappedKey: String, keyVersion: Int) {
+        withRefresh { rawPostJson("/vaults/$vid/invite/key", JSONObject().put("code", code)
+            .put("wrappedKey", wrappedKey).put("keyVersion", keyVersion)) }
     }
     /** (HTTP, blob). blob null = código viejo sin clave. HTTP 404 = el código no existe. */
     suspend fun getInviteKey(code: String): Pair<Int, String?> = withRefresh {
@@ -296,16 +336,19 @@ class Api(
                 if (it.isNull("destroyAt")) null else it.optDouble("destroyAt"),
                 it.optString("destroyedBy", null),
                 it.optBoolean("hasMyKey", false),
-                it.optInt("memberCount", 0), it.optInt("maxMembers", 5))
+                it.optInt("memberCount", 0), it.optInt("maxMembers", 5),
+                it.optInt("keyVersion", 0), it.optBoolean("rekeyNeeded", false))
         }
         val me = if (o.isNull("me")) null else o.optString("me", null)
         val members = o.optJSONArray("members")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         val items = VaultParser.items(o)
         val alerts = o.optJSONArray("alerts")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("userId") } } ?: emptyList()
-        VaultResponse(me, v, members, items, alerts, VaultParser.memberNames(o), VaultParser.myName(o))
+        VaultResponse(me, v, members, items, alerts, VaultParser.memberNames(o), VaultParser.myName(o), VaultParser.events(o))
     }
 
-    suspend fun upload(vid: String?, jpeg: ByteArray) { withRefresh { rawPostBytes(vp("/vault/items", vid), jpeg, "image/jpeg") } }
+    /** Sube una foto ya cifrada con la DEK de [keyVersion]. Devuelve el HTTP (409 = la clave cambió). */
+    suspend fun upload(vid: String?, blob: ByteArray, keyVersion: Int): Int =
+        withRefresh { rawPostBytes(vp("/vault/items", vid), blob, "image/jpeg", keyVersion) }
     suspend fun confirm(vid: String?, id: String) { withRefresh { rawPostJson(vp("/vault/items/$id/confirm", vid), JSONObject()) } }
     suspend fun content(vid: String?, id: String): ByteArray? = withRefresh {
         val (code, bytes) = rawGetBytes(vp("/vault/items/$id/content", vid))

@@ -4,6 +4,14 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## 0.21.0 (versionCode 30)
+Anular invitaciones y sacar a alguien del grupo.
+- «Invitar» tiene «Anular este código»: el código deja de valer al momento y sale uno nuevo. Antes solo caducaba a los 7 días.
+- En los ajustes del grupo aparecen los integrantes con «Sacar», y «Salir del grupo». Cualquiera del grupo puede sacar a otro; todo el grupo ve «X sacó a Y del grupo» o «Y salió del grupo» durante 24 horas.
+- Al salir alguien, el grupo cambia de clave (DEK versión nueva) antes de aceptar fotos nuevas: quien se fue no puede abrir nada de lo que se suba después, ni aunque consiga los archivos cifrados. Las fotos anteriores se siguen viendo gracias a una cadena de claves (la anterior va cifrada con la nueva). Lo que esa persona ya vio o guardó no se puede revocar.
+- Backend: `DELETE /vaults/:id/invite`, `POST /vaults/:id/members/:userId/remove`, `POST /vaults/:id/leave`, `POST /vault/rotate`, `GET /vault/key/chain`; columnas `vaults.key_version`, `vaults.rekey_needed`, `vaults.created_by`, `items.key_version`; tablas `vault_key_chain` y `vault_events`. Borrar la cuenta cuenta como salir de cada grupo. Las subidas, «Dar acceso» y la clave del código llevan la versión de la clave (`X-Key-Version` / `keyVersion`); sin ella solo se aceptan en grupos que nunca rotaron, así que las apps 0.20.x siguen funcionando hasta que alguien salga de su grupo. Ver `docs/E2EE-SPEC.md`.
+- El workflow de Android pasa también las pruebas unitarias.
+
 ## Backend, sin versión de app (14/12/2026)
 - En producción el código de verificación y de recuperación ya no vuelve en la respuesta HTTP aunque falle el correo, y el servidor no arranca sin `SMTP_HOST` (issue #5).
 - Inicio de sesión con Google o Apple: si el proveedor no marca el email como verificado, no se entra ni se crea cuenta.

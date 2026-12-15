@@ -90,6 +90,10 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     // porque un servidor comprometido (o un código adivinado) podría colar un miembro falso.
     var pendingMembers by mutableStateOf<List<String>>(emptyList())
     private var dek: ByteArray? = null                      // current group DEK (E2EE; never persisted)
+    private var dekVersion = 0                              // versión de [dek]; cambia cuando alguien sale y se rota
+    // DEK de versiones anteriores (para fotos viejas), sacadas de la cadena de claves. Solo en RAM.
+    private val olderKeys = HashMap<Int, ByteArray>()
+    var events by mutableStateOf<List<Api.Event>>(emptyList())   // quién salió o a quién sacaron
     // Memory cache for decrypted photos (key = item id). Only in RAM, never to disk;
     // cleared when changing group or logging out. Avoids re-downloading and re-decrypting while scrolling.
     private val plainCache = HashMap<String, ByteArray>()
@@ -110,7 +114,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             }
             val r = api.vault(id)
             r.me?.let { myUserId = it }
-            vault = r.vault; items = r.items; alerts = r.alerts; members = r.memberNames; myName = r.myName
+            vault = r.vault; items = r.items; alerts = r.alerts; members = r.memberNames; myName = r.myName; events = r.events
             if (vault?.status == "destroyed") { currentVaultId = null; vault = null; dek = null; waitingForKey = false; return }
             syncKeys()
             waitingForKey = dek == null
@@ -122,8 +126,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             val (vid, code) = api.createVault(name)
             currentVaultId = vid
             val newDek = Crypto.newDEK()
-            myUserId?.let { api.postVaultKey(vid, it, Crypto.seal(newDek, Crypto.myPublicKeyB64(store))) }
-            dek = newDek
+            myUserId?.let { api.postVaultKey(vid, it, Crypto.seal(newDek, Crypto.myPublicKeyB64(store)), 0) }
+            dek = newDek; dekVersion = 0; olderKeys.clear()
             inviteCode = fullInviteCode(vid, code, newDek)
             refresh()
         } catch (e: Exception) { error = s(R.string.err_create_group, networkMessage(ctx, e)) }
@@ -133,7 +137,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     private suspend fun fullInviteCode(vid: String, id: String, d: ByteArray?): String {
         if (d == null) return id                         // sin clave todavía: código corto de siempre
         val secret = InviteKey.secretFor(d, id)
-        runCatching { api.postInviteKey(vid, id, InviteKey.wrap(d, secret, id)) }
+        runCatching { api.postInviteKey(vid, id, InviteKey.wrap(d, secret, id), dekVersion) }
         return InviteKey.fullCode(id, secret)
     }
 
@@ -155,23 +159,53 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     private suspend fun accept(id: String, key: ByteArray?) {
         try {
             val vid = api.accept(id) ?: run { error = s(R.string.join_err_rejected); return }
-            currentVaultId = vid; dek = key
+            currentVaultId = vid; dek = key; olderKeys.clear()
             val me = myUserId ?: api.myUserId
             if (key != null && me != null) {
                 // Con la clave en mano me la guardo yo mismo: nadie más tiene que abrir la app.
-                runCatching { api.postVaultKey(vid, me, Crypto.seal(key, Crypto.myPublicKeyB64(store))) }
+                val version = runCatching { api.getMyKey(vid)?.keyVersion }.getOrNull() ?: 0
+                dekVersion = version
+                runCatching { api.postVaultKey(vid, me, Crypto.seal(key, Crypto.myPublicKeyB64(store)), version) }
+                    .onFailure { dek = null }   // la clave cambió entretanto: la pido de nuevo
             }
             refresh()
         } catch (e: Exception) { error = s(R.string.join_err_rejected) }
     }
-    suspend fun enterGroup(id: String) { currentVaultId = id; dek = null; plainCache.clear(); inviteCode = null; inviteError = null; refresh() }
-    fun leaveToGroups() { currentVaultId = null; dek = null; plainCache.clear(); inviteCode = null; inviteError = null; vault = null }
+    suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
+    fun leaveToGroups() { currentVaultId = null; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; vault = null }
+    private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear() }
     var inviteError by mutableStateOf<String?>(null)
     suspend fun showInviteCode() {
         val vid = currentVaultId ?: return
         val (code, http) = api.getVaultInviteResult(vid)
         inviteCode = code?.let { fullInviteCode(vid, it, dek) }
         inviteError = (Invite.error(http) ?: if (code == null) InviteError.NETWORK else null)?.let { s(it.res()) }
+    }
+
+    /** Anula el código de invitación (deja de valer al momento) y enseña uno nuevo. */
+    suspend fun revokeInvite() {
+        val vid = currentVaultId ?: return
+        if (runCatching { api.revokeInvite(vid) }.isFailure) { inviteError = s(R.string.invite_revoke_failed); return }
+        inviteCode = null
+        showInviteCode()
+        notice = s(R.string.invite_revoked)
+    }
+
+    /** Saca a otro integrante. Después este móvil rota la clave del grupo (ver syncKeys). */
+    suspend fun removeMember(userId: String) {
+        val vid = currentVaultId ?: return
+        runCatching { api.removeMember(vid, userId) }
+            .onSuccess { inviteCode = null; notice = s(R.string.member_removed) }
+            .onFailure { error = s(R.string.member_remove_failed) }
+        refresh()
+    }
+
+    /** Salir de este grupo. Si eras la última persona, el grupo se borra. */
+    suspend fun leaveGroup() {
+        val vid = currentVaultId ?: return
+        if (runCatching { api.leaveVault(vid) }.isFailure) { error = s(R.string.leave_failed); return }
+        leaveToGroups()
+        refresh()
     }
 
     // Email verification: after registration, backend sends a code by email that must be
@@ -362,10 +396,17 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         val vid = currentVaultId ?: run { dek = null; return }
         val v = vault ?: run { dek = null; return }
         if (v.status == "destroyed") { dek = null; return }
+        // Alguien salió y se rotó la clave: la que tengo en memoria ya no es la vigente.
+        if (dek != null && v.keyVersion != dekVersion) forgetKeys()
         if (dek == null) {
-            api.getMyWrappedDek(vid)?.let { dek = try { Crypto.open(it, store) } catch (e: Exception) { null } }
+            api.getMyKey(vid)?.let { k ->
+                k.wrappedDek?.let { w -> dek = try { Crypto.open(w, store) } catch (e: Exception) { null } }
+                dekVersion = k.keyVersion
+            }
         }
         if (dek == null) { pendingMembers = emptyList(); return }
+        // Alguien salió: rotar antes de nada, para que lo nuevo no se cifre con una clave que esa persona tiene.
+        if (v.rekeyNeeded) rotateKey()
         val members = runCatching { api.getMembers(vid) }.getOrNull() ?: return
         pendingMembers = KeyShare.recipients(myUserId, members.map { KeyCandidate(it.userId, it.hasKey, it.publicKey != null) })
     }
@@ -376,14 +417,53 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         val d = dek ?: return
         val m = runCatching { api.getMembers(vid) }.getOrNull()?.firstOrNull { it.userId == userId && !it.hasKey } ?: return
         val pub = m.publicKey ?: return
-        runCatching { api.postVaultKey(vid, userId, Crypto.seal(d, pub)) }
+        runCatching { api.postVaultKey(vid, userId, Crypto.seal(d, pub), dekVersion) }
             .onFailure { error = s(R.string.key_grant_failed) }
         refresh()
     }
 
+    /**
+     * Genera una DEK nueva, la sella para quien tenía la anterior y sube la anterior cifrada con la nueva.
+     * Si otro móvil rotó antes (409), olvida la clave y la vuelve a pedir en el siguiente refresh.
+     */
+    private suspend fun rotateKey(): Boolean {
+        val vid = currentVaultId ?: return false
+        val old = dek ?: return false
+        val members = runCatching { api.getMembers(vid) }.getOrNull() ?: return false
+        val to = KeyRotation.recipients(myUserId, members) ?: return false
+        val fresh = Crypto.newDEK()
+        val keys = to.map { it.userId to Crypto.seal(fresh, it.publicKey!!) }
+        val code = runCatching { api.rotateKey(vid, dekVersion, keys, Crypto.wrapPrevKey(fresh, old)) }.getOrDefault(-1)
+        if (code == 200) {
+            olderKeys[dekVersion] = old
+            dek = fresh; dekVersion += 1
+            vault = vault?.copy(keyVersion = dekVersion, rekeyNeeded = false)
+            inviteCode = null   // el servidor anuló el código: su blob llevaba la clave anterior
+            return true
+        }
+        if (code == 409) forgetKeys()
+        return false
+    }
+
+    /** DEK de una versión: la vigente, una ya calculada o bajando por la cadena de claves. */
+    private suspend fun keyFor(version: Int): ByteArray? {
+        val d = dek ?: return null
+        if (version == dekVersion) return d
+        olderKeys[version]?.let { return it }
+        val chain = runCatching { api.getKeyChain(currentVaultId) }.getOrNull() ?: return null
+        val k = runCatching { KeyRotation.walk(version, dekVersion, d, chain) { key, w -> Crypto.unwrapPrevKey(key, w) } }
+            .getOrNull() ?: return null
+        olderKeys[version] = k
+        return k
+    }
+
     suspend fun upload(jpeg: ByteArray) {
-        val d = dek ?: run { error = s(R.string.waiting_key_short); return }
-        api.upload(currentVaultId, Crypto.encryptPhoto(d, jpeg)); refresh()
+        if (dek == null) { error = s(R.string.waiting_key_short); return }
+        if (vault?.rekeyNeeded == true && !rotateKey()) { refresh() }
+        val d = dek ?: run { error = s(R.string.key_changed_retry); return }
+        val code = api.upload(currentVaultId, Crypto.encryptPhoto(d, jpeg), dekVersion)
+        if (code == 409) { forgetKeys(); error = s(R.string.key_changed_retry) }
+        refresh()
     }
     suspend fun confirm(id: String) { runCatching { api.confirm(currentVaultId, id) }; refresh() }
     suspend fun destroy(graceSeconds: Int) { runCatching { api.destroy(currentVaultId, graceSeconds) }; refresh() }
@@ -391,7 +471,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     suspend fun content(id: String): ByteArray? {
         plainCache[id]?.let { return it }
-        val d = dek ?: return null
+        val d = keyFor(items.firstOrNull { it.id == id }?.keyVersion ?: dekVersion) ?: return null
         val blob = api.content(currentVaultId, id) ?: return null
         val plain = runCatching { Crypto.decryptPhoto(d, blob) }.getOrNull()
         if (plain != null) plainCache[id] = plain

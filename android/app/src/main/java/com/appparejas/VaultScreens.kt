@@ -181,6 +181,15 @@ fun VaultScreen(state: AppState) {
                 StatusKind.NONE -> {}
             }
             state.error?.let { ErrorText(it, Modifier.padding(horizontal = 16.dp)) }
+            // Quién salió o a quién sacaron (últimas 24 h). Lo ve todo el grupo.
+            GroupEvents.latest(state.events, now)?.let { e ->
+                val gone = e.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.member_someone)
+                val text = if (e.kind == "removed") {
+                    val by = if (e.by == state.myUserId) you else Names.of(state.members, e.by, memberLabel)
+                    stringResource(R.string.event_removed, by, gone)
+                } else stringResource(R.string.event_left, gone)
+                StatusStrip(text, cs.surfaceVariant, cs.onSurface)
+            }
             // Quien se unió y espera la clave: se aprueba a mano, nunca se le da sola.
             state.pendingMembers.forEach { uid ->
                 StatusStrip(stringResource(R.string.key_request, Names.of(state.members, uid, memberLabel)),
@@ -368,6 +377,10 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
     var nameInput by remember { mutableStateOf(state.myName ?: "") }
     var confirmingGroup by remember { mutableStateOf(false) }
     var confirmingClear by remember { mutableStateOf(false) }
+    var confirmingLeave by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Api.Member?>(null) }
+    val memberTemplate = stringResource(R.string.member_n, 0)
+    val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
     ModalBottomSheet(onDismissRequest = onClose, containerColor = cs.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
@@ -395,12 +408,53 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
                     modifier = Modifier.padding(vertical = 2.dp))
             }
 
+            // Integrantes: cualquiera puede sacar a otro; queda a la vista de todo el grupo.
+            val others = state.members.filter { it.userId != state.myUserId }
+            if (others.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.settings_members_title))
+                others.forEach { m ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Names.of(state.members, m.userId, memberLabel), fontSize = 15.sp, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { removing = m }) {
+                            Text(stringResource(R.string.member_remove), color = cs.error, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
             HorizontalDivider(Modifier.padding(top = 22.dp), color = cs.outline)
             SectionTitle(stringResource(R.string.settings_delete_title))
+            DangerButton(stringResource(R.string.settings_leave), Modifier.padding(bottom = 10.dp)) { confirmingLeave = true }
             DangerButton(stringResource(R.string.settings_clear)) { confirmingClear = true }
             DangerButton(stringResource(R.string.settings_destroy), Modifier.padding(top = 10.dp)) { confirmingGroup = true }
         }
     }
+    removing?.let { m ->
+        val who = Names.of(state.members, m.userId, memberLabel)
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            confirmButton = {
+                TextButton(onClick = { removing = null; state.appScope.launch { state.removeMember(m.userId) } }) {
+                    Text(stringResource(R.string.member_remove), color = cs.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.member_remove_title, who)) },
+            text = { Text(stringResource(R.string.member_remove_text, who)) }
+        )
+    }
+    if (confirmingLeave) AlertDialog(
+        onDismissRequest = { confirmingLeave = false },
+        confirmButton = {
+            TextButton(onClick = { confirmingLeave = false; onClose(); state.appScope.launch { state.leaveGroup() } }) {
+                Text(stringResource(R.string.leave_confirm), color = cs.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmingLeave = false }) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.leave_title)) },
+        text = { Text(stringResource(R.string.leave_text)) }
+    )
     if (confirmingClear) AlertDialog(
         onDismissRequest = { confirmingClear = false },
         confirmButton = {
