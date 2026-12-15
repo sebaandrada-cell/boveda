@@ -85,6 +85,41 @@ wrappedPriv = iv(12) | tag(16) | AES-256-GCM(wrapKey, iv, privadaX25519_32)
 
 `wrappedPriv` (Base64) se sube con `POST /auth/recovery`. En un dispositivo nuevo: el usuario inicia sesión, baja `wrappedPriv` con `GET /auth/recovery`, ingresa la frase → deriva `wrapKey` → desenvuelve la clave privada → recupera el acceso a todas las DEK existentes. La codificación de los 16 bytes a 12 palabras es estándar BIP39 (capa de UX; usar una librería BIP39 en cada plataforma).
 
+## Sacar a un integrante: rotación de la DEK
+
+Cuando alguien sale del grupo (lo sacan con `POST /vaults/:id/members/:userId/remove`, se va con `POST /vaults/:id/leave` o borra su cuenta), el servidor borra su DEK envuelta, sus confirmaciones y los códigos de invitación del grupo, y marca el grupo con `rekey_needed`. Desde ese momento no acepta fotos nuevas (`409 rekey_required`) hasta que un integrante que tiene la DEK la rote:
+
+```
+DEK'        = 32 bytes aleatorios                         // versión v+1
+sealed_i    = seal(DEK', pub_i)                           // para cada integrante que tenía la DEK v (ni uno más)
+wrappedPrev = iv(12) | tag(16) | AES-256-GCM(DEK', iv, DEK)   // mismo formato que una foto; plano = DEK v (32 bytes)
+POST /vault/rotate  { fromVersion: v, keys: [{userId, wrappedDek: sealed_i}], prevWrapped: base64(wrappedPrev) }
+```
+
+El servidor solo acepta la rotación si `fromVersion` es la versión vigente y `keys` cubre exactamente a quienes tenían la DEK; si dos móviles rotan a la vez, el segundo recibe `409` y vuelve a pedir su clave. Al rotar se borran los códigos de invitación (su blob lleva la DEK anterior). Quien estaba esperando la clave la sigue recibiendo a mano con «Dar acceso».
+
+**Versiones.** Cada foto guarda la versión de la DEK con que se cifró (`items.keyVersion`). La subida manda `X-Key-Version`; «Dar acceso» (`POST /vault/keys`) y la clave del código (`POST /vaults/:id/invite/key`) mandan `keyVersion`. Si no coincide con la vigente, `409 stale_key`. Sin versión solo se acepta en grupos con versión 0 (apps anteriores a 0.21.0).
+
+**Fotos anteriores.** `GET /vault/key/chain` devuelve `[{version, wrappedPrev}]`, donde `wrappedPrev` de la versión `v` es la DEK `v-1` cifrada con la DEK `v`. Con la DEK vigente el cliente baja eslabón a eslabón hasta la versión de la foto. La cadena no sirve sin la DEK vigente, que quien salió nunca recibe.
+
+**Qué protege y qué no.**
+- Quien sale pierde en el acto el acceso del servidor a todo el grupo (fotos viejas y nuevas): ya no es integrante y el servidor no le sirve nada.
+- Las fotos subidas después de la rotación van con una DEK que nunca tuvo. Aunque consiga los blobs (servidor comprometido, una copia de seguridad), no puede abrirlas.
+- Lo que ya vio, descargó o capturó, y la DEK anterior si la sacó de su móvil, no se pueden revocar. Con esa DEK y los blobs viejos (por ejemplo, desde una copia de seguridad del servidor) podría abrir las fotos anteriores a su salida. Re-cifrar las fotos antiguas no lo evitaría para lo que ya tuvo en el móvil, así que no se hace.
+
+**Vector de cadena** (AES-256-GCM, IV de ceros solo para el vector):
+
+```
+DEK v1      = 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+DEK v0      = ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100
+wrappedPrev = AAAAAAAAAAAAAAAAhQMHwLJqsZ49NxOD2yiIbjQc72Jjt3qJ5jDcei/a4qnt3TEJPOC9UUfFEu+h2qLJ
+```
+`decryptPhoto(DEK v1, base64decode(wrappedPrev))` debe dar la DEK v0.
+
+## Anular un código de invitación
+
+`DELETE /vaults/:id/invite` (cualquier integrante) borra el código y su blob al momento; el siguiente `GET /vaults/:id/invite` crea otro. No cambia la DEK: quien no llegó a unirse con el código anulado nunca la tuvo.
+
 ## Por qué el borrado sigue siendo irreversible
 
 El servidor solo guarda las DEK **envueltas** (una por integrante) y los blobs cifrados. El borrado elimina todas las DEK envueltas y los blobs. Sin ninguna DEK envuelta, ningún cliente puede volver a derivar la DEK → el contenido es irrecuperable (crypto-shredding), incluso si un blob sobreviviera en un backup.

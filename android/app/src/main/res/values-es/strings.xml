@@ -196,7 +196,7 @@
     <string name="settings_e2ee">Cifrado de extremo a extremo</string>
     <string name="settings_screenshots">Capturas de pantalla bloqueadas en este teléfono</string>
     <string name="settings_unilateral">Cualquiera del grupo puede borrar las fotos para todos, sin pedir permiso.</string>
-    <string name="settings_delete_title">Borrar</string>
+    <string name="settings_delete_title">Salir o borrar</string>
     <string name="settings_clear">Borrar todas las fotos (el grupo sigue)</string>
     <string name="settings_destroy">Borrar el grupo para todos</string>
     <string name="clear_title">¿Borrar todas las fotos?</string>
@@ -224,4 +224,24 @@
         <item quantity="many">Borrando %1$d fotos en %2$d s</item>
         <item quantity="other">Borrando %1$d fotos en %2$d s</item>
     </plurals>
+    <!-- Integrantes, salir del grupo y anular invitaciones -->
+    <string name="settings_members_title">Integrantes</string>
+    <string name="member_remove">Sacar</string>
+    <string name="member_remove_title">¿Sacar a %1$s del grupo?</string>
+    <string name="member_remove_text">%1$s deja de ver las fotos del grupo, las de antes y las nuevas. El grupo cambia de clave para que las fotos nuevas no se abran con la anterior. Lo que %1$s ya vio en su móvil no se puede recuperar. Todo el grupo verá quién sacó a quién.</string>
+    <string name="member_removed">Fuera del grupo. Cambiando la clave del grupo…</string>
+    <string name="member_remove_failed">No se pudo sacar del grupo. Inténtalo otra vez.</string>
+    <string name="member_someone">Alguien</string>
+    <string name="event_removed">%1$s sacó a %2$s del grupo.</string>
+    <string name="event_left">%1$s salió del grupo.</string>
+    <string name="settings_leave">Salir del grupo</string>
+    <string name="leave_title">¿Salir de este grupo?</string>
+    <string name="leave_text">Dejas de ver sus fotos y el resto del grupo las conserva. Si eres la última persona, el grupo y sus fotos se borran. Para volver necesitarás un código nuevo.</string>
+    <string name="leave_confirm">Salir</string>
+    <string name="leave_failed">No se pudo salir del grupo. Inténtalo otra vez.</string>
+    <string name="key_changed_retry">La clave del grupo acaba de cambiar. Vuelve a intentarlo.</string>
+    <string name="invite_revoke">Anular este código</string>
+    <string name="invite_revoke_hint">Deja de valer al momento. Úsalo si lo mandaste a quien no era.</string>
+    <string name="invite_revoked">El código anterior ya no vale. Este es nuevo.</string>
+    <string name="invite_revoke_failed">No se pudo anular el código. Inténtalo otra vez.</string>
 </resources>

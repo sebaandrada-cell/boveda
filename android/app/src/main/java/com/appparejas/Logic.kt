@@ -132,9 +132,54 @@ object VaultParser {
             Api.Item(it.getString("id"), it.getString("status"), it.getString("uploader"),
                 it.getString("mime"), it.getBoolean("confirmedByMe"), it.getInt("confirmations"),
                 if (it.isNull("deleteAt")) null else it.getDouble("deleteAt"),
-                if (it.isNull("deletedBy")) null else it.getString("deletedBy"))
+                if (it.isNull("deletedBy")) null else it.getString("deletedBy"),
+                it.optInt("keyVersion", 0))
         }
     }
+
+    fun events(o: JSONObject): List<Api.Event> {
+        val a = o.optJSONArray("events") ?: return emptyList()
+        return (0 until a.length()).map { i ->
+            val e = a.getJSONObject(i)
+            Api.Event(e.getString("kind"), e.getString("by"), e.getString("userId"),
+                if (e.isNull("name")) null else e.getString("name"), e.getDouble("at"))
+        }
+    }
+}
+
+/**
+ * Rotación de la clave del grupo cuando alguien sale (ver docs/E2EE-SPEC.md). Sin dependencias de
+ * Android para poder probarlo en JVM.
+ */
+object KeyRotation {
+    /**
+     * A quién sellar la DEK nueva: exactamente a quien tenía la anterior (el servidor lo exige). null si a
+     * alguien de ellos le falta la clave pública, o si yo no estoy entre ellos (no puedo rotar).
+     */
+    fun recipients(myId: String?, members: List<Api.MemberKey>): List<Api.MemberKey>? {
+        val holders = members.filter { it.hasKey }
+        if (myId == null || holders.none { it.userId == myId } || holders.any { it.publicKey == null }) return null
+        return holders
+    }
+
+    /**
+     * DEK de la versión [target] bajando desde la vigente ([current], [dek]) por la cadena: chain[v] es la
+     * DEK(v-1) cifrada con la DEK(v). null si falta un eslabón o la versión es posterior a la vigente.
+     */
+    fun walk(target: Int, current: Int, dek: ByteArray, chain: Map<Int, String>,
+             unwrap: (ByteArray, String) -> ByteArray): ByteArray? {
+        if (target > current || target < 0) return null
+        var k = dek
+        for (v in current downTo target + 1) k = unwrap(k, chain[v] ?: return null)
+        return k
+    }
+}
+
+/** El aviso más reciente de alguien que salió del grupo, si es de las últimas 24 horas. */
+object GroupEvents {
+    private const val WINDOW_MS = 24L * 60 * 60 * 1000
+    fun latest(events: List<Api.Event>, now: Long): Api.Event? =
+        events.maxByOrNull { it.at }?.takeIf { now - it.at.toLong() < WINDOW_MS }
 }
 
 /** Un miembro del grupo visto desde quien reparte la clave. */

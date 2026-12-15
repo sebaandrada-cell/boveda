@@ -1,5 +1,7 @@
 package com.appparejas
 
+import kotlinx.coroutines.launch
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -114,6 +116,11 @@ fun InviteSheet(state: AppState) {
                     color = cs.onSurfaceVariant, fontSize = 14.5.sp)
                 InviteCodeBox(code, cs.background)
                 InviteActions(code)
+                // Anular: el código deja de valer al momento (por si se mandó a quien no era).
+                TextButton(onClick = { state.appScope.launch { state.revokeInvite() } }) {
+                    Text(stringResource(R.string.invite_revoke), color = cs.error, fontWeight = FontWeight.SemiBold)
+                }
+                Text(stringResource(R.string.invite_revoke_hint), color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
             } else {
                 state.inviteError?.let { Text(it, color = cs.error, fontSize = 15.sp) }
             }
