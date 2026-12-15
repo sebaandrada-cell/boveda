@@ -1,4 +1,5 @@
 // Barredor global de borrados diferidos (S4) y /admin/wipe-users fuera de producción (S5).
+import { codeFor } from "./codes.mjs";
 import fs from "node:fs"; import path from "node:path"; import os from "node:os";
 import * as C from "../public/cryptoweb.js";
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"sweep-"));
@@ -14,7 +15,7 @@ let ok=0;const t=(n,c)=>{if(!c)throw new Error("FALLO: "+n);console.log("  ✓ "
 try{
   const kp=await C.generateKeypair();
   const reg=await api("POST","/auth/register",{json:{email:"s@x.com",password:"pass1234",birthDate:"1990-01-01",publicKey:kp.publicKeyB64}});
-  tok=(await api("POST","/auth/verify",{json:{email:"s@x.com",code:reg.data.devCode}})).data.token;
+  tok=(await api("POST","/auth/verify",{json:{email:"s@x.com",code:await codeFor("s@x.com")}})).data.token;
   const g=(await api("POST","/vaults",{json:{name:"G"}})).data;
   const dek=C.newDEK();
   for (const txt of ["a","b"]) await api("POST","/vault/items?vaultId="+g.vaultId,{raw:await C.encryptPhoto(dek,new TextEncoder().encode(txt))});

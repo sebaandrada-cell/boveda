@@ -4,7 +4,7 @@ Al registrarse, el servidor crea la cuenta **sin verificar** y envía un **códi
 
 ## Modo prueba (sin configurar email)
 
-Si no configurás SMTP, el código **no se envía por correo**: aparece en la **pantalla de verificación** ("Modo prueba… Tu código es: 123456") y también en la **consola del servidor**. Sirve para probar todo el flujo sin montar email.
+Si no configurás SMTP (solo fuera de producción), el código **no se envía por correo**: se imprime en la **consola del servidor** y desde ahí lo copiás. Nunca vuelve en la respuesta HTTP ni se muestra en la app (issue #5). En producción el servidor no arranca sin `SMTP_HOST`.
 
 ## Producción: enviar el código por email real
 
@@ -33,11 +33,11 @@ SMTP_PASS=tu_api_key
 SMTP_FROM=Bóveda <no-reply@tudominio.com>
 ```
 
-Reiniciá el backend después de configurar. Con SMTP activo, el código deja de mostrarse en pantalla y viaja solo por email.
+Reiniciá el backend después de configurar. Con SMTP activo, el código viaja solo por email.
 
 ## Endpoints
 
-- `POST /auth/register` → crea la cuenta y envía el código. Devuelve `{ needsVerification: true, devCode? }` (el `devCode` solo aparece en modo prueba).
+- `POST /auth/register` → crea la cuenta y envía el código. Devuelve `{ needsVerification: true, email }`. El código nunca va en la respuesta.
 - `POST /auth/verify { email, code }` → activa la cuenta y devuelve los tokens.
 - `POST /auth/resend { email }` → reenvía el código.
 - `POST /auth/login { email, password }` → bloqueado con `403 email_not_verified` si el email no fue verificado.

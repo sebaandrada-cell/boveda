@@ -77,13 +77,6 @@ struct VerifyView: View {
             Text("Te enviamos un código a \(session.pendingVerifyEmail ?? ""). Ingresalo para activar tu cuenta.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
 
-            if let devCode = session.devCodeToShow {
-                VStack(spacing: 4) {
-                    Text("Modo prueba (el email no salió). Tu código:").font(.caption).foregroundStyle(.secondary)
-                    Text(devCode).font(.system(.title2, design: .monospaced).bold()).foregroundStyle(.green)
-                }.padding(8).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-            }
-
             TextField("Código", text: $code).textFieldStyle(.roundedBorder).keyboardType(.numberPad)
             Button("Verificar") {
                 Task { await session.verifyEmail(code: code) }
@@ -92,7 +85,7 @@ struct VerifyView: View {
             Button("Reenviar código") { Task { await session.resendVerification() } }
                 .font(.footnote)
 
-            Button("Volver") { session.pendingVerifyEmail = nil; session.devCodeToShow = nil; session.errorMessage = nil }
+            Button("Volver") { session.pendingVerifyEmail = nil; session.errorMessage = nil }
                 .font(.footnote)
 
             if let err = session.errorMessage { Text(err).font(.caption).foregroundStyle(.red) }
@@ -111,13 +104,6 @@ struct PasswordResetView: View {
             Text("Recuperar contraseña").font(.title2.bold())
             Text("Ingresá el código enviado a \(session.pendingPasswordResetEmail ?? "") y tu nueva contraseña.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
-
-            if let devCode = session.devCodeToShow {
-                VStack(spacing: 4) {
-                    Text("Modo prueba (el email no salió). Tu código:").font(.caption).foregroundStyle(.secondary)
-                    Text(devCode).font(.system(.title2, design: .monospaced).bold()).foregroundStyle(.green)
-                }.padding(8).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-            }
 
             TextField("Código", text: $code).textFieldStyle(.roundedBorder).keyboardType(.numberPad)
             SecureField("Nueva contraseña (mín. 8)", text: $newPw).textFieldStyle(.roundedBorder)

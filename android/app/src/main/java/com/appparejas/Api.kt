@@ -119,16 +119,15 @@ class Api(
     var myUserId: String? = null
         private set
 
-    /** Registra. Devuelve el devCode si el backend no pudo mandar el email (para mostrarlo), o null. */
+    /** Registra. El código de verificación llega solo por correo, nunca en la respuesta. */
     suspend fun register(email: String, password: String, birthDate: String, publicKey: String,
-                         name: String = ""): String? {
-        // El backend exige verificar el email: responde { needsVerification, email, devCode? }
+                         name: String = "") {
+        // El backend exige verificar el email: responde { needsVerification, email }
         // SIN tokens. Los tokens se emiten luego en verify(). No parsear token/userId acá.
-        val r = rawPostJson("/auth/register", JSONObject()
+        rawPostJson("/auth/register", JSONObject()
             .put("email", email).put("password", password).put("birthDate", birthDate)
             .put("publicKey", publicKey)
             .put("name", name))
-        return if (r.isNull("devCode")) null else r.optString("devCode", null)
     }
 
     suspend fun setName(name: String) { withRefresh { rawPostJson("/me/name", JSONObject().put("name", name)) } }
@@ -147,12 +146,9 @@ class Api(
         } catch (e: Exception) { false }
     }
 
-    /** Reenvía el código de verificación. Devuelve el devCode si el email no salió, o null. */
-    suspend fun resend(email: String): String? {
-        return try {
-            val r = rawPostJson("/auth/resend", JSONObject().put("email", email))
-            if (r.isNull("devCode")) null else r.optString("devCode", null)
-        } catch (e: Exception) { null }
+    /** Reenvía el código de verificación por correo. */
+    suspend fun resend(email: String) {
+        runCatching { rawPostJson("/auth/resend", JSONObject().put("email", email)) }
     }
 
     /** Prueba de conectividad contra el backend (/health). null = OK; si no, el motivo. */
@@ -326,12 +322,9 @@ class Api(
         store?.clear()
     }
 
-    /** Solicita un código de reset. Devuelve el devCode si el email no salió (para mostrarlo), o null. */
-    suspend fun passwordResetRequest(email: String): String? {
-        return try {
-            val r = rawPostJson("/auth/password/reset-request", JSONObject().put("email", email))
-            if (r.isNull("devCode")) null else r.optString("devCode", null)
-        } catch (e: Exception) { null }
+    /** Solicita un código de reset, que llega por correo. */
+    suspend fun passwordResetRequest(email: String) {
+        runCatching { rawPostJson("/auth/password/reset-request", JSONObject().put("email", email)) }
     }
 
     /** Confirma el reset con el código y la nueva contraseña. */

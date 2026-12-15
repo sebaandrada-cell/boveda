@@ -68,7 +68,6 @@
     <string name="verify_title">Verifica tu correo</string>
     <string name="verify_body">Enviamos un código a %1$s. Escríbelo para activar tu cuenta.</string>
     <string name="verify_spam_hint">Si no lo ves, mira en la carpeta de spam.</string>
-    <string name="dev_code_label">Modo de prueba: no se pudo enviar el correo. Tu código:</string>
     <string name="field_code">Código</string>
     <string name="btn_verify">Verificar</string>
     <string name="resend_code">Reenviar código</string>

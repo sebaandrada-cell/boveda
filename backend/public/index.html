@@ -66,7 +66,7 @@ const LS = {
   get priv(){const s=localStorage.getItem("priv");return s?JSON.parse(s):null}, set priv(v){v?localStorage.setItem("priv",JSON.stringify(v)):localStorage.removeItem("priv")},
   get pub(){return localStorage.getItem("pub")}, set pub(v){v?localStorage.setItem("pub",v):localStorage.removeItem("pub")},
 };
-let S = { screen:"loading", vaults:[], vault:null, members:[], items:[], alerts:[], me:null, err:"", phrase:null, needsRecovery:false, inviteCode:null, viewingBytes:null, pendingEmail:null, devCode:null, resetEmail:null, resetSent:false, resetDevCode:null };
+let S = { screen:"loading", vaults:[], vault:null, members:[], items:[], alerts:[], me:null, err:"", phrase:null, needsRecovery:false, inviteCode:null, viewingBytes:null, pendingEmail:null, resetEmail:null, resetSent:false };
 let dek = null;                 // DEK del grupo actual, en memoria
 let cachedWrapped = null;
 let pollTimer = null;           // refresco automático mientras se espera a la pareja
@@ -105,27 +105,27 @@ async function register(email, password, birthDate){
     S.err=map[r.data.error]||"Error de registro."; return render();
   }
   // El servidor envió un código por email; hay que verificarlo.
-  S.pendingEmail=email; S.devCode=r.data.devCode||null; S.screen="verify"; render();
+  S.pendingEmail=email; S.screen="verify"; render();
 }
 async function verifyCode(code){
   S.err="";
   const r=await api("POST","/auth/verify",{json:{email:S.pendingEmail,code:code.trim()}});
   if(r.status!==200){ S.err = r.data.error==="expired_code"?"El código venció. Pedí uno nuevo.":"Código incorrecto."; return render(); }
   LS.t=r.data.token; LS.r=r.data.refreshToken; LS.uid=r.data.userId; S.me=r.data.userId;
-  S.pendingEmail=null; S.devCode=null;
+  S.pendingEmail=null;
   await syncIdentity(); await refresh();
 }
 async function resendCode(){
   S.err="";
   const r=await api("POST","/auth/resend",{json:{lang:"es",email:S.pendingEmail}});
-  S.devCode=r.data.devCode||null; S.err="Te enviamos un código nuevo."; render();
+  S.err="Te enviamos un código nuevo."; render();
 }
 // --- Recuperación de contraseña ---
 async function requestReset(email){
   S.err="";
   const r=await api("POST","/auth/password/reset-request",{json:{lang:"es",email}});
   if(r.status!==200){ S.err="No se pudo enviar el código. Reintentá en un momento."; return render(); }
-  S.resetEmail=email; S.resetSent=true; S.resetDevCode=r.data.devCode||null;
+  S.resetEmail=email; S.resetSent=true;
   S.err="Te enviamos un código a tu email."; render();
 }
 async function confirmReset(code,newPw){
@@ -133,7 +133,7 @@ async function confirmReset(code,newPw){
   if(!newPw||newPw.length<8){ S.err="La contraseña debe tener al menos 8 caracteres."; return render(); }
   const r=await api("POST","/auth/password/reset-confirm",{json:{email:S.resetEmail,code:code.trim(),newPassword:newPw}});
   if(r.status!==200){ S.err = r.data.error==="expired_code"?"El código venció. Pedí uno nuevo.":"Código incorrecto."; return render(); }
-  S.resetSent=false; S.resetDevCode=null; S.screen="login";
+  S.resetSent=false; S.screen="login";
   S.err="Contraseña cambiada. Iniciá sesión con la nueva. (Si en otro dispositivo te pide la frase de recuperación, es normal: la bóveda se restaura con esas 12 palabras.)";
   render();
 }
@@ -364,7 +364,6 @@ function renderVerify(){
   h(`<div class="center"><div class="logo">✉️</div><h1>Verificá tu email</h1></div>
    <div class="card">
      <p class="muted">Te enviamos un código de 6 dígitos a <b>${S.pendingEmail||""}</b>. Ingresalo para activar tu cuenta.</p>
-     ${S.devCode?`<p class="muted">Modo prueba (sin email configurado). Tu código es: <b style="font-family:monospace">${S.devCode}</b></p>`:""}
      <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
      <div class="err">${S.err}</div>
      <button class="primary" id="go">Verificar</button>
@@ -398,7 +397,6 @@ function renderForgot(){
        <button class="primary" id="go">Enviar código</button>
      ` : `
        <p class="muted">Ingresá el código que enviamos a <b>${S.resetEmail||""}</b> y tu nueva contraseña.</p>
-       ${S.resetDevCode?`<p class="muted">Modo prueba (sin email configurado). Tu código es: <b style="font-family:monospace">${S.resetDevCode}</b></p>`:""}
        <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
        <input id="newpass" type="password" placeholder="Nueva contraseña (mín. 8)">
        <div class="err">${S.err}</div>

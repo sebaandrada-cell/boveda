@@ -153,11 +153,6 @@ function issueTokens(userId) {
 const MAX_MEMBERS = Number(process.env.MAX_MEMBERS || 5);
 const MAX_VAULTS = Number(process.env.MAX_VAULTS || 5);
 // Los códigos de invitación caducan: uno filtrado o adivinado deja de servir pasado este plazo.
-// El código de verificación/recuperación solo vuelve en la respuesta HTTP fuera de producción y cuando
-// el correo no salió (desarrollo y tests). En producción nunca: si el envío falla, quien lo pide no
-// recibe el código, y así pedirlo no basta para tomar una cuenta ajena (issue #5).
-const codeForResponse = (code, emailSent) =>
-  process.env.NODE_ENV !== "production" && (!smtpConfigured() || !emailSent) ? code : undefined;
 const INVITE_TTL_MS = Number(process.env.INVITE_TTL_DAYS || 7) * 24 * 60 * 60 * 1000;
 const inviteExpired = (inv) => !inv || inv.created_at + INVITE_TTL_MS <= Date.now();
 // Invitación válida por código (null si no existe o caducó; las caducadas se borran).
@@ -271,16 +266,14 @@ app.post("/auth/register", async (req, res) => {
                 VALUES (?,?,?,?,1,'self_dob',?,?,0,?,?,?,?)`)
       .run(id, email, hashPassword(password), publicKey || null, null, null, code, expires, now(), displayName);
   }
-  let emailSent = true;
   try {
     await sendVerificationCode(email, code, pickLang(req));
   } catch (e) {
-    emailSent = false;
     console.error(`✗ Email de verificación falló para ${email}: ${e.message}`);
   }
-  // Si el email no se pudo enviar (SMTP mal configurado, p.ej. Gmail sin App Password) o no hay SMTP,
-  // devolvemos el código para no bloquear la verificación (la app/web lo muestran en pantalla).
-  res.json({ needsVerification: true, email, devCode: codeForResponse(code, emailSent) });
+  // El código nunca vuelve en la respuesta HTTP, ni siquiera si el correo falla: pedirlo no
+  // debe bastar para tomar una cuenta ajena (issue #5). Sin SMTP, mailer.js lo imprime en consola.
+  res.json({ needsVerification: true, email });
 });
 
 // Verificar el email con el código → marca verificado y emite tokens.
@@ -304,14 +297,12 @@ app.post("/auth/resend", async (req, res) => {
   if (!user || user.email_verified) return res.json({ ok: true }); // no revelar si existe
   const code = newVerifyCode();
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
-  let emailSent = true;
   try {
     await sendVerificationCode(email, code, pickLang(req));
   } catch (e) {
-    emailSent = false;
     console.error(`✗ Reenvío de código falló para ${email}: ${e.message}`);
   }
-  res.json({ ok: true, devCode: codeForResponse(code, emailSent) });
+  res.json({ ok: true });
 });
 
 // SSO con Google / Apple. El cliente obtiene el ID token del proveedor (permisos mínimos: email)
@@ -371,15 +362,13 @@ app.post("/auth/password/reset-request", async (req, res) => {
   const expires = now() + VERIFY_TTL_MS;
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, expires, user.id);
 
-  let emailSent = true;
   try {
     await sendVerificationCode(email, code, pickLang(req));
   } catch (e) {
-    emailSent = false;
     console.error(`✗ Email de recuperación falló para ${email}: ${e.message}`);
   }
-  // Si el email no salió, en producción no se devuelve el código (ver codeForResponse).
-  res.json({ ok: true, devCode: codeForResponse(code, emailSent) });
+  // Si el email no salió, el código no se devuelve (issue #5).
+  res.json({ ok: true });
 });
 
 // Paso 2: Confirmar código y cambiar contraseña

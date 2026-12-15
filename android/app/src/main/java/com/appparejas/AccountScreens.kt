@@ -36,7 +36,6 @@ fun VerifyScreen(state: AppState) {
         }
     ) {
         Text(stringResource(R.string.verify_spam_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        state.verifyDevCode?.let { DevCode(it) }
         CodeField(code) { code = it }
         state.info?.let { InfoText(it) }
         state.error?.let { ErrorText(it) }
@@ -51,7 +50,7 @@ fun PasswordResetScreen(state: AppState) {
     FormScreen(
         title = stringResource(R.string.reset_title),
         body = stringResource(R.string.reset_body, state.pendingPasswordResetEmail ?: ""),
-        onBack = { state.pendingPasswordResetEmail = null; state.resetDevCode = null; state.error = null },
+        onBack = { state.pendingPasswordResetEmail = null; state.error = null },
         actions = {
             PrimaryButton(stringResource(R.string.btn_change_password), enabled = code.length >= 4 && newPw.length >= 8) {
                 scope.launch { state.confirmPasswordReset(code, newPw) }
@@ -59,7 +58,6 @@ fun PasswordResetScreen(state: AppState) {
         }
     ) {
         Text(stringResource(R.string.verify_spam_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        state.resetDevCode?.let { DevCode(it) }
         CodeField(code) { code = it }
         PasswordField(newPw, { newPw = it }, newPassword = true, helper = stringResource(R.string.password_min),
             label = stringResource(R.string.field_new_password))

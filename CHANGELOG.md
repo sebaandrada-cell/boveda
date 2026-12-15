@@ -4,6 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Sin publicar todavía (15/12/2026)
+- La app Android, la de iOS y el cliente web de pruebas ya no leen ni enseñan el código de verificación o de recuperación que antes podía venir en la respuesta (`devCode`). El código solo llega por correo (issue #5).
+- El servidor deja de devolver `devCode` en cualquier entorno, también en desarrollo y en los tests: sin SMTP el código solo se imprime en la consola del servidor. Los tests lo leen de la base de datos.
+
 ## Backend, sin versión de app (14/12/2026)
 - En producción el código de verificación y de recuperación ya no vuelve en la respuesta HTTP aunque falle el correo, y el servidor no arranca sin `SMTP_HOST` (issue #5).
 - Inicio de sesión con Google o Apple: si el proveedor no marca el email como verificado, no se entra ni se crea cuenta.
