@@ -59,3 +59,8 @@ sudo docker compose exec -T backend rm -f /data/snapshot.db
 test -s "$OUT"
 find "$BACKUP_DIR" \( -name 'parejas-*.tar.gz' -o -name 'parejas-*.tar.gz.age' \) -mtime +"$KEEP_DAYS" -delete
 echo "$(date -Is) copia OK: $OUT ($(du -h "$OUT" | cut -f1))"
+
+# 4) Copia fuera de Oracle: si hay credenciales de Backblaze B2 (~/.config/boveda/b2.env), sube la copia cifrada.
+if [[ "$OUT" == *.age ]] && [ -s "${B2_ENV_FILE:-$HOME/.config/boveda/b2.env}" ]; then
+  "$COMPOSE_DIR/b2-subir.sh" "$OUT" || { echo "$(date -Is) ERROR: no se pudo subir $OUT a B2" >&2; exit 1; }
+fi
