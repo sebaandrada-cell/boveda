@@ -77,6 +77,11 @@ export function decryptPhoto(dek, blob) {
   return Buffer.concat([d.update(ct), d.final()]);
 }
 
+// --- cadena de claves (rotación al sacar a alguien) ---
+// wrappedPrev = iv(12) | tag(16) | AES-256-GCM(DEK nueva, iv, DEK anterior de 32 bytes)  → Base64.
+export function wrapPrevKey(newDek, prevDek) { return encryptPhoto(newDek, prevDek).toString("base64"); }
+export function unwrapPrevKey(dek, wrappedPrevB64) { return decryptPhoto(dek, Buffer.from(wrappedPrevB64, "base64")); }
+
 // =====================================================================
 // RECUPERACION: clave privada envuelta con una frase de recuperacion
 // =====================================================================

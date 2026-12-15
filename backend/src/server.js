@@ -9,6 +9,7 @@
 //   register (+ clave publica) -> pair (invite/accept) -> el cliente reparte la DEK envuelta ->
 //   upload (ciphertext) -> confirm (ambos) -> content (ciphertext, descifra el cliente) ->
 //   destroy (borra las DEK envueltas + blobs = crypto-shred irreversible).
+//   Sacar a alguien o salir -> el grupo rota la DEK (POST /vault/rotate) antes de aceptar fotos nuevas.
 
 import express from "express";
 import crypto from "node:crypto";
@@ -218,11 +219,70 @@ function executeDestroy(vaultId, byUserId) {
   // Destruir TODAS las DEK envueltas: sin ellas, ningun cliente puede derivar la DEK.
   // Aunque sobreviva un blob en un backup, queda matematicamente ilegible.
   db.prepare("DELETE FROM vault_keys WHERE vault_id = ?").run(vaultId);
+  db.prepare("DELETE FROM vault_key_chain WHERE vault_id = ?").run(vaultId);
+  db.prepare("DELETE FROM vault_events WHERE vault_id = ?").run(vaultId);
   db.prepare(`UPDATE vaults SET status='destroyed', destroyed_by=?, destroy_at=NULL WHERE id=?`)
     .run(byUserId, vaultId);
   // Liberar a ambos integrantes para que puedan crear una bóveda nueva SIN cerrar sesión.
   db.prepare("DELETE FROM vault_members WHERE vault_id = ?").run(vaultId);
   db.prepare("DELETE FROM invites WHERE vault_id = ?").run(vaultId);
+}
+
+// Borra un grupo que se quedó sin nadie: fotos (blobs), claves, invitaciones y la fila del grupo.
+function purgeVault(vaultId) {
+  for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vaultId)) {
+    deleteBlob(it.blob_path);
+    db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+  }
+  for (const t of ["items", "vault_keys", "vault_key_chain", "vault_events", "invites", "screenshot_alerts"])
+    db.prepare(`DELETE FROM ${t} WHERE vault_id = ?`).run(vaultId);
+  db.prepare("DELETE FROM vaults WHERE id = ?").run(vaultId);
+}
+
+// ---------- sacar a alguien / salir del grupo ----------
+// Quién puede sacar a otro integrante. Hoy, cualquiera del grupo: todos son iguales y cualquiera ya
+// puede borrar el grupo entero. Queda registrado y lo ve todo el grupo (vault_events).
+function canRemove(_vault, _actorId, _targetId) { return true; }
+
+// La versión de la DEK que dice usar el cliente. Las apps viejas no la mandan: solo se les acepta
+// mientras el grupo no haya rotado nunca la clave (versión 0).
+function keyVersionMatches(v, provided) {
+  if (provided === undefined || provided === null || provided === "") return (v.key_version || 0) === 0;
+  return Number(provided) === (v.key_version || 0);
+}
+
+// Saca a un integrante (lo saquen o se vaya). Pierde su DEK envuelta y el acceso al servidor; sus
+// confirmaciones se borran; los códigos de invitación del grupo dejan de valer (su blob lleva la DEK que
+// esa persona conoce). El grupo queda pendiente de rotar la DEK: hasta que un integrante con la clave
+// la rote (POST /vault/rotate) no se aceptan fotos nuevas, así nada nuevo se cifra con una clave que
+// la persona que se fue tiene. Devuelve true si el grupo quedó vacío y se borró.
+function dropMember(vaultId, userId, actorId, kind) {
+  const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId)?.display_name ?? null;
+  db.exec("BEGIN");
+  let empty = false;
+  try {
+    db.prepare("DELETE FROM vault_members WHERE vault_id = ? AND user_id = ?").run(vaultId, userId);
+    db.prepare("DELETE FROM vault_keys WHERE vault_id = ? AND user_id = ?").run(vaultId, userId);
+    db.prepare("DELETE FROM item_confirmations WHERE user_id = ? AND item_id IN (SELECT id FROM items WHERE vault_id = ?)")
+      .run(userId, vaultId);
+    db.prepare("DELETE FROM invites WHERE vault_id = ?").run(vaultId);
+    const left = membersOf(vaultId);
+    if (left.length === 0) {
+      empty = true;
+    } else {
+      db.prepare("UPDATE vaults SET rekey_needed = 1 WHERE id = ?").run(vaultId);
+      db.prepare("INSERT INTO vault_events (vault_id,kind,actor,target,target_name,created_at) VALUES (?,?,?,?,?,?)")
+        .run(vaultId, kind, actorId, userId, name, now());
+      // Las fotos que solo esperaban a quien se fue ya tienen el sí de todos los que quedan.
+      if (left.length >= 2) db.prepare(`
+        UPDATE items SET status = 'shared'
+        WHERE vault_id = ? AND status = 'pending'
+          AND (SELECT COUNT(*) FROM item_confirmations c WHERE c.item_id = items.id) >= ?`).run(vaultId, left.length);
+    }
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  if (empty) purgeVault(vaultId);
+  return empty;
 }
 
 // =====================================================================
@@ -451,22 +511,8 @@ app.post("/auth/logout", (req, res) => {
 app.post("/auth/delete-account", auth, (req, res) => {
   const uid = req.user.id;
   const myVaults = db.prepare("SELECT vault_id FROM vault_members WHERE user_id = ?").all(uid).map(r => r.vault_id);
-  for (const vid of myVaults) {
-    db.prepare("DELETE FROM vault_members WHERE vault_id = ? AND user_id = ?").run(vid, uid);
-    db.prepare("DELETE FROM vault_keys WHERE vault_id = ? AND user_id = ?").run(vid, uid);
-    const left = db.prepare("SELECT COUNT(*) AS c FROM vault_members WHERE vault_id = ?").get(vid).c;
-    if (left === 0) {
-      for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vid)) {
-        deleteBlob(it.blob_path);
-        db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
-      }
-      db.prepare("DELETE FROM items WHERE vault_id = ?").run(vid);
-      db.prepare("DELETE FROM vault_keys WHERE vault_id = ?").run(vid);
-      db.prepare("DELETE FROM invites WHERE vault_id = ?").run(vid);
-      db.prepare("DELETE FROM screenshot_alerts WHERE vault_id = ?").run(vid);
-      db.prepare("DELETE FROM vaults WHERE id = ?").run(vid);
-    }
-  }
+  // Como salir de cada grupo: los que quedan rotan la clave del grupo.
+  for (const vid of myVaults) dropMember(vid, uid, uid, "left");
   db.prepare("DELETE FROM item_confirmations WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
@@ -484,7 +530,7 @@ app.post("/vaults", auth, (req, res) => {
     return res.status(409).json({ error: "max_vaults", hint: `máximo ${MAX_VAULTS} grupos` });
   const name = (req.body?.name || "Grupo").toString().slice(0, 60);
   const vaultId = randomId();
-  db.prepare("INSERT INTO vaults (id,name,status,created_at) VALUES (?,?, 'active', ?)").run(vaultId, name, now());
+  db.prepare("INSERT INTO vaults (id,name,status,created_by,created_at) VALUES (?,?, 'active', ?, ?)").run(vaultId, name, req.user.id, now());
   db.prepare("INSERT INTO vault_members (vault_id,user_id) VALUES (?,?)").run(vaultId, req.user.id);
   const code = randomId(4).toUpperCase();
   db.prepare("INSERT INTO invites (code,vault_id,inviter,used,created_at) VALUES (?,?,?,0,?)")
@@ -528,6 +574,10 @@ app.post("/vaults/:id/invite/key", auth, (req, res) => {
   if (wrappedKey.length > 512) return res.status(400).json({ error: "too_large" });
   const inv = liveInvite(code);
   if (!inv || inv.vault_id !== v.id) return res.status(404).json({ error: "invalid_code" });
+  // Con una clave vieja (app sin actualizar o grupo pendiente de rotar) el código daría a quien entra
+  // una DEK que conoce quien se fue.
+  if (v.rekey_needed) return res.status(409).json({ error: "rekey_required" });
+  if (!keyVersionMatches(v, req.body.keyVersion)) return res.status(409).json({ error: "stale_key", keyVersion: v.key_version });
   db.prepare("UPDATE invites SET wrapped_key = ? WHERE code = ? AND wrapped_key IS NULL").run(wrappedKey, inv.code);
   res.json({ ok: true });
 });
@@ -554,6 +604,35 @@ app.post("/pair/accept", auth, pairPerUser, (req, res) => {
   res.json({ vaultId: inv.vault_id });
 });
 
+// Anular el código de invitación antes de que caduque. Cualquier integrante puede (cualquiera puede verlo
+// y compartirlo). Con él se va el blob con la clave; el próximo GET /vaults/:id/invite crea un código nuevo.
+app.delete("/vaults/:id/invite", auth, (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  const r = db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);
+  res.json({ ok: true, revoked: Number(r.changes) });
+});
+
+// Sacar a otro integrante. El grupo queda pendiente de rotar la clave (ver dropMember).
+app.post("/vaults/:id/members/:userId/remove", auth, (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v || v.status !== "active") return res.status(404).json({ error: "no_vault" });
+  const target = req.params.userId;
+  if (target === req.user.id) return res.status(400).json({ error: "use_leave" });
+  if (!membersOf(v.id).includes(target)) return res.status(404).json({ error: "not_a_member" });
+  if (!canRemove(v, req.user.id, target)) return res.status(403).json({ error: "forbidden" });
+  dropMember(v.id, target, req.user.id, "removed");
+  res.json({ ok: true, rekeyNeeded: true, keyVersion: v.key_version });
+});
+
+// Salir uno mismo del grupo. Si era el último, el grupo se borra entero (crypto-shred).
+app.post("/vaults/:id/leave", auth, (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  const deleted = dropMember(v.id, req.user.id, req.user.id, "left");
+  res.json({ ok: true, vaultDeleted: deleted });
+});
+
 // =====================================================================
 // DISTRIBUCION DE CLAVES (E2EE)
 // =====================================================================
@@ -564,6 +643,7 @@ app.post("/vault/keys", auth, (req, res) => {
   const { forUserId, wrappedDek } = req.body || {};
   if (!forUserId || !wrappedDek) return res.status(400).json({ error: "missing_fields" });
   if (!membersOf(v.id).includes(forUserId)) return res.status(400).json({ error: "not_a_member" });
+  if (!keyVersionMatches(v, req.body.keyVersion)) return res.status(409).json({ error: "stale_key", keyVersion: v.key_version });
   // La clave de otro integrante solo se crea, nunca se pisa: si no, cualquiera del grupo podría dejar a
   // otro sin acceso o colarle una clave conocida. La propia sí se puede reemplazar.
   if (forUserId !== req.user.id &&
@@ -580,7 +660,51 @@ app.get("/vault/key", auth, (req, res) => {
   if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
   const row = db.prepare("SELECT wrapped_dek FROM vault_keys WHERE vault_id = ? AND user_id = ?")
     .get(v.id, req.user.id);
-  res.json({ wrappedDek: row?.wrapped_dek ?? null });
+  res.json({ wrappedDek: row?.wrapped_dek ?? null, keyVersion: v.key_version, rekeyNeeded: !!v.rekey_needed });
+});
+
+// Cadena de claves anteriores: cada entrada es la DEK(version-1) cifrada con la DEK(version). Con la DEK
+// vigente el cliente baja hasta la versión de cualquier foto vieja. Sin la DEK vigente no sirve de nada.
+app.get("/vault/key/chain", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
+  const chain = db.prepare("SELECT version, wrapped_prev FROM vault_key_chain WHERE vault_id = ? ORDER BY version DESC")
+    .all(v.id).map(r => ({ version: r.version, wrappedPrev: r.wrapped_prev }));
+  res.json({ keyVersion: v.key_version, chain });
+});
+
+// Rotar la DEK después de que alguien saliera. Lo hace un integrante que tiene la clave: genera una DEK
+// nueva, la sella para cada integrante que tenía la anterior (los mismos, ni uno más ni uno menos: quien
+// espera la clave la sigue recibiendo a mano con «Dar acceso») y sube la anterior cifrada con la nueva.
+// Atómico y solo desde la versión vigente: si dos móviles rotan a la vez, el segundo recibe 409 y relee.
+app.post("/vault/rotate", auth, (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status !== "active") return res.status(404).json({ error: "no_vault" });
+  if (!v.rekey_needed) return res.status(409).json({ error: "no_rekey_needed", keyVersion: v.key_version });
+  const { fromVersion, keys, prevWrapped } = req.body || {};
+  if (!Number.isInteger(fromVersion) || !Array.isArray(keys) || typeof prevWrapped !== "string" || !prevWrapped)
+    return res.status(400).json({ error: "missing_fields" });
+  if (prevWrapped.length > 512 || keys.length > MAX_MEMBERS ||
+      keys.some(k => !k || typeof k.userId !== "string" || typeof k.wrappedDek !== "string" || !k.wrappedDek || k.wrappedDek.length > 512))
+    return res.status(400).json({ error: "bad_keys" });
+  if (fromVersion !== v.key_version) return res.status(409).json({ error: "stale_version", keyVersion: v.key_version });
+  const holders = db.prepare("SELECT user_id FROM vault_keys WHERE vault_id = ?").all(v.id).map(r => r.user_id);
+  if (!holders.includes(req.user.id)) return res.status(403).json({ error: "no_key" });
+  const ids = keys.map(k => k.userId);
+  if (new Set(ids).size !== ids.length || ids.length !== holders.length || holders.some(h => !ids.includes(h)))
+    return res.status(409).json({ error: "members_changed" });
+  const next = v.key_version + 1;
+  db.exec("BEGIN");
+  try {
+    db.prepare("INSERT INTO vault_key_chain (vault_id,version,wrapped_prev,created_at) VALUES (?,?,?,?)").run(v.id, next, prevWrapped, now());
+    db.prepare("DELETE FROM vault_keys WHERE vault_id = ?").run(v.id);
+    const ins = db.prepare("INSERT INTO vault_keys (vault_id,user_id,wrapped_dek) VALUES (?,?,?)");
+    for (const k of keys) ins.run(v.id, k.userId, k.wrappedDek);
+    db.prepare("UPDATE vaults SET key_version = ?, rekey_needed = 0 WHERE id = ?").run(next, v.id);
+    db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);   // su blob llevaba la DEK anterior
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  res.json({ ok: true, keyVersion: next });
 });
 
 // Integrantes de la boveda con su clave publica y si ya tienen DEK (para que el que invita
@@ -641,6 +765,7 @@ app.get("/vault", auth, (req, res) => {
         confirmedByMe: confs.includes(req.user.id),
         confirmations: confs.length,
         deleteAt: it.delete_at, deletedBy: it.deleted_by,   // borrado diferido en curso
+        keyVersion: it.key_version,                          // con qué versión de la DEK se cifró
       };
     });
   const hasMyKey = !!db.prepare("SELECT 1 FROM vault_keys WHERE vault_id = ? AND user_id = ?")
@@ -651,7 +776,8 @@ app.get("/vault", auth, (req, res) => {
   res.json({
     me: req.user.id,
     vault: { id: v.id, name: v.name, status: v.status, destroyAt: v.destroy_at, destroyedBy: v.destroyed_by,
-             hasMyKey, memberCount: membersOf(v.id).length, maxMembers: MAX_MEMBERS },
+             hasMyKey, memberCount: membersOf(v.id).length, maxMembers: MAX_MEMBERS,
+             keyVersion: v.key_version, rekeyNeeded: !!v.rekey_needed },
     members: membersOf(v.id),
     memberNames: membersOf(v.id).map(uid => ({
       userId: uid,
@@ -659,6 +785,11 @@ app.get("/vault", auth, (req, res) => {
     })),
     myName: db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null,
     items, alerts,
+    // Quién sacó a quién o quién salió, últimos 7 días (lo más reciente primero).
+    events: db.prepare(`SELECT kind, actor, target, target_name, created_at FROM vault_events
+                        WHERE vault_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 10`)
+      .all(v.id, now() - 7 * 24 * HOUR)
+      .map(e => ({ kind: e.kind, by: e.actor, userId: e.target, name: e.target_name, at: e.created_at })),
   });
 });
 
@@ -684,11 +815,15 @@ app.post("/vault/items", auth,
     return res.status(409).json({ error: "vault_items_limit", hint: `máximo ${MAX_ITEMS_PER_VAULT} elementos por grupo` });
   if (!Buffer.isBuffer(req.body) || req.body.length === 0)
     return res.status(400).json({ error: "empty_body", hint: "enviar ciphertext con Content-Type: application/octet-stream" });
+  // Alguien salió y la DEK aún no se rotó: una foto nueva quedaría cifrada con una clave que esa persona tiene.
+  if (v.rekey_needed) return res.status(409).json({ error: "rekey_required", keyVersion: v.key_version });
+  if (!keyVersionMatches(v, req.headers["x-key-version"]))
+    return res.status(409).json({ error: "stale_key", keyVersion: v.key_version });
   const id = randomId();
   const blobPath = putBlob(id, req.body);            // se guarda tal cual (ya viene cifrado)
   const mime = req.headers["x-mime"] || "image/jpeg";
-  db.prepare(`INSERT INTO items (id,vault_id,uploader,blob_path,mime,status,created_at)
-              VALUES (?,?,?,?,?, 'pending', ?)`).run(id, v.id, req.user.id, blobPath, mime, now());
+  db.prepare(`INSERT INTO items (id,vault_id,uploader,blob_path,mime,status,key_version,created_at)
+              VALUES (?,?,?,?,?, 'pending', ?, ?)`).run(id, v.id, req.user.id, blobPath, mime, v.key_version, now());
   db.prepare("INSERT OR IGNORE INTO item_confirmations (item_id,user_id) VALUES (?,?)").run(id, req.user.id);
   res.json({ itemId: id, status: "pending" });
 });
@@ -832,6 +967,8 @@ app.post("/admin/wipe-users", (req, res) => {
     DELETE FROM item_confirmations;
     DELETE FROM items;
     DELETE FROM vault_keys;
+    DELETE FROM vault_key_chain;
+    DELETE FROM vault_events;
     DELETE FROM vault_members;
     DELETE FROM vaults;
     DELETE FROM screenshot_alerts;

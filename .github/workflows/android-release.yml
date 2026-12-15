@@ -53,6 +53,10 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
+      - name: Pruebas unitarias
+        working-directory: android
+        run: ./gradlew :app:testReleaseUnitTest --no-daemon
+
       - name: Compilar el bundle de release
         working-directory: android
         run: ./gradlew :app:bundleRelease --no-daemon

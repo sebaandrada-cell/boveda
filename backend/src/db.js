@@ -92,6 +92,26 @@ db.exec(`
   );
 
   -- Avisos de captura de pantalla: cuando iOS detecta una captura, se registra para avisar al grupo.
+  -- Cadena de claves: al rotar, la DEK anterior se guarda cifrada con la nueva (AES-GCM, formato de foto).
+  -- Con la DEK vigente se recorren hacia atrás todas las anteriores; quien salió no tiene la nueva.
+  CREATE TABLE IF NOT EXISTS vault_key_chain (
+    vault_id     TEXT NOT NULL,
+    version      INTEGER NOT NULL,             -- versión de la DEK que cifra wrapped_prev
+    wrapped_prev TEXT NOT NULL,                -- DEK(version-1) cifrada con DEK(version), base64
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (vault_id, version)
+  );
+
+  -- Quién sacó a quién (o quién salió). Lo ve todo el grupo.
+  CREATE TABLE IF NOT EXISTS vault_events (
+    vault_id    TEXT NOT NULL,
+    kind        TEXT NOT NULL,                 -- removed | left
+    actor       TEXT NOT NULL,
+    target      TEXT NOT NULL,
+    target_name TEXT,                          -- nombre visible de quien se fue (ya no está en el grupo)
+    created_at  INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS screenshot_alerts (
     vault_id   TEXT NOT NULL,
     user_id    TEXT NOT NULL,
@@ -119,6 +139,11 @@ ensureColumn("vaults", "name", "TEXT");
 ensureColumn("items", "delete_at", "INTEGER");
 ensureColumn("items", "deleted_by", "TEXT");
 ensureColumn("invites", "wrapped_key", "TEXT");   // DEK del grupo envuelta con el secreto del código (el secreto nunca llega al servidor)
+// Rotación de la clave del grupo al sacar a alguien (ver docs/E2EE-SPEC.md, «Sacar a un integrante»).
+ensureColumn("vaults", "key_version", "INTEGER NOT NULL DEFAULT 0");   // versión de la DEK vigente
+ensureColumn("vaults", "rekey_needed", "INTEGER NOT NULL DEFAULT 0");  // 1 = alguien salió y falta rotar la DEK
+ensureColumn("vaults", "created_by", "TEXT");                          // quién creó el grupo (solo grupos nuevos)
+ensureColumn("items", "key_version", "INTEGER NOT NULL DEFAULT 0");    // con qué versión de la DEK se cifró
 
 // v27: ya no se guarda la clave privada envuelta con la contraseña (quien controle el servidor podía
 // abrirla al ver la contraseña en el login). Se borra la que hubiera; la recuperación es solo por frase.
