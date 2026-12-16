@@ -4,8 +4,9 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
-## 0.21.0 (versionCode 30)
+## 0.21.0 (versionCode 31)
 Anular invitaciones y sacar a alguien del grupo.
+- `values-en/strings.xml` explícito (copia de `values/`): Play Console rechazó el bundle 30 con «No se ha podido traducir a estos idiomas: en» porque intentaba traducir la app al inglés. El 30 no llegó a publicarse.
 - «Invitar» tiene «Anular este código»: el código deja de valer al momento y sale uno nuevo. Antes solo caducaba a los 7 días.
 - En los ajustes del grupo aparecen los integrantes con «Sacar», y «Salir del grupo». Cualquiera del grupo puede sacar a otro; todo el grupo ve «X sacó a Y del grupo» o «Y salió del grupo» durante 24 horas.
 - Al salir alguien, el grupo cambia de clave (DEK versión nueva) antes de aceptar fotos nuevas: quien se fue no puede abrir nada de lo que se suba después, ni aunque consiga los archivos cifrados. Las fotos anteriores se siguen viendo gracias a una cadena de claves (la anterior va cifrada con la nueva). Lo que esa persona ya vio o guardó no se puede revocar.
