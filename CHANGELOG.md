@@ -11,6 +11,7 @@ publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 ## Copias y privacidad (20/12/2026)
 - `backend/deploy/backup.sh` termina con error si falta la clave pública age, en vez de guardar la copia en claro (solo para pruebas: `BACKUP_ALLOW_PLAINTEXT=1`).
 - Política de privacidad (es/en): las copias van cifradas, duran 14 días en el servidor y hasta 61 en la copia externa (protegida contra el borrado los primeros 30), y lo borrado puede seguir en ellas, cifrado, durante ese tiempo. Se añade el proveedor de almacenamiento de copias. `docs/E2EE-SPEC.md` y `docs/estado.md` lo explican igual.
+- Cliente web de pruebas (`backend/public/index.html`, no se sirve en producción): el nombre del grupo, los correos, los mensajes de error y los ids se escapan antes de pintarlos.
 
 ## Backend, sin versión de app (20/12/2026)
 - Registro: si un correo tiene un registro pendiente sin verificar, solo se pueden cambiar sus datos con la misma contraseña. Con otra, el registro pendiente se anula y el correo queda bloqueado 15 minutos (`409 registration_conflict`, con aviso en español o inglés). Las apps actuales lo muestran como error genérico al crear la cuenta.
