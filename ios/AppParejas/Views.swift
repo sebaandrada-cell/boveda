@@ -305,6 +305,17 @@ struct VaultView: View {
                         Label("Alguien del grupo intentó hacer una captura de pantalla", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption).foregroundStyle(.white).padding(8).frame(maxWidth: .infinity).background(.orange)
                     }
+                    // Quien se unió y espera la clave: se aprueba a mano, nunca se le da sola.
+                    ForEach(session.pendingMembers, id: \.self) { uid in
+                        HStack {
+                            Text(tr("\(session.displayName(uid)) espera la clave del grupo. Dale acceso solo si sabes quién es.",
+                                    "\(session.displayName(uid)) is waiting for the group key. Only give access if you know who it is."))
+                                .font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                            Button(tr("Dar acceso", "Give access")) { Task { await session.grantKey(uid) } }
+                                .buttonStyle(.borderedProminent).controlSize(.small)
+                        }
+                        .padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
+                    }
                     if let code = session.inviteCode {
                         HStack { Text("Código para sumar gente:").font(.caption).foregroundStyle(.secondary)
                             Text(code).font(.system(.caption, design: .monospaced).bold()).textSelection(.enabled) }

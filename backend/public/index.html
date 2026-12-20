@@ -325,6 +325,9 @@ function startCountdown(){
 // ---------- render ----------
 const el=document.getElementById("app");
 function h(html){ el.innerHTML=html; }
+// Todo dato que viene del servidor, de otro integrante o del usuario pasa por esc() antes de ir a h():
+// el nombre de un grupo lo elige cualquier integrante, y sin escapar podría ejecutar código aquí.
+function esc(v){ return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function render(){
   clearInterval(pollTimer); pollTimer=null;   // detener cualquier refresco previo
   clearInterval(tickTimer); tickTimer=null;
@@ -350,7 +353,7 @@ function renderOnboarding(){
      <input id="pass" type="password" placeholder="Contraseña (mín. 8 caracteres)">
      <label class="muted">Fecha de nacimiento</label>
      <input id="dob" type="date">
-     <div class="err">${S.err}</div>
+     <div class="err">${esc(S.err)}</div>
      <button class="primary" id="go">Crear cuenta</button>
      <button class="link" id="tologin" style="margin:12px auto 0;display:block">¿Ya tenés cuenta? Iniciar sesión</button>
    </div>`);
@@ -363,9 +366,9 @@ function renderOnboarding(){
 function renderVerify(){
   h(`<div class="center"><div class="logo">✉️</div><h1>Verificá tu email</h1></div>
    <div class="card">
-     <p class="muted">Te enviamos un código de 6 dígitos a <b>${S.pendingEmail||""}</b>. Ingresalo para activar tu cuenta.</p>
+     <p class="muted">Te enviamos un código de 6 dígitos a <b>${esc(S.pendingEmail)}</b>. Ingresalo para activar tu cuenta.</p>
      <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
-     <div class="err">${S.err}</div>
+     <div class="err">${esc(S.err)}</div>
      <button class="primary" id="go">Verificar</button>
      <button class="link" id="resend" style="margin:12px auto 0;display:block">Reenviar código</button>
    </div>`);
@@ -377,7 +380,7 @@ function renderLogin(){
    <div class="card">
      <input id="email" type="email" placeholder="Tu email">
      <input id="pass" type="password" placeholder="Contraseña">
-     <div class="err">${S.err}</div>
+     <div class="err">${esc(S.err)}</div>
      <button class="primary" id="go">Entrar</button>
      <button class="link" id="toforgot" style="margin:12px auto 0;display:block">¿Olvidaste tu contraseña?</button>
      <button class="link" id="toreg" style="margin:8px auto 0;display:block">¿No tenés cuenta? Crear una</button>
@@ -392,14 +395,14 @@ function renderForgot(){
    <div class="card">
      ${!S.resetSent ? `
        <p class="muted">Ingresá tu email y te enviamos un código para cambiar la contraseña.</p>
-       <input id="email" type="email" placeholder="Tu email" value="${S.resetEmail||""}">
-       <div class="err">${S.err}</div>
+       <input id="email" type="email" placeholder="Tu email" value="${esc(S.resetEmail)}">
+       <div class="err">${esc(S.err)}</div>
        <button class="primary" id="go">Enviar código</button>
      ` : `
-       <p class="muted">Ingresá el código que enviamos a <b>${S.resetEmail||""}</b> y tu nueva contraseña.</p>
+       <p class="muted">Ingresá el código que enviamos a <b>${esc(S.resetEmail)}</b> y tu nueva contraseña.</p>
        <input id="code" inputmode="numeric" placeholder="Código de 6 dígitos" maxlength="6">
        <input id="newpass" type="password" placeholder="Nueva contraseña (mín. 8)">
-       <div class="err">${S.err}</div>
+       <div class="err">${esc(S.err)}</div>
        <button class="primary" id="go">Cambiar contraseña</button>
        <button class="link" id="resend" style="margin:12px auto 0;display:block">Reenviar código</button>
      `}
@@ -418,7 +421,7 @@ function renderPhrase(){
      <div style="font-size:40px">🛡️</div>
      <h2>Guardá tu frase de recuperación</h2>
      <p class="muted">Es la ÚNICA forma de recuperar tu bóveda si perdés el acceso a este dispositivo. Anotala en un lugar seguro. Nadie más puede dártela.</p>
-     <div class="phrase">${S.phrase}</div>
+     <div class="phrase">${esc(S.phrase)}</div>
      <label class="muted"><input type="checkbox" id="saved" style="width:auto"> La guardé en un lugar seguro</label>
      <button class="primary" id="cont" disabled>Continuar</button>
    </div>`);
@@ -431,7 +434,7 @@ function renderRestore(){
      <h2>Restaurar acceso</h2>
      <p class="muted">Este dispositivo no tiene tu clave. Ingresá tu frase de recuperación (12 palabras) para recuperar el acceso a tu bóveda.</p>
      <textarea id="phrase" rows="3" placeholder="palabra1 palabra2 …"></textarea>
-     <div class="err">${S.err}</div>
+     <div class="err">${esc(S.err)}</div>
      <button class="primary" id="go">Restaurar</button>
      <button class="link" id="lo">Cerrar sesión</button>
    </div>`);
@@ -440,8 +443,8 @@ function renderRestore(){
 }
 // Lista de grupos + crear/unirse.
 function renderGroups(){
-  const items=S.vaults.map(v=>`<div class="card" data-gid="${v.id}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
-     <div><b>${v.name||"Grupo"}</b><div class="muted" style="font-size:12px">${v.memberCount}/${v.maxMembers} integrantes</div></div>
+  const items=S.vaults.map(v=>`<div class="card" data-gid="${esc(v.id)}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
+     <div><b>${esc(v.name||"Grupo")}</b><div class="muted" style="font-size:12px">${v.memberCount}/${v.maxMembers} integrantes</div></div>
      <span class="muted">›</span></div>`).join("");
   h(`<div class="topbar"><h1>Tus grupos</h1><button class="link" id="lo">Salir</button></div>
    ${items||'<p class="muted">Todavía no tenés grupos. Creá uno o unite con un código.</p>'}
@@ -455,7 +458,7 @@ function renderGroups(){
      <input id="code" placeholder="CÓDIGO" style="text-transform:uppercase">
      <button class="ghost" id="join">Unirme</button>
    </div>
-   <div class="err">${S.err||""}</div>`);
+   <div class="err">${esc(S.err)}</div>`);
   el.querySelectorAll("[data-gid]").forEach(c=>c.onclick=()=>enterGroup(c.dataset.gid));
   document.getElementById("create").onclick=()=>{ const n=document.getElementById("gname").value.trim(); if(n) createGroup(n); };
   document.getElementById("join").onclick=()=>{ const c=document.getElementById("code").value.trim(); if(c) joinGroup(c); };
@@ -463,12 +466,12 @@ function renderGroups(){
 }
 // Grupo con un solo integrante: mostrar el código para sumar gente.
 function renderInvite(){
-  h(`<div class="topbar"><h1>${S.vault?.name||"Grupo"}</h1><button class="link" id="back">‹ Grupos</button></div>
+  h(`<div class="topbar"><h1>${esc(S.vault?.name||"Grupo")}</h1><button class="link" id="back">‹ Grupos</button></div>
    <div class="card center">
-     ${S.inviteCode?`<p class="muted">Compartí este código para que se sumen (hasta ${S.vault?.maxMembers||5}):</p><div class="code">${S.inviteCode}</div><span class="pill">Esperando a que se unan…</span>`
+     ${S.inviteCode?`<p class="muted">Compartí este código para que se sumen (hasta ${S.vault?.maxMembers||5}):</p><div class="code">${esc(S.inviteCode)}</div><span class="pill">Esperando a que se unan…</span>`
        :`<button class="primary" id="inv">Mostrar código de invitación</button>`}
    </div>
-   <div class="err">${S.err||""}</div>`);
+   <div class="err">${esc(S.err)}</div>`);
   const inv=document.getElementById("inv"); if(inv) inv.onclick=showInviteCode;
   document.getElementById("back").onclick=leaveToGroups;
   if(S.inviteCode){ pollTimer=setInterval(()=>refresh({poll:true}),3000); }
@@ -479,23 +482,23 @@ function renderVault(){
     if(it.deleteAt){   // borrado diferido en curso
       const left=Math.max(0,Math.round((it.deleteAt/1000)-now/1000));
       const mine=it.deletedBy===S.me;
-      return `<div class="tile" data-cancel="${mine?it.id:''}"><div class="ic">🗑️</div><div class="tag">Borrando ${left}s${mine?" · tocá para cancelar":""}</div></div>`;
+      return `<div class="tile" data-cancel="${mine?esc(it.id):''}"><div class="ic">🗑️</div><div class="tag">Borrando ${left}s${mine?" · tocá para cancelar":""}</div></div>`;
     }
     const shared=it.status==="shared";
     const tag=shared?"Compartida":(it.confirmedByMe?`Esperando (${it.confirmations}/${S.vault?.memberCount})`:"Confirmá para compartir");
-    return `<div class="tile" data-id="${it.id}" data-shared="${shared}"><div class="ic">${shared?"🔒":"🕓"}</div><div class="tag">${tag}</div></div>`;
+    return `<div class="tile" data-id="${esc(it.id)}" data-shared="${shared}"><div class="ic">${shared?"🔒":"🕓"}</div><div class="tag">${tag}</div></div>`;
   }).join("");
-  h(`<div class="topbar"><h1>${S.vault?.name||"Grupo"}</h1><div><button class="link" id="set">Ajustes</button></div></div>
+  h(`<div class="topbar"><h1>${esc(S.vault?.name||"Grupo")}</h1><div><button class="link" id="set">Ajustes</button></div></div>
    <div class="muted" style="font-size:12px;margin-bottom:8px">${S.vault?.memberCount||0} integrantes · <span class="link" id="back2">‹ Grupos</span> · <span class="link" id="addppl">Invitar</span></div>
    ${S.alerts&&S.alerts.length?`<div class="banner">⚠️ Alguien del grupo intentó hacer una captura de pantalla.</div>`:""}
    ${dek?"":`<div class="banner">Esperando la clave de cifrado. Pedile a alguien del grupo que abra la app y te dé acceso.</div>`}
-   ${(S.pending||[]).map(p=>`<div class="banner">Alguien se unió al grupo y espera la clave. Dale acceso solo si sabés quién es. <button class="primary" data-grant="${p.userId}">Dar acceso</button></div>`).join("")}
-   ${S.inviteCode?`<div class="card center"><p class="muted">Código para sumar gente:</p><div class="code">${S.inviteCode}</div></div>`:""}
+   ${(S.pending||[]).map(p=>`<div class="banner">Alguien se unió al grupo y espera la clave. Dale acceso solo si sabés quién es. <button class="primary" data-grant="${esc(p.userId)}">Dar acceso</button></div>`).join("")}
+   ${S.inviteCode?`<div class="card center"><p class="muted">Código para sumar gente:</p><div class="code">${esc(S.inviteCode)}</div></div>`:""}
    <div class="grid">${tiles}
      <div class="tile add" id="cam"><div class="ic">📷</div><div class="tag">Tomar foto</div></div>
      <label class="tile add"><div class="ic">🖼️</div><div class="tag">Subir de galería</div><input id="gal" type="file" accept="image/*" style="display:none"></label>
    </div>
-   <div class="err">${S.err}</div>`);
+   <div class="err">${esc(S.err)}</div>`);
   document.getElementById("cam").onclick=openCamera;
   document.getElementById("gal").onchange=e=>{ if(e.target.files[0]) uploadFromGallery(e.target.files[0]); };
   document.getElementById("set").onclick=renderSettings;
@@ -514,7 +517,7 @@ function renderSettings(){
   // "Borrando todas" = hay fotos y todas tienen borrado diferido programado.
   const clearing = S.items.length>0 && S.items.every(i=>i.deleteAt);
   const clearLeft = clearing ? Math.max(0, Math.round((Math.min(...S.items.map(i=>i.deleteAt))/1000)-Date.now()/1000)) : 0;
-  h(`<div class="topbar"><h1>Ajustes · ${S.vault?.name||""}</h1><button class="link" id="back">Volver</button></div>
+  h(`<div class="topbar"><h1>Ajustes · ${esc(S.vault?.name)}</h1><button class="link" id="back">Volver</button></div>
    <div class="card">
      <p class="muted">🔒 Cifrado de extremo a extremo activo · el servidor nunca ve tus fotos.</p>
      <label class="muted"><input type="checkbox" id="grace" checked style="width:auto"> Ventana de gracia (60s para cancelar)</label>

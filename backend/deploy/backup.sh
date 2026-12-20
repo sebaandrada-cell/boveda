@@ -7,8 +7,9 @@
 #   chmod +x ~/App-Parejas-backend/deploy/backup.sh
 #   (crontab -l 2>/dev/null; echo "30 3 * * * $HOME/App-Parejas-backend/deploy/backup.sh >> $HOME/backups/backup.log 2>&1") | crontab -
 #
-# Cifrado (opcional, recomendado): si existe AGE_RECIPIENT_FILE con una o más claves públicas age,
-# la copia se escribe directamente cifrada como parejas-AAAA-MM-DD-HHMM.tar.gz.age y nunca en claro.
+# Cifrado (obligatorio): AGE_RECIPIENT_FILE debe tener una o más claves públicas age. La copia se escribe
+# directamente cifrada como parejas-AAAA-MM-DD-HHMM.tar.gz.age y nunca en claro. Sin ese fichero el script
+# termina con error en vez de guardar la base de datos en claro (solo para pruebas: BACKUP_ALLOW_PLAINTEXT=1).
 # Para restaurar hace falta la clave privada correspondiente: age -d -i clave.txt copia.tar.gz.age | tar xz
 set -euo pipefail
 umask 077
@@ -21,6 +22,10 @@ KEEP_DAYS="${KEEP_DAYS:-14}"
 STAMP="$(date +%F-%H%M)"
 AGE_RECIPIENT_FILE="${AGE_RECIPIENT_FILE:-$HOME/.config/boveda/age-recipient}"
 OUT="$BACKUP_DIR/parejas-$STAMP.tar.gz"
+if [ ! -s "$AGE_RECIPIENT_FILE" ] && [ "${BACKUP_ALLOW_PLAINTEXT:-0}" != "1" ]; then
+  echo "$(date -Is) ERROR: falta la clave pública age en $AGE_RECIPIENT_FILE; no se hace copia en claro" >&2
+  exit 1
+fi
 if [ -s "$AGE_RECIPIENT_FILE" ]; then
   command -v age >/dev/null || { echo "$(date -Is) ERROR: falta age >= 1.4 (binario oficial de github.com/FiloSottile/age/releases, verificado por hash)" >&2; exit 1; }
   OUT="$OUT.age"

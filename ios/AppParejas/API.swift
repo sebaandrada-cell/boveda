@@ -13,8 +13,22 @@ struct Item: Codable, Identifiable {
     let confirmedByMe: Bool; let confirmations: Int
 }
 struct ScreenshotAlert: Codable { let userId: String; let at: Double }
-struct VaultResponse: Codable { let me: String?; let vault: VaultInfo?; let members: [String]?; let items: [Item]?; let alerts: [ScreenshotAlert]? }
+struct MemberName: Codable { let userId: String; let name: String? }
+struct VaultResponse: Codable { let me: String?; let vault: VaultInfo?; let members: [String]?; let memberNames: [MemberName]?; let items: [Item]?; let alerts: [ScreenshotAlert]? }
 struct Member: Codable { let userId: String; let publicKey: String?; let hasKey: Bool }
+
+/// Texto en español o inglés según el idioma del teléfono (la app iOS aún no tiene catálogo de cadenas).
+func tr(_ es: String, _ en: String) -> String {
+    (Locale.preferredLanguages.first ?? "es").hasPrefix("en") ? en : es
+}
+
+/// Integrantes que esperan la clave del grupo: no soy yo, no la tienen y ya subieron su clave pública.
+/// Solo se listan; la clave se da a mano con «Dar acceso» (igual que Android y el cliente web).
+enum KeyShare {
+    static func pending(me: String?, members: [Member]) -> [String] {
+        members.filter { $0.userId != me && !$0.hasKey && $0.publicKey != nil }.map(\.userId)
+    }
+}
 struct MembersResponse: Codable { let members: [Member] }
 
 // Error que indica "no autorizado" para disparar el refresh.
@@ -40,6 +54,10 @@ final class Session: ObservableObject {
     @Published var pendingVerifyEmail: String?
     @Published var vault: VaultInfo?
     @Published var members: [String] = []
+    @Published var memberNames: [String: String] = [:]   // userId → nombre visible
+    /// Integrantes que esperan la clave. Nunca se les da sola: un código filtrado o un servidor
+    /// comprometido podría colar a alguien, así que alguien del grupo la aprueba a mano.
+    @Published var pendingMembers: [String] = []
     @Published var items: [Item] = []
     @Published var alerts: [ScreenshotAlert] = []   // avisos de captura de pantalla del grupo
     @Published var errorMessage: String?
@@ -47,6 +65,7 @@ final class Session: ObservableObject {
     private var refreshToken: String?
     @Published var myUserId: String?        // id del usuario actual (para saber quién inició el borrado)
     private var dek: SymmetricKey?          // DEK del grupo actual en memoria (E2EE; nunca se persiste)
+    private var dekVersion: Int?            // versión de la DEK que devolvió el servidor (cambia al rotar)
 
     // Agrega ?vaultId= a las rutas de un grupo.
     private func vp(_ path: String) -> String {
@@ -249,12 +268,12 @@ final class Session: ObservableObject {
     func joinGroup(code: String) async {
         do {
             let r = try await authed { try await $0.post("/pair/accept", body: ["code": code.uppercased()]) }
-            currentVaultId = r["vaultId"] as? String; dek = nil
+            currentVaultId = r["vaultId"] as? String; dek = nil; dekVersion = nil; pendingMembers = []
             await refresh()
         } catch { errorMessage = "Código inválido, grupo lleno o ya sos integrante." }
     }
-    func enterGroup(_ id: String) async { currentVaultId = id; dek = nil; inviteCode = nil; await refresh() }
-    func leaveToGroups() { currentVaultId = nil; dek = nil; inviteCode = nil; vault = nil; Task { await refresh() } }
+    func enterGroup(_ id: String) async { currentVaultId = id; dek = nil; dekVersion = nil; pendingMembers = []; inviteCode = nil; await refresh() }
+    func leaveToGroups() { currentVaultId = nil; dek = nil; dekVersion = nil; pendingMembers = []; inviteCode = nil; vault = nil; Task { await refresh() } }
     /// Obtiene el código de invitación del grupo actual (para sumar gente, hasta el máximo).
     func showInviteCode() async {
         guard let id = currentVaultId else { return }
@@ -275,7 +294,7 @@ final class Session: ObservableObject {
         vaults = gresp.vaults
         // 2) ¿Estoy en un grupo válido?
         guard let id = currentVaultId, vaults.contains(where: { $0.id == id }) else {
-            currentVaultId = nil; dek = nil; vault = nil; return
+            currentVaultId = nil; dek = nil; dekVersion = nil; vault = nil; pendingMembers = []; return
         }
         // 3) Detalle del grupo actual
         do {
@@ -283,30 +302,52 @@ final class Session: ObservableObject {
             let resp = try JSONDecoder().decode(VaultResponse.self, from: data)
             if let me = resp.me { myUserId = me }
             vault = resp.vault; members = resp.members ?? []; items = resp.items ?? []; alerts = resp.alerts ?? []
-            if vault?.status == "destroyed" { currentVaultId = nil; vault = nil; dek = nil; return }
+            memberNames = Dictionary((resp.memberNames ?? []).compactMap { m in m.name.map { (m.userId, $0) } },
+                                     uniquingKeysWith: { a, _ in a })
+            if vault?.status == "destroyed" { currentVaultId = nil; vault = nil; dek = nil; pendingMembers = []; return }
             await syncKeys()
-        } catch { currentVaultId = nil; vault = nil }
+        } catch { currentVaultId = nil; vault = nil; pendingMembers = [] }
     }
 
-    /// Sincroniza las claves E2EE del grupo actual: obtiene mi DEK y la reparte a quien le falte.
+    /// Sincroniza las claves E2EE del grupo actual: obtiene mi DEK y lista quién espera la suya.
+    /// No reparte la clave a nadie por su cuenta: eso lo hace `grantKey` cuando alguien lo aprueba.
     private func syncKeys() async {
-        guard vault != nil, vault?.status != "destroyed" else { dek = nil; return }
+        guard vault != nil, vault?.status != "destroyed" else { dek = nil; pendingMembers = []; return }
         if dek == nil {
             if let data = try? await authed({ try await $0.getRaw(vp("/vault/key")) }),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let wrapped = obj["wrappedDek"] as? String {
                 dek = try? E2EE.open(sealedB64: wrapped)
+                dekVersion = obj["keyVersion"] as? Int
             }
         }
-        guard let dek else { return }
+        guard dek != nil else { pendingMembers = []; return }
         if let data = try? await authed({ try await $0.getRaw(vp("/vault/members")) }),
            let resp = try? JSONDecoder().decode(MembersResponse.self, from: data) {
-            for m in resp.members where m.userId != myUserId && !m.hasKey {
-                if let pub = m.publicKey, let sealed = try? E2EE.seal(dek: dek, toPublicKeyB64: pub) {
-                    _ = try? await authed { try await $0.post(vp("/vault/keys"), body: ["forUserId": m.userId, "wrappedDek": sealed]) }
-                }
-            }
+            pendingMembers = KeyShare.pending(me: myUserId, members: resp.members)
         }
+    }
+
+    /// Da la clave del grupo a UN integrante, solo cuando alguien del grupo lo aprueba a mano.
+    func grantKey(_ userId: String) async {
+        guard let dek else { return }
+        do {
+            let data = try await authed { try await $0.getRaw(vp("/vault/members")) }
+            let resp = try JSONDecoder().decode(MembersResponse.self, from: data)
+            guard let m = resp.members.first(where: { $0.userId == userId && !$0.hasKey }), let pub = m.publicKey else {
+                await refresh(); return
+            }
+            var body: [String: Any] = ["forUserId": userId, "wrappedDek": try E2EE.seal(dek: dek, toPublicKeyB64: pub)]
+            if let v = dekVersion { body["keyVersion"] = v }
+            let request = body
+            _ = try await authed { try await $0.post(vp("/vault/keys"), body: request) }
+        } catch { errorMessage = tr("No se pudo dar acceso. Inténtalo otra vez.", "Couldn't give access. Try again.") }
+        await refresh()
+    }
+
+    /// Nombre visible de un integrante, o un trozo de su id si no puso nombre.
+    func displayName(_ userId: String) -> String {
+        memberNames[userId] ?? tr("Alguien", "Someone") + " (" + String(userId.prefix(6)) + ")"
     }
 
     func upload(_ jpeg: Data) async {
@@ -353,6 +394,7 @@ final class Session: ObservableObject {
         }
         store(access: nil, refresh: nil)
         vaults = []; currentVaultId = nil; inviteCode = nil; vault = nil; items = []; dek = nil
+        dekVersion = nil; pendingMembers = []; memberNames = [:]
         // Nota: la clave privada X25519 se mantiene en el Keychain para poder reabrir
         // las DEK existentes si el mismo usuario vuelve a iniciar sesión en este dispositivo.
     }

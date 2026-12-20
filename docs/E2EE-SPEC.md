@@ -123,3 +123,5 @@ wrappedPrev = AAAAAAAAAAAAAAAAhQMHwLJqsZ49NxOD2yiIbjQc72Jjt3qJ5jDcei/a4qnt3TEJPO
 ## Por qué el borrado sigue siendo irreversible
 
 El servidor solo guarda las DEK **envueltas** (una por integrante) y los blobs cifrados. El borrado elimina todas las DEK envueltas y los blobs. Sin ninguna DEK envuelta, ningún cliente puede volver a derivar la DEK → el contenido es irrecuperable (crypto-shredding), incluso si un blob sobreviviera en un backup.
+
+**Copias de seguridad.** Una copia hecha antes del borrado conserva a la vez los blobs y las DEK envueltas, así que mientras dure (14 días en el servidor, hasta 61 en la copia externa) el contenido borrado sigue siendo recuperable para quien tenga esa copia **y** la clave privada de un integrante. El servidor no tiene ninguna, y la copia va cifrada entera con age (`backend/deploy/backup.sh` se niega a hacerla en claro), pero el borrado solo es definitivo cuando caducan las copias. La política de privacidad lo dice así.
