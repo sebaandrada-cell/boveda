@@ -9,8 +9,9 @@ publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 - Entrar con Google o Apple sobre un registro pendiente lo marca como verificado y descarta su contraseña, su clave pública y su nombre.
 - Los campos de texto del cuerpo JSON que llegan con otro tipo se rechazan con `400 invalid_field`. Los errores inesperados responden `500` en JSON y ya no pueden tirar el proceso.
 
-## 0.21.0 (versionCode 30)
+## 0.21.0 (versionCode 31)
 Anular invitaciones y sacar a alguien del grupo.
+- `values-en/strings.xml` explícito (copia de `values/`): Play Console rechazó el bundle 30 con «No se ha podido traducir a estos idiomas: en» porque intentaba traducir la app al inglés. Al final el 30 se publicó en Alpha el 16/12 y el 31, con este archivo, lo sustituyó el 20/12.
 - «Invitar» tiene «Anular este código»: el código deja de valer al momento y sale uno nuevo. Antes solo caducaba a los 7 días.
 - En los ajustes del grupo aparecen los integrantes con «Sacar», y «Salir del grupo». Cualquiera del grupo puede sacar a otro; todo el grupo ve «X sacó a Y del grupo» o «Y salió del grupo» durante 24 horas.
 - Al salir alguien, el grupo cambia de clave (DEK versión nueva) antes de aceptar fotos nuevas: quien se fue no puede abrir nada de lo que se suba después, ni aunque consiga los archivos cifrados. Las fotos anteriores se siguen viendo gracias a una cadena de claves (la anterior va cifrada con la nueva). Lo que esa persona ya vio o guardó no se puede revocar.
