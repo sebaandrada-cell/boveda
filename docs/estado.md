@@ -21,8 +21,7 @@ buscan 2 o 3 testers más de margen.
 
 ## Copias de seguridad del servidor
 
-- Diarias en el servidor (03:30), con 14 días de retención (`backend/deploy/backup.sh`).
-- Semanales fuera del servidor: un ordenador del mantenedor descarga la copia más
-  reciente los domingos a las 11:00 y guarda las 8 últimas.
-  - Si el ordenador está dormido a esa hora, la copia se hace al despertar.
-  - Si está apagado, esa semana se salta.
+- Diarias en el servidor (03:30), cifradas enteras con age, con 14 días de retención
+  (`backend/deploy/backup.sh`, que se niega a hacer la copia sin clave age).
+- Cada copia se sube además a un almacenamiento externo (`backend/deploy/b2-subir.sh`),
+  donde se borra a los 61 días y queda protegida contra el borrado sus primeros 30 días.

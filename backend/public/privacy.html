@@ -32,7 +32,7 @@
 <main>
   <p class="muted"><a href="/privacidad">Versión en español</a></p>
   <h1>Privacy Policy — Our Vault</h1>
-  <p class="updated">Last updated: December 11, 2026 · Effective since: December 11, 2026</p>
+  <p class="updated">Last updated: December 20, 2026 · Effective since: December 20, 2026</p>
 
   <p class="lead">Our Vault (called "Bóveda" in Spanish) is an app for sharing private photos within a small, closed group of people (between 2 and 5). It is designed with <strong>end-to-end encryption (E2EE)</strong> and is <strong>only for people aged 18 or over</strong>. This policy explains what data we process, why, who it is shared with and what rights you have.</p>
 
@@ -136,6 +136,7 @@
   <ul>
     <li><strong>Hosting provider:</strong> runs the server and stores the data (including encrypted content it cannot decrypt).</li>
     <li><strong>Google and Apple:</strong> only if you use sign-in with those providers.</li>
+    <li><strong>Backup storage provider:</strong> keeps an encrypted copy it cannot open.</li>
     <li><strong>Email delivery provider (SMTP):</strong> to deliver the verification code to you.</li>
     <li><strong>Age/identity verification provider:</strong> if one is integrated in the future to strengthen the 18+ check. In that case we would keep only the result and a verification identifier, not your documents or biometric data.</li>
     <li><strong>Competent authorities:</strong> when there is a legal obligation or a valid order.</li>
@@ -149,7 +150,7 @@
     <li>We keep your account data for as long as the account exists.</li>
     <li>Photos are deleted when you or any member delete them (after the 60-second grace window) or when the group is destroyed. Deletion means <strong>crypto-shredding</strong>: the content becomes unrecoverable.</li>
     <li>Verification codes and tokens expire automatically.</li>
-    <li>We make backups of the server so that data is not lost if something breaks. They hold the same as the server (photos only in encrypted form) and are deleted after 14 days, so a deleted photo may remain, encrypted and unreadable to us, in a backup for that long.</li>
+    <li>We make backups of the server so that data is not lost if something breaks. They hold the same as the server (photos only in encrypted form, and each group's keys wrapped for each member) and the whole backup is encrypted before it is stored. Backups on the server itself are deleted after 14 days; a second copy with another storage provider is deleted after 61 days and cannot be deleted during its first 30 days. So a deleted photo or group may remain, encrypted and unreadable to us, in a backup for that long.</li>
     <li>You can request deletion of your account and associated data by writing to the privacy contact.</li>
   </ul>
 

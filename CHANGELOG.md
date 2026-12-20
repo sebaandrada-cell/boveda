@@ -8,6 +8,10 @@ publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 - La app iOS ya no da la clave del grupo sola a quien entra sin ella. Igual que en Android y en el cliente web, aparece «X espera la clave del grupo» con «Dar acceso», y alguien del grupo lo aprueba a mano. Los textos nuevos salen en español o en inglés según el idioma del teléfono.
 - Al dar acceso manda la versión de la clave (`keyVersion`) si la conoce.
 
+## Copias y privacidad (20/12/2026)
+- `backend/deploy/backup.sh` termina con error si falta la clave pública age, en vez de guardar la copia en claro (solo para pruebas: `BACKUP_ALLOW_PLAINTEXT=1`).
+- Política de privacidad (es/en): las copias van cifradas, duran 14 días en el servidor y hasta 61 en la copia externa (protegida contra el borrado los primeros 30), y lo borrado puede seguir en ellas, cifrado, durante ese tiempo. Se añade el proveedor de almacenamiento de copias. `docs/E2EE-SPEC.md` y `docs/estado.md` lo explican igual.
+
 ## Backend, sin versión de app (20/12/2026)
 - Registro: si un correo tiene un registro pendiente sin verificar, solo se pueden cambiar sus datos con la misma contraseña. Con otra, el registro pendiente se anula y el correo queda bloqueado 15 minutos (`409 registration_conflict`, con aviso en español o inglés). Las apps actuales lo muestran como error genérico al crear la cuenta.
 - Entrar con Google o Apple sobre un registro pendiente lo marca como verificado y descarta su contraseña, su clave pública y su nombre.
