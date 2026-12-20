@@ -19,6 +19,12 @@ async function jwks(provider) {
   return data.keys;
 }
 
+// Solo para tests: deja en caché unas JWKS de prueba para no salir a la red.
+export function primeJwksForTests(provider, keys) {
+  if (process.env.NODE_ENV !== "test") throw new Error("solo en tests");
+  cache[provider] = { keys, exp: Date.now() + 3600_000 };
+}
+
 function b64urlToBuf(s) { return Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64"); }
 function decodeJSON(s) { return JSON.parse(b64urlToBuf(s).toString("utf8")); }
 

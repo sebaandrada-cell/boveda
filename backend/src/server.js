@@ -64,6 +64,24 @@ app.use(express.json({ limit: MAX_JSON_BYTES }));
 // Recibe la foto YA CIFRADA (ciphertext) en el body. En produccion: multipart/upload resumible.
 app.use(express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES }));
 
+// Campos del cuerpo JSON que la API solo acepta como texto. Se rechaza cualquier otro tipo aquí,
+// antes de las rutas, para que no llegue a SQLite ni al hash de la contraseña.
+const STRING_FIELDS = ["email", "password", "newPassword", "code", "birthDate", "name", "lang", "publicKey",
+  "provider", "idToken", "refreshToken", "wrappedPrivateKey", "wrappedDek", "wrappedKey", "prevWrapped",
+  "forUserId", "vaultId", "token"];
+app.use((req, res, next) => {
+  const b = req.body;
+  if (b && typeof b === "object" && !Buffer.isBuffer(b)) {
+    for (const k of STRING_FIELDS)
+      if (b[k] !== undefined && b[k] !== null && typeof b[k] !== "string")
+        return res.status(400).json({ error: "invalid_field", field: k });
+  }
+  next();
+});
+// Express 4 no captura las promesas rechazadas de los handlers async: este envoltorio las pasa al
+// manejador de errores del final en lugar de dejar que tiren el proceso.
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 // Autenticación: por IP y también por email, para frenar fuerza bruta repartida entre IPs.
 app.use("/auth/login", limit({ name: "login-ip", windowMs: 15 * MIN, max: 10 }),
                        limit({ name: "login-email", windowMs: 15 * MIN, max: 10, key: byEmail }));
@@ -300,7 +318,7 @@ function newVerifyCode() { return String(crypto.randomInt(100000, 1000000)); } /
 const VERIFY_TTL_MS = 15 * 60 * 1000;
 
 // Registro: crea la cuenta SIN verificar y envía un código por email. No emite tokens todavía.
-app.post("/auth/register", async (req, res) => {
+app.post("/auth/register", wrap(async (req, res) => {
   // wrappedPrivateKeyPw / pwSalt (apps antiguas) se ignoran a propósito: la clave privada envuelta con la
   // contraseña permitía que quien controle el servidor la abriera al ver la contraseña en el login.
   const { email, password, birthDate, publicKey, name } = req.body || {};
@@ -315,7 +333,18 @@ app.post("/auth/register", async (req, res) => {
   const existing = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
   if (existing) {
     if (existing.email_verified) return res.status(409).json({ error: "email_taken", hint: "iniciá sesión con tu contraseña" });
-    // Cuenta no verificada: reescribe los datos y reenvía el código (re-registro).
+    // Cuenta sin verificar: solo puede cambiar sus datos quien conoce la contraseña del registro
+    // pendiente (el mismo usuario que reinstala o reintenta). Con otra contraseña no se sabe quién es el
+    // dueño del correo: se anula el registro pendiente (credenciales y código) y nadie puede registrar
+    // ese correo durante VERIFY_TTL_MS.
+    if (!existing.password_hash && existing.verify_expires && existing.verify_expires > now())
+      return res.status(409).json(registrationConflict(req));
+    if (existing.password_hash && !verifyPassword(password, existing.password_hash)) {
+      db.prepare(`UPDATE users SET password_hash=NULL, public_key=NULL, wrapped_private_key_pw=NULL, pw_salt=NULL,
+                  verify_code=NULL, verify_expires=?, display_name=NULL WHERE id=?`).run(now() + VERIFY_TTL_MS, existing.id);
+      console.warn(`⚠ Registro en conflicto para un correo sin verificar: registro pendiente anulado (id ${existing.id})`);
+      return res.status(409).json(registrationConflict(req));
+    }
     db.prepare(`UPDATE users SET password_hash=?, public_key=?, wrapped_private_key_pw=?, pw_salt=?,
                 verify_code=?, verify_expires=?, display_name=? WHERE id=?`)
       .run(hashPassword(password), publicKey || null, null, null, code, expires, displayName, existing.id);
@@ -334,7 +363,14 @@ app.post("/auth/register", async (req, res) => {
   // El código nunca vuelve en la respuesta HTTP, ni siquiera si el correo falla: pedirlo no
   // debe bastar para tomar una cuenta ajena (issue #5). Sin SMTP, mailer.js lo imprime en consola.
   res.json({ needsVerification: true, email });
-});
+}));
+
+function registrationConflict(req) {
+  const en = pickLang(req) === "en";
+  return { error: "registration_conflict", retryAfterSeconds: VERIFY_TTL_MS / 1000,
+    hint: en ? "Someone else tried to register this email with a different password, so the pending sign-up was cancelled. Wait 15 minutes and register again."
+             : "Alguien intentó registrar este correo con otra contraseña y se anuló el registro pendiente. Espera 15 minutos y vuelve a registrarte." };
+}
 
 // Verificar el email con el código → marca verificado y emite tokens.
 app.post("/auth/verify", (req, res) => {
@@ -342,7 +378,8 @@ app.post("/auth/verify", (req, res) => {
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
   if (!user) return res.status(404).json({ error: "user_not_found" });
   if (user.email_verified) return res.json({ userId: user.id, alreadyVerified: true });
-  if (!user.verify_code || user.verify_code !== String(code || "").trim())
+  // Registro anulado por conflicto (sin contraseña): no se verifica una cuenta sin credenciales.
+  if (!user.password_hash || !user.verify_code || user.verify_code !== String(code || "").trim())
     return res.status(400).json({ error: "invalid_code" });
   if (!user.verify_expires || user.verify_expires < now())
     return res.status(400).json({ error: "expired_code", hint: "pedí un código nuevo" });
@@ -351,10 +388,11 @@ app.post("/auth/verify", (req, res) => {
 });
 
 // Reenviar el código de verificación.
-app.post("/auth/resend", async (req, res) => {
+app.post("/auth/resend", wrap(async (req, res) => {
   const { email } = req.body || {};
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
-  if (!user || user.email_verified) return res.json({ ok: true }); // no revelar si existe
+  // Sin contraseña = registro anulado por conflicto: no hay nada que verificar.
+  if (!user || user.email_verified || !user.password_hash) return res.json({ ok: true }); // no revelar si existe
   const code = newVerifyCode();
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
   try {
@@ -363,13 +401,13 @@ app.post("/auth/resend", async (req, res) => {
     console.error(`✗ Reenvío de código falló para ${email}: ${e.message}`);
   }
   res.json({ ok: true });
-});
+}));
 
 // SSO con Google / Apple. El cliente obtiene el ID token del proveedor (permisos mínimos: email)
 // y lo manda acá. El servidor lo valida, y crea o loguea al usuario por su email (ya verificado
 // por el proveedor). Para usuarios nuevos se exige fecha de nacimiento (18+), ya que el scope
 // mínimo de Google/Apple no la incluye.
-app.post("/auth/sso", async (req, res) => {
+app.post("/auth/sso", wrap(async (req, res) => {
   const { provider, idToken, birthDate, publicKey } = req.body || {};
   const aud = audienceFor(provider);
   if (!aud) return res.status(400).json({ error: "sso_not_configured", hint: `falta ${provider === "apple" ? "APPLE_CLIENT_ID" : "GOOGLE_CLIENT_ID"}` });
@@ -390,11 +428,20 @@ app.post("/auth/sso", async (req, res) => {
     db.prepare(`INSERT INTO users (id,email,public_key,email_verified,age_verified,age_method,created_at)
                 VALUES (?,?,?,1,1,?, ?)`).run(id, info.email, publicKey || null, "self_dob+" + provider, now());
     user = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+  } else if (!user.email_verified) {
+    // Fila sin verificar de un registro con contraseña. El proveedor acaba de probar que este cliente
+    // controla el correo: la cuenta pasa a ser suya y se descarta lo que puso el registro pendiente
+    // (contraseña, clave pública, nombre), que pudo crear cualquiera.
+    db.prepare(`UPDATE users SET email_verified=1, password_hash=NULL, public_key=?, wrapped_private_key=NULL,
+                wrapped_private_key_pw=NULL, pw_salt=NULL, verify_code=NULL, verify_expires=NULL, display_name=NULL
+                WHERE id=?`).run(publicKey || null, user.id);
+    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(user.id);
+    user = db.prepare("SELECT * FROM users WHERE id = ?").get(user.id);
   } else if (publicKey && !user.public_key) {
     db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, user.id);
   }
   res.json({ userId: user.id, publicKey: user.public_key, ...issueTokens(user.id) });
-});
+}));
 
 // Login con email + contraseña (requiere email verificado). Devuelve solo tokens: la contraseña sirve para
 // autenticar, nunca para abrir claves. En un dispositivo nuevo la clave se recupera con la frase.
@@ -413,7 +460,7 @@ app.post("/auth/login", (req, res) => {
 
 // --- Password Recovery ---
 // Paso 1: Pedir código para resetear contraseña
-app.post("/auth/password/reset-request", async (req, res) => {
+app.post("/auth/password/reset-request", wrap(async (req, res) => {
   const { email } = req.body || {};
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
   if (!user) return res.json({ ok: true }); // No revelar si el usuario existe o no
@@ -429,7 +476,7 @@ app.post("/auth/password/reset-request", async (req, res) => {
   }
   // Si el email no salió, el código no se devuelve (issue #5).
   res.json({ ok: true });
-});
+}));
 
 // Paso 2: Confirmar código y cambiar contraseña
 app.post("/auth/password/reset-confirm", (req, res) => {
@@ -967,6 +1014,17 @@ app.post("/admin/wipe-users", (req, res) => {
   `);
   res.json({ ok: true, deletedUsers });
 });
+
+// Manejador de errores global (va después de todas las rutas). Un fallo inesperado responde 500 en JSON,
+// sin detalles internos, en lugar de la página de error de Express o de tirar el proceso.
+app.use((err, req, res, _next) => {
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error(`✗ ${req.method} ${req.path}: ${err?.stack || err}`);
+  if (res.headersSent) return;
+  res.status(status).json({ error: status === 500 ? "internal_error" : (err?.type || "bad_request") });
+});
+// Red de seguridad: una promesa rechazada que se escape queda en el log y no tumba el servidor.
+process.on("unhandledRejection", (e) => console.error("✗ Promesa rechazada sin capturar:", e?.stack || e));
 
 const PORT = process.env.PORT || 3000;
 // Escuchar en TODAS las interfaces (0.0.0.0) para que sea accesible desde la red / internet
