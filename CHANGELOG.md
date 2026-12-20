@@ -4,6 +4,11 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Backend, sin versión de app (20/12/2026)
+- Registro: si un correo tiene un registro pendiente sin verificar, solo se pueden cambiar sus datos con la misma contraseña. Con otra, el registro pendiente se anula y el correo queda bloqueado 15 minutos (`409 registration_conflict`, con aviso en español o inglés). Las apps actuales lo muestran como error genérico al crear la cuenta.
+- Entrar con Google o Apple sobre un registro pendiente lo marca como verificado y descarta su contraseña, su clave pública y su nombre.
+- Los campos de texto del cuerpo JSON que llegan con otro tipo se rechazan con `400 invalid_field`. Los errores inesperados responden `500` en JSON y ya no pueden tirar el proceso.
+
 ## 0.21.0 (versionCode 30)
 Anular invitaciones y sacar a alguien del grupo.
 - «Invitar» tiene «Anular este código»: el código deja de valer al momento y sale uno nuevo. Antes solo caducaba a los 7 días.
