@@ -4,6 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## iOS, sin versión publicada (20/12/2026)
+- La app iOS ya no da la clave del grupo sola a quien entra sin ella. Igual que en Android y en el cliente web, aparece «X espera la clave del grupo» con «Dar acceso», y alguien del grupo lo aprueba a mano. Los textos nuevos salen en español o en inglés según el idioma del teléfono.
+- Al dar acceso manda la versión de la clave (`keyVersion`) si la conoce.
+
 ## Backend, sin versión de app (20/12/2026)
 - Registro: si un correo tiene un registro pendiente sin verificar, solo se pueden cambiar sus datos con la misma contraseña. Con otra, el registro pendiente se anula y el correo queda bloqueado 15 minutos (`409 registration_conflict`, con aviso en español o inglés). Las apps actuales lo muestran como error genérico al crear la cuenta.
 - Entrar con Google o Apple sobre un registro pendiente lo marca como verificado y descarta su contraseña, su clave pública y su nombre.
