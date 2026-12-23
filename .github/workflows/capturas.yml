@@ -5,12 +5,9 @@ name: Capturas de la app
 
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-r1ft24]
-    paths: ["tools/capturas/**", ".github/workflows/capturas.yml"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   capturas:
@@ -75,10 +72,3 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with: { name: capturas, path: /tmp/salida, retention-days: 14 }
-
-      - name: Dejar las capturas en la rama de trabajo
-        if: always() && github.event_name == 'push'
-        run: |
-          git checkout -q -- . && rm -rf capturas-salida && cp -r /tmp/salida capturas-salida
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add capturas-salida && git commit -qm "Capturas de prueba [skip ci]" && git push -q
