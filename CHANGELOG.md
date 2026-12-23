@@ -4,6 +4,18 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## 0.22.0 (versionCode 32)
+Las fotos de quien sale del grupo, el código de recuperación y el bloqueo.
+- Al sacar a alguien, las fotos que subió se borran para todos. Antes se quedaban en el grupo y esa persona ya no podía borrarlas.
+- «Salir del grupo» pregunta qué hacer con tus fotos: borrarlas (marcado) o dejarlas.
+- Eliminar la cuenta borra también las fotos que subiste a tus grupos.
+- Backend: `POST /vaults/:id/leave` acepta `deletePhotos`. Sin él las fotos se conservan, así que las apps 0.21.0 y anteriores siguen haciendo lo que avisan al salir. Sacar a alguien borra sus fotos desde cualquier versión de la app en cuanto se despliegue el servidor.
+- El código de recuperación ya no se pierde si se gira el teléfono o se cierra la app antes de guardarlo: se vuelve a enseñar hasta marcar «Lo guardé en un lugar seguro».
+- El menú de grupos permite crear un código de recuperación nuevo; el anterior deja de valer. En «Recupera el acceso», quien no tenga el código puede eliminar la cuenta y empezar de cero.
+- La app vuelve a pedir la huella tras 30 segundos en segundo plano (5 minutos si se está haciendo o eligiendo una foto).
+- Un corte o un error del servidor ya no cierra la sesión, no vacía la lista de grupos y no puede sustituir la copia de la clave. Si la sesión sí se cerró (por ejemplo, por un cambio de contraseña), la app lo dice y vuelve a la entrada.
+- Si falla el borrado de una foto o de la cuenta, la app lo dice en lugar de darlo por hecho.
+
 ## Backend, sin versión de app (23/12/2026)
 - Borrado diferido (una foto, todas o el grupo): repetir la petición ya no cambia quién la hizo ni alarga el plazo. Si lo piden dos personas, nadie puede cancelarlo.
 - Los grupos con el borrado vencido se eliminan a su hora aunque nadie vuelva a abrir la app, igual que las fotos.

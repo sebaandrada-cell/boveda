@@ -109,6 +109,7 @@ fun SsoBirthdateScreen(state: AppState) {
 fun RestoreScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     var phrase by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
     FormScreen(
         title = stringResource(R.string.restore_title),
         body = stringResource(R.string.restore_body),
@@ -119,12 +120,27 @@ fun RestoreScreen(state: AppState) {
             TextButton(onClick = { state.appScope.launch { state.logout() } }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.logout), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
+            // Quien perdió el código puede empezar de cero con el mismo correo.
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.restore_no_code), color = MaterialTheme.colorScheme.error, fontSize = 15.sp)
+            }
         }
     ) {
         OutlinedTextField(phrase, { phrase = it }, label = { Text(stringResource(R.string.field_recovery_code)) },
             colors = fieldColors(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         state.error?.let { ErrorText(it) }
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.restore_no_code_text) + "\n\n" + stringResource(R.string.delete_text)) },
+        confirmButton = {
+            TextButton(onClick = { confirmDelete = false; state.appScope.launch { state.deleteAccount() } }) {
+                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 @Composable
@@ -134,7 +150,7 @@ fun RecoveryPhraseScreen(state: AppState, phrase: String) {
         title = stringResource(R.string.recovery_title),
         body = stringResource(R.string.recovery_body),
         logo = true,
-        actions = { PrimaryButton(stringResource(R.string.continue_btn), enabled = saved) { state.recoveryPhraseToShow = null } }
+        actions = { PrimaryButton(stringResource(R.string.continue_btn), enabled = saved) { state.recoverySaved() } }
     ) {
         MonoBox(phrase, Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

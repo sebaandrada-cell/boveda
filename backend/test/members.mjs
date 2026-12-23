@@ -55,6 +55,9 @@ try {
   for (const u of [b, c]) await api("POST", `/vault/items/${old}/confirm` + q, u.tok);
   const pend = (await up(a, dek0, "pendiente-de-beto", 0)).data.itemId;
   await api("POST", `/vault/items/${pend}/confirm` + q, c.tok);   // falta solo Beto
+  const deB = (await up(b, dek0, "foto-de-beto", 0)).data.itemId;
+  const blobs = () => fs.readdirSync(process.env.BLOB_DIR).length;
+  const antesDeSacar = blobs();
 
   // --- sacar a B ---
   t("nadie se saca a sí mismo por esta ruta", (await api("POST", `/vaults/${vid}/members/${a.id}/remove`, a.tok)).status === 400);
@@ -70,6 +73,10 @@ try {
   t("el grupo ve quién sacó a quién", V.events[0].kind === "removed" && V.events[0].by === c.id && V.events[0].userId === b.id && V.events[0].name === "Beto");
   t("el grupo queda pendiente de rotar", V.vault.rekeyNeeded === true && V.vault.keyVersion === 0);
   t("la foto que solo esperaba a B pasa a compartida", V.items.find(i => i.id === pend).status === "shared");
+  t("las fotos que subió B se borran para todos", !V.items.some(i => i.uploader === b.id) &&
+    (await api("GET", `/vault/items/${deB}/content` + q, a.tok)).status !== 200);
+  t("y su archivo cifrado también desaparece, solo el suyo", blobs() === antesDeSacar - 1);
+  t("las fotos de los demás siguen", V.items.some(i => i.id === old) && V.items.some(i => i.id === pend));
   t("sin rotar no se suben fotos", (await up(a, dek0, "nueva", 0)).status === 409);
   const codeR = (await api("GET", `/vaults/${vid}/invite`, a.tok)).data.inviteCode;
   t("ni se sube la clave de un código con la DEK vieja", (await api("POST", `/vaults/${vid}/invite/key`, a.tok, { json: { code: codeR, wrappedKey: "y" } })).data.error === "rekey_required");
@@ -114,9 +121,12 @@ try {
   t("con la versión vigente sí", (await api("POST", `/vaults/${vid}/invite/key`, a.tok, { json: { code: code3, wrappedKey: "w", keyVersion: 1 } })).status === 200);
 
   // --- C sale por su cuenta ---
+  const deC = (await up(c, dek1, "foto-de-caro", 1)).data.itemId;
+  t("deletePhotos tiene que ser true o false", (await api("POST", `/vaults/${vid}/leave`, c.tok, { json: { deletePhotos: "no" } })).status === 400);
   const lv = await api("POST", `/vaults/${vid}/leave`, c.tok);
   t("C sale del grupo", lv.status === 200 && lv.data.vaultDeleted === false);
   V = (await api("GET", "/vault" + q, a.tok)).data;
+  t("salir sin decir nada (apps viejas) deja sus fotos", V.items.some(i => i.id === deC));
   t("queda registrado que salió", V.events[0].kind === "left" && V.events[0].userId === c.id);
   t("y el grupo vuelve a pedir rotar", V.vault.rekeyNeeded === true);
   const dek2 = cc.newDEK();
@@ -133,9 +143,27 @@ try {
   // --- borrar la cuenta equivale a salir: el grupo pide rotar ---
   const g2 = (await api("POST", "/vaults", a.tok, { json: { name: "G2" } })).data; const q2 = "?vaultId=" + g2.vaultId;
   await api("POST", "/pair/accept", x.tok, { json: { code: g2.inviteCode } });
+  const g2dek = cc.newDEK();
+  await api("POST", "/vault/keys" + q2, a.tok, { json: { forUserId: a.id, wrappedDek: cc.seal(g2dek, a.keys.publicKeyB64) } });
+  const subir = (u, txt) => api("POST", "/vault/items" + q2, u.tok, { raw: cc.encryptPhoto(g2dek, Buffer.from(txt)), headers: { "X-Key-Version": "0" } });
+  const deA = (await subir(a, "de-ana")).data.itemId, deX = (await subir(x, "de-xavi")).data.itemId;
   await api("POST", "/auth/delete-account", x.tok);
   V = (await api("GET", "/vault" + q2, a.tok)).data;
   t("borrar la cuenta cuenta como salir", V.vault.rekeyNeeded === true && V.events[0].kind === "left" && V.members.length === 1);
+
+  t("borrar la cuenta borra sus fotos y deja las demás", !V.items.some(i => i.id === deX) && V.items.some(i => i.id === deA));
+
+  // --- salir eligiendo: borrar o dejar mis fotos ---
+  for (const borrar of [true, false]) {
+    const g3 = (await api("POST", "/vaults", a.tok, { json: { name: "G3" } })).data; const q3 = "?vaultId=" + g3.vaultId;
+    await api("POST", "/pair/accept", c.tok, { json: { code: g3.inviteCode } });
+    const mia = (await api("POST", "/vault/items" + q3, c.tok, { raw: Buffer.from("cifrado") })).data.itemId;
+    const suya = (await api("POST", "/vault/items" + q3, a.tok, { raw: Buffer.from("cifrado") })).data.itemId;
+    const s3 = await api("POST", `/vaults/${g3.vaultId}/leave`, c.tok, { json: { deletePhotos: borrar } });
+    const I = (await api("GET", "/vault" + q3, a.tok)).data.items;
+    t(borrar ? "salir borrando quita mis fotos" : "salir dejándolas las conserva",
+      s3.status === 200 && I.some(i => i.id === mia) === !borrar && I.some(i => i.id === suya));
+  }
 
   // Vector de la cadena publicado en docs/E2EE-SPEC.md (lo usan también los tests de Android).
   t("vector de la cadena de claves", cc.unwrapPrevKey(Buffer.from("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "hex"),

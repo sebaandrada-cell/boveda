@@ -98,6 +98,8 @@ POST /vault/rotate  { fromVersion: v, keys: [{userId, wrappedDek: sealed_i}], pr
 
 El servidor solo acepta la rotación si `fromVersion` es la versión vigente y `keys` cubre exactamente a quienes tenían la DEK; si dos móviles rotan a la vez, el segundo recibe `409` y vuelve a pedir su clave. Al rotar se borran los códigos de invitación (su blob lleva la DEK anterior). Quien estaba esperando la clave la sigue recibiendo a mano con «Dar acceso».
 
+**Fotos de quien sale.** Si lo sacan o borra su cuenta, el servidor borra las fotos que subió (fila y blob) para todo el grupo. Si se va él, `POST /vaults/:id/leave` acepta `{ deletePhotos: true | false }`; sin el campo se conservan (apps hasta la 0.21.0, que avisan de eso). El borrado es inmediato, sin ventana de gracia. Las copias de seguridad las conservan cifradas durante su plazo.
+
 **Versiones.** Cada foto guarda la versión de la DEK con que se cifró (`items.keyVersion`). La subida manda `X-Key-Version`; «Dar acceso» (`POST /vault/keys`) y la clave del código (`POST /vaults/:id/invite/key`) mandan `keyVersion`. Si no coincide con la vigente, `409 stale_key`. Sin versión solo se acepta en grupos con versión 0 (apps anteriores a 0.21.0).
 
 **Fotos anteriores.** `GET /vault/key/chain` devuelve `[{version, wrappedPrev}]`, donde `wrappedPrev` de la versión `v` es la DEK `v-1` cifrada con la DEK `v`. Con la DEK vigente el cliente baja eslabón a eslabón hasta la versión de la foto. La cadena no sirve sin la DEK vigente, que quien salió nunca recibe.

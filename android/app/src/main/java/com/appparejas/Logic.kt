@@ -191,5 +191,34 @@ object KeyShare {
         members.filter { it.userId != myId && !it.hasKey && it.hasPublicKey }.map { it.userId }
 }
 
+enum class RecoveryStep { NOTHING, SHOW_PENDING, CREATE }
+
+/** Qué hacer con el código de recuperación al entrar. */
+object RecoveryCode {
+    /**
+     * [onServer]: el servidor ya guarda la copia de la clave. [pendingOpens]: hay un código sin confirmar en
+     * este teléfono y abre esa copia (si no la abre, es de otra cuenta y no se enseña).
+     */
+    fun next(onServer: Boolean, pendingOpens: Boolean): RecoveryStep = when {
+        !onServer -> RecoveryStep.CREATE
+        pendingOpens -> RecoveryStep.SHOW_PENDING
+        else -> RecoveryStep.NOTHING
+    }
+}
+
+/** Cuándo volver a pedir la huella al regresar a la app. */
+object Relock {
+    private const val AWAY_MS = 30_000L
+    private const val PICKING_MS = 5 * 60_000L   // haciendo o eligiendo una foto para subirla
+    fun needed(leftAt: Long?, now: Long, picking: Boolean): Boolean =
+        leftAt != null && now - leftAt >= (if (picking) PICKING_MS else AWAY_MS)
+}
+
+/** Renovación de la sesión. */
+object Session {
+    /** Solo un rechazo del servidor cierra la sesión; un corte, un 429 o un 5xx no. */
+    fun rejected(http: Int): Boolean = http == 400 || http == 401
+}
+
 /** Fase del aviso de versión nueva. Sus textos están en strings.xml (ver Texts.kt). */
 enum class UpdateStage { NONE, AVAILABLE, DOWNLOADING, READY }

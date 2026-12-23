@@ -33,10 +33,12 @@ fun GroupsScreen(state: AppState) {
     var code by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmNewCode by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { state.refresh(); delay(5000) } }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-        GroupsTopBar(onLogout = { scope.launch { state.logout() } }, onDelete = { confirmDelete = true })
+        GroupsTopBar(onLogout = { scope.launch { state.logout() } }, onNewCode = { confirmNewCode = true },
+            onDelete = { confirmDelete = true })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
             Text(stringResource(R.string.groups_title), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
             Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 15.sp,
@@ -79,6 +81,17 @@ fun GroupsScreen(state: AppState) {
         Spacer(Modifier.height(20.dp))
     }
 
+    if (confirmNewCode) AlertDialog(
+        onDismissRequest = { confirmNewCode = false },
+        title = { Text(stringResource(R.string.recovery_new)) },
+        text = { Text(stringResource(R.string.recovery_new_text)) },
+        confirmButton = {
+            TextButton(onClick = { confirmNewCode = false; state.appScope.launch { state.renewRecoveryCode() } }) {
+                Text(stringResource(R.string.continue_btn))
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmNewCode = false }) { Text(stringResource(R.string.cancel)) } }
+    )
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text(stringResource(R.string.delete_title)) },
@@ -93,7 +106,7 @@ fun GroupsScreen(state: AppState) {
 }
 
 @Composable
-private fun GroupsTopBar(onLogout: () -> Unit, onDelete: () -> Unit) {
+private fun GroupsTopBar(onLogout: () -> Unit, onNewCode: () -> Unit, onDelete: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val more = stringResource(R.string.menu_more)
@@ -106,6 +119,7 @@ private fun GroupsTopBar(onLogout: () -> Unit, onDelete: () -> Unit) {
                 Text("⋮", fontSize = 24.sp, color = cs.onSurfaceVariant)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recovery_new)) }, onClick = { open = false; onNewCode() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.logout)) }, onClick = { open = false; onLogout() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.delete_account), color = cs.error) },
                     onClick = { open = false; onDelete() })
