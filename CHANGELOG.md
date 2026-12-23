@@ -4,6 +4,12 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Backend, sin versión de app (23/12/2026)
+- Borrado diferido (una foto, todas o el grupo): repetir la petición ya no cambia quién la hizo ni alarga el plazo. Si lo piden dos personas, nadie puede cancelarlo.
+- Los grupos con el borrado vencido se eliminan a su hora aunque nadie vuelva a abrir la app, igual que las fotos.
+- Cambiar la contraseña con el código del correo cierra las sesiones abiertas en todos los móviles.
+- Pruebas nuevas en `backend/test/borrado.mjs`.
+
 ## iOS, sin versión publicada (20/12/2026)
 - La app iOS ya no da la clave del grupo sola a quien entra sin ella. Igual que en Android y en el cliente web, aparece «X espera la clave del grupo» con «Dar acceso», y alguien del grupo lo aprueba a mano. Los textos nuevos salen en español o en inglés según el idioma del teléfono.
 - Al dar acceso manda la versión de la clave (`keyVersion`) si la conoce.
