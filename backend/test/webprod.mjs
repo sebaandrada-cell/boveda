@@ -13,7 +13,7 @@ try{
   const root=await get("/");
   t("la raíz redirige a la web pública", root.status===302 && /boveda-web/.test(root.headers.get("location")||""));
   for (const p of ["/index.html","/cryptoweb.js","/bip39-en.js"]) t(`${p} no se sirve`, (await get(p)).status===404);
-  for (const p of ["/privacidad","/privacy","/cookies","/cookies-en"]) t(`${p} sigue disponible`, (await get(p)).status===200);
+  for (const p of ["/privacidad","/privacy","/terminos","/terms","/cookies","/cookies-en"]) t(`${p} sigue disponible`, (await get(p)).status===200);
   t("la API sigue respondiendo", (await get("/health")).status===200);
   console.log(`\nWEB PROD OK (${ok})`);
 }catch(e){console.error("FALLO:",e.stack||e.message);process.exitCode=1;}

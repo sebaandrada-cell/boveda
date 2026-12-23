@@ -3,7 +3,7 @@
     <string name="app_name">Bóveda</string>
 
     <!-- Bienvenida -->
-    <string name="welcome_tagline">Sus fotos íntimas, cifradas de extremo a extremo. Si se acaba, cualquiera de los dos puede borrarlas para ambos.</string>
+    <string name="welcome_tagline">Tus fotos privadas, cifradas de extremo a extremo. Las compartes solo con tu grupo, y cualquiera puede borrarlas para todos.</string>
     <string name="continue_google">Continuar con Google</string>
     <string name="create_with_email">Crear cuenta con correo</string>
     <string name="have_account">Ya tengo cuenta</string>
@@ -261,4 +261,46 @@
     <string name="recovery_new">Nuevo código de recuperación</string>
     <string name="recovery_new_text">Se crea un código nuevo y el anterior deja de valer. Tus fotos y tus grupos no cambian.</string>
     <string name="recovery_new_failed">No se pudo crear el código. Inténtalo de nuevo.</string>
+
+    <!-- Términos, denuncias y bloqueos (0.23.0) -->
+    <string name="terms_path">/terminos</string>
+    <string name="privacy_path">/privacidad</string>
+    <string name="terms_title">Términos de uso</string>
+    <string name="terms_body">Antes de seguir, estas son las normas de Bóveda:</string>
+    <string name="terms_rule_age">Solo para mayores de 18 años.</string>
+    <string name="terms_rule_minors">Ninguna imagen sexual, desnuda o abusiva de un menor. Sin excepciones.</string>
+    <string name="terms_rule_consent">Nada de fotos íntimas de otra persona sin su permiso.</string>
+    <string name="terms_rule_abuse">Nada de amenazas, acoso, chantaje ni contenido ilegal.</string>
+    <string name="terms_rule_report">Puedes denunciar fotos y personas, y bloquear a quien quieras. Si alguien incumple, podemos cerrar su cuenta.</string>
+    <string name="terms_read">Leer los términos completos</string>
+    <string name="privacy_read">Leer la política de privacidad</string>
+    <string name="terms_agree_note">Al tocar «Acepto» confirmas que tienes 18 años o más y que aceptas los términos de uso.</string>
+    <string name="terms_accept">Acepto</string>
+    <string name="terms_decline">No acepto, cerrar sesión</string>
+    <string name="account_suspended">Esta cuenta está suspendida por incumplir los términos de uso. Si crees que es un error, escríbenos: el correo está en los términos.</string>
+    <string name="report">Denunciar</string>
+    <string name="report_photo_title">Denunciar esta foto</string>
+    <string name="report_person_title">Denunciar a %1$s</string>
+    <string name="report_text">El grupo no se entera. La foto no se envía: está cifrada y no podemos verla, así que cuéntanos qué pasa.</string>
+    <string name="report_minor">Aparece un menor</string>
+    <string name="report_consent">Foto íntima sin permiso</string>
+    <string name="report_harassment">Amenazas, acoso o chantaje</string>
+    <string name="report_illegal">Otro contenido ilegal</string>
+    <string name="report_other">Otro motivo</string>
+    <string name="report_minor_note">Avisa también a la policía (112 en la Unión Europea). No copies ni reenvíes la imagen.</string>
+    <string name="report_details">Qué ha pasado (opcional)</string>
+    <string name="report_also_block">Bloquear también a %1$s</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_sent">Denuncia enviada. La revisaremos.</string>
+    <string name="report_failed">No se ha enviado. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="block">Bloquear</string>
+    <string name="block_title">¿Bloquear a %1$s?</string>
+    <string name="block_text">%1$s sale de todos los grupos que compartís y las fotos que subió se borran para todos. No podréis volver a coincidir en un grupo hasta que quites el bloqueo. En el grupo se verá que ya no está y quién hizo que saliera.</string>
+    <string name="block_done">Persona bloqueada y fuera del grupo.</string>
+    <string name="block_failed">No se pudo bloquear. Inténtalo otra vez.</string>
+    <string name="blocked_title">Personas bloqueadas</string>
+    <string name="blocked_empty">No has bloqueado a nadie. Puedes hacerlo en un grupo, en Ajustes, Integrantes.</string>
+    <string name="blocked_text">Al desbloquear a alguien, no vuelve a ningún grupo: necesitará un código nuevo.</string>
+    <string name="blocked_failed">No se pudo hacer. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="unblock">Desbloquear</string>
 </resources>

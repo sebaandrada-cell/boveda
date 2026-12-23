@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +83,43 @@ fun BiometricGateScreen(state: AppState) {
         }
         PrimaryButton(stringResource(R.string.btn_unlock)) { ask() }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Términos de uso. Sale al entrar por primera vez, a quien ya tenía cuenta y cada vez que cambian. */
+@Composable
+fun TermsScreen(state: AppState) {
+    val scope = rememberCoroutineScope()
+    val links = LocalUriHandler.current
+    var busy by remember { mutableStateOf(false) }
+    val termsUrl = BuildConfig.BASE_URL + stringResource(R.string.terms_path)
+    val privacyUrl = BuildConfig.BASE_URL + stringResource(R.string.privacy_path)
+    FormScreen(
+        title = stringResource(R.string.terms_title),
+        body = stringResource(R.string.terms_body),
+        logo = true,
+        actions = {
+            state.error?.let { ErrorText(it) }
+            Text(stringResource(R.string.terms_agree_note), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                lineHeight = 18.sp, modifier = Modifier.padding(bottom = 10.dp))
+            PrimaryButton(stringResource(R.string.terms_accept), enabled = !busy) {
+                scope.launch { busy = true; try { state.acceptTerms() } finally { busy = false } }
+            }
+            TextButton(onClick = { state.appScope.launch { state.logout() } }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.terms_decline), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+        }
+    ) {
+        listOf(R.string.terms_rule_age, R.string.terms_rule_minors, R.string.terms_rule_consent, R.string.terms_rule_abuse,
+            R.string.terms_rule_report).forEach {
+            Text("•  " + stringResource(it), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 5.dp))
+        }
+        TextButton(onClick = { runCatching { links.openUri(termsUrl) } }, modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.terms_read), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+        TextButton(onClick = { runCatching { links.openUri(privacyUrl) } }) {
+            Text(stringResource(R.string.privacy_read), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
     }
 }
 

@@ -4,7 +4,7 @@
     <string name="app_name">Our Vault</string>
 
     <!-- Bienvenida -->
-    <string name="welcome_tagline">Your intimate photos, end-to-end encrypted. If it ends, either of you can delete them for both.</string>
+    <string name="welcome_tagline">Your private photos, end-to-end encrypted. You share them only with your group, and anyone in it can delete them for everyone.</string>
     <string name="continue_google">Continue with Google</string>
     <string name="create_with_email">Create account with email</string>
     <string name="have_account">I already have an account</string>
@@ -261,4 +261,46 @@
     <string name="recovery_new">New recovery code</string>
     <string name="recovery_new_text">This creates a new code and the old one stops working. Your photos and groups stay the same.</string>
     <string name="recovery_new_failed">The code could not be created. Try again.</string>
+
+    <!-- Terms, reports and blocks (0.23.0) -->
+    <string name="terms_path">/terms</string>
+    <string name="privacy_path">/privacy</string>
+    <string name="terms_title">Terms of use</string>
+    <string name="terms_body">Before you go on, these are the rules of Our Vault:</string>
+    <string name="terms_rule_age">Only for people aged 18 or over.</string>
+    <string name="terms_rule_minors">No sexual, nude or abusive image of a minor. No exceptions.</string>
+    <string name="terms_rule_consent">No intimate photos of another person without their permission.</string>
+    <string name="terms_rule_abuse">No threats, harassment, blackmail or illegal content.</string>
+    <string name="terms_rule_report">You can report photos and people, and block anyone you want. If someone breaks the rules, we may close their account.</string>
+    <string name="terms_read">Read the full terms</string>
+    <string name="privacy_read">Read the privacy policy</string>
+    <string name="terms_agree_note">By tapping “I accept” you confirm that you are 18 or over and that you accept the terms of use.</string>
+    <string name="terms_accept">I accept</string>
+    <string name="terms_decline">I don\'t accept, sign out</string>
+    <string name="account_suspended">This account is suspended for breaking the terms of use. If you think this is a mistake, write to us: the email address is in the terms.</string>
+    <string name="report">Report</string>
+    <string name="report_photo_title">Report this photo</string>
+    <string name="report_person_title">Report %1$s</string>
+    <string name="report_text">The group is not told. The photo is not sent: it is encrypted and we cannot see it, so tell us what is going on.</string>
+    <string name="report_minor">A minor appears in it</string>
+    <string name="report_consent">Intimate photo without permission</string>
+    <string name="report_harassment">Threats, harassment or blackmail</string>
+    <string name="report_illegal">Other illegal content</string>
+    <string name="report_other">Another reason</string>
+    <string name="report_minor_note">Contact the police too (112 in the European Union). Do not copy or forward the image.</string>
+    <string name="report_details">What happened (optional)</string>
+    <string name="report_also_block">Also block %1$s</string>
+    <string name="report_send">Send</string>
+    <string name="report_sent">Report sent. We will review it.</string>
+    <string name="report_failed">It was not sent. Check your connection and try again.</string>
+    <string name="block">Block</string>
+    <string name="block_title">Block %1$s?</string>
+    <string name="block_text">%1$s leaves every group you share and the photos they uploaded are deleted for everyone. You cannot end up in the same group again until you remove the block. The group will see that they are gone and who removed them.</string>
+    <string name="block_done">Person blocked and out of the group.</string>
+    <string name="block_failed">Could not block. Try again.</string>
+    <string name="blocked_title">Blocked people</string>
+    <string name="blocked_empty">You have not blocked anyone. You can do it in a group, under Settings, Members.</string>
+    <string name="blocked_text">Unblocking someone does not put them back in any group: they will need a new code.</string>
+    <string name="blocked_failed">It could not be done. Check your connection and try again.</string>
+    <string name="unblock">Unblock</string>
 </resources>

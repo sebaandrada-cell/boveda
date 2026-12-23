@@ -4,6 +4,15 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## 0.23.0 (versionCode 33)
+Términos de uso, denunciar y bloquear.
+- La app pide aceptar los términos de uso antes de llegar a los grupos: al entrar por primera vez, a quien ya tenía cuenta y cada vez que cambian. Están en `/terminos` y `/terms`.
+- Denunciar una foto (desde la foto) o a una persona (Ajustes del grupo, Integrantes). El grupo no se entera y la foto no se envía.
+- Bloquear a una persona: sale de todos los grupos compartidos, las fotos que subió se borran y no se puede volver a coincidir con ella en ningún grupo. En el menú de grupos, «Personas bloqueadas» permite quitar el bloqueo.
+- La bienvenida habla de fotos privadas y de grupos, como la ficha de Play. Antes decía «íntimas» y «los dos», y un grupo admite hasta 5 personas.
+- Necesita el servidor con estas rutas: `POST /me/terms`, `POST /vaults/:id/report`, `POST /vaults/:id/members/:userId/block`, `GET` y `DELETE /me/blocks`. Las apps anteriores siguen funcionando.
+- Backend: las denuncias llegan por correo a `REPORT_EMAIL` (o a `SMTP_USER`) y se atienden con `src/moderate.js`, que también suspende cuentas. Se borran al año.
+
 ## 0.22.0 (versionCode 32)
 Las fotos de quien sale del grupo, el código de recuperación y el bloqueo.
 - Al sacar a alguien, las fotos que subió se borran para todos. Antes se quedaban en el grupo y esa persona ya no podía borrarlas.

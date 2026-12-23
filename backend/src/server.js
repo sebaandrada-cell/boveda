@@ -25,7 +25,7 @@ import { randomId } from "./crypto.js";
 import {
   signAccess, verifyAccess, newRefreshToken, hashRefresh, REFRESH_TTL,
 } from "./jwt.js";
-import { sendCode, sendAccountExists, smtpConfigured } from "./mailer.js";
+import { sendCode, sendAccountExists, sendReport, smtpConfigured } from "./mailer.js";
 import { pickLang } from "./lang.js";
 import { verifyIdToken, audienceFor } from "./sso.js";
 import { limit, byEmail, byUser, sameSecret, bodyGuard } from "./ratelimit.js";
@@ -68,7 +68,7 @@ app.use(express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES 
 // antes de las rutas, para que no llegue a SQLite ni al hash de la contraseña.
 const STRING_FIELDS = ["email", "password", "newPassword", "code", "birthDate", "name", "lang", "publicKey",
   "provider", "idToken", "refreshToken", "wrappedPrivateKey", "wrappedDek", "wrappedKey", "prevWrapped",
-  "forUserId", "vaultId", "token"];
+  "forUserId", "vaultId", "token", "version", "userId", "itemId", "reason", "details"];
 app.use((req, res, next) => {
   const b = req.body;
   if (b && typeof b === "object" && !Buffer.isBuffer(b)) {
@@ -119,6 +119,10 @@ app.get("/privacidad", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "public", "privacidad.html"));
 });
 
+// Términos de uso: se aceptan en la app antes de poder crear grupos o subir fotos.
+for (const [route, file] of [["/terminos", "terminos.html"], ["/terms", "terms.html"]])
+  app.get(route, (_req, res) => res.sendFile(path.join(__dirname, "..", "public", file)));
+
 // Versiones en inglés de las políticas (la app y la web eligen idioma).
 app.get("/privacy", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "public", "privacy.html"));
@@ -152,6 +156,7 @@ function auth(req, res, next) {
   if (!userId) return res.status(401).json({ error: "invalid_or_expired_token" });
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
   if (!user) return res.status(401).json({ error: "user_not_found" });
+  if (user.suspended_at) return res.status(401).json({ error: "account_suspended" });
   req.user = user;
   next();
 }
@@ -481,6 +486,7 @@ app.post("/auth/sso", wrap(async (req, res) => {
   } else if (publicKey && !user.public_key) {
     db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, user.id);
   }
+  if (user.suspended_at) return res.status(403).json({ error: "account_suspended" });
   res.json({ userId: user.id, publicKey: user.public_key, ...issueTokens(user.id) });
 }));
 
@@ -492,6 +498,7 @@ app.post("/auth/login", (req, res) => {
   if (!verifyPassword(password || "", user?.password_hash || DUMMY_HASH) || !user?.password_hash)
     return res.status(401).json({ error: "invalid_credentials" });
   if (!user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verifica tu correo primero" });
+  if (user.suspended_at) return res.status(403).json({ error: "account_suspended" });
   res.json({
     userId: user.id,
     publicKey: user.public_key,
@@ -590,6 +597,8 @@ function deleteUser(uid) {
   db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM invites WHERE inviter = ?").run(uid);
+  db.prepare("DELETE FROM blocks WHERE user_id = ? OR blocked_id = ?").run(uid, uid);
+  db.prepare("UPDATE reports SET reporter = NULL WHERE reporter = ?").run(uid);   // la denuncia sigue, sin quién la hizo
   db.prepare("UPDATE vault_events SET target_name = NULL WHERE target = ?").run(uid);   // los avisos quedan sin su nombre
   db.prepare("DELETE FROM users WHERE id = ?").run(uid);
 }
@@ -685,7 +694,7 @@ app.post("/vaults/:id/invite/key", auth, (req, res) => {
 const pairPerUser = limit({ name: "pair-user", windowMs: 15 * MIN, max: Number(process.env.RL_PAIR_PER_15MIN || 30), key: byUser });
 app.get("/pair/invite-key/:code", auth, pairPerUser, (req, res) => {
   const inv = liveInvite(req.params.code);
-  if (!inv) return res.status(404).json({ error: "invalid_code" });
+  if (!inv || blockedBetween(req.user.id, membersOf(inv.vault_id))) return res.status(404).json({ error: "invalid_code" });
   res.json({ inviteKey: inv.wrapped_key ?? null });
 });
 
@@ -697,6 +706,8 @@ app.post("/pair/accept", auth, pairPerUser, (req, res) => {
   const members = membersOf(inv.vault_id);
   if (members.includes(req.user.id)) return res.status(409).json({ error: "already_member" });
   if (members.length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });
+  // Con un bloqueo de por medio el código responde como si no existiera: no dice que hay un bloqueo ni de quién.
+  if (blockedBetween(req.user.id, members)) return res.status(404).json({ error: "invalid_code" });
   if (vaultCountOf(req.user.id) >= MAX_VAULTS) return res.status(409).json({ error: "max_vaults" });
   db.prepare("INSERT INTO vault_members (vault_id,user_id) VALUES (?,?)").run(inv.vault_id, req.user.id);
   db.prepare("INSERT INTO vault_events (vault_id,kind,actor,target,target_name,created_at) VALUES (?,?,?,?,?,?)")
@@ -723,6 +734,68 @@ app.post("/vaults/:id/members/:userId/remove", auth, (req, res) => {
   if (!canRemove(v, req.user.id, target)) return res.status(403).json({ error: "forbidden" });
   dropMember(v.id, target, req.user.id, "removed", true);
   res.json({ ok: true, rekeyNeeded: true, keyVersion: v.key_version });
+});
+
+// ---------- términos, denuncias y bloqueos ----------
+// ¿Alguna de estas personas bloqueó a userId, o al revés?
+function blockedBetween(userId, others) {
+  const q = db.prepare("SELECT 1 FROM blocks WHERE (user_id = ? AND blocked_id = ?) OR (user_id = ? AND blocked_id = ?)");
+  return others.some(o => q.get(userId, o, o, userId));
+}
+
+// La app pide aceptar los términos antes de enseñar los grupos. Aquí queda constancia de qué versión y cuándo.
+app.post("/me/terms", auth, (req, res) => {
+  const { version } = req.body || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(version || "")) return res.status(400).json({ error: "invalid_field", field: "version" });
+  db.prepare("UPDATE users SET terms_version = ?, terms_at = ? WHERE id = ?").run(version, now(), req.user.id);
+  res.json({ ok: true });
+});
+
+// Denunciar una foto (itemId) o a un integrante (userId). El grupo no se entera. No viaja ninguna foto:
+// el servidor no puede abrirlas y la app tampoco la manda.
+const REPORT_REASONS = new Set(["minor", "consent", "harassment", "illegal", "other"]);
+const MAX_DETAILS = 1000;
+const REPORT_TTL_MS = 365 * 24 * HOUR;   // un año, como dice la política de privacidad
+app.post("/vaults/:id/report", auth, limit({ name: "report", windowMs: HOUR, max: 10, key: byUser }), (req, res) => {
+  const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  const { itemId, userId, reason, details } = req.body || {};
+  if (!REPORT_REASONS.has(reason)) return res.status(400).json({ error: "invalid_field", field: "reason" });
+  let target = userId;
+  if (itemId) {
+    target = db.prepare("SELECT uploader FROM items WHERE id = ? AND vault_id = ?").get(itemId, v.id)?.uploader;
+    if (!target) return res.status(404).json({ error: "no_item" });
+  } else if (!membersOf(v.id).includes(target)) return res.status(404).json({ error: "not_a_member" });
+  if (target === req.user.id) return res.status(400).json({ error: "own_content" });
+  const r = { id: randomId(), reporter: req.user.id, target, vaultId: v.id, itemId: itemId || null, reason,
+    details: String(details || "").trim().slice(0, MAX_DETAILS) || null };
+  db.prepare("INSERT INTO reports (id,reporter,target,vault_id,item_id,reason,details,created_at) VALUES (?,?,?,?,?,?,?,?)")
+    .run(r.id, r.reporter, r.target, r.vaultId, r.itemId, r.reason, r.details, now());
+  sendReport(r).catch(e => console.error(`✗ Aviso de denuncia ${r.id} no enviado: ${e.message}`));
+  res.json({ ok: true });
+});
+
+// Bloquear a un integrante: sale de todos los grupos que comparte con quien bloquea (como al sacarlo) y no
+// pueden volver a coincidir en ninguno. Bloquear y sacar van juntos: si no, seguiría viendo las fotos.
+app.post("/vaults/:id/members/:userId/block", auth, (req, res) => {
+  const mine = vaultsOf(req.user.id), target = req.params.userId;
+  const v = mine.find(x => x.id === req.params.id);
+  if (!v) return res.status(404).json({ error: "no_vault" });
+  if (target === req.user.id) return res.status(400).json({ error: "use_leave" });
+  if (!membersOf(v.id).includes(target)) return res.status(404).json({ error: "not_a_member" });
+  const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(target)?.display_name ?? null;
+  db.prepare("INSERT OR IGNORE INTO blocks (user_id,blocked_id,blocked_name,created_at) VALUES (?,?,?,?)")
+    .run(req.user.id, target, name, now());
+  for (const g of mine) if (membersOf(g.id).includes(target)) dropMember(g.id, target, req.user.id, "removed", true);
+  res.json({ ok: true });
+});
+app.get("/me/blocks", auth, (req, res) => {
+  res.json({ blocks: db.prepare("SELECT blocked_id AS userId, blocked_name AS name FROM blocks WHERE user_id = ? ORDER BY created_at DESC")
+    .all(req.user.id) });
+});
+app.delete("/me/blocks/:userId", auth, (req, res) => {
+  db.prepare("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?").run(req.user.id, req.params.userId);
+  res.json({ ok: true });
 });
 
 // Salir uno mismo del grupo. Si era el último, el grupo se borra entero (crypto-shred).
@@ -1100,6 +1173,8 @@ app.post("/admin/wipe-users", (req, res) => {
     DELETE FROM screenshot_alerts;
     DELETE FROM refresh_tokens;
     DELETE FROM invites;
+    DELETE FROM reports;
+    DELETE FROM blocks;
     DELETE FROM users;
   `);
   res.json({ ok: true, deletedUsers });
@@ -1149,6 +1224,8 @@ if (process.env.NODE_ENV !== "test") {
     catch (e) { console.error("barredor: fallo", e.message); }
     try { const n = sweepExpiredVaults(); if (n) console.log(`barredor: ${n} grupo(s) borrados al vencer su plazo`); }
     catch (e) { console.error("barredor: fallo en grupos", e.message); }
+    try { db.prepare("DELETE FROM reports WHERE created_at < ?").run(now() - REPORT_TTL_MS); }
+    catch (e) { console.error("barredor: fallo en denuncias", e.message); }
   }, every).unref();
 }
 

@@ -107,6 +107,18 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     var needsRecovery by mutableStateOf(false)                  // new device: enter the phrase
     private var cachedWrappedPrivateKey: String? = null
 
+    // Términos de uso: sin aceptarlos no se llega a los grupos, así que no se puede subir ni ver nada.
+    var termsOk by mutableStateOf(Terms.accepted(store.terms))
+    suspend fun acceptTerms() {
+        error = null
+        try { api.acceptTerms(Terms.VERSION) }
+        catch (e: Exception) {
+            if (store.access == null) sessionClosed() else error = networkMessage(ctx, e)
+            return
+        }
+        store.terms = Terms.VERSION; termsOk = true
+    }
+
     suspend fun refresh() {
         if (!loggedIn || needsRecovery) return
         try {
@@ -136,6 +148,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     /** Olvida en memoria todo lo de la cuenta que estaba abierta. */
     private fun resetSession() {
+        termsOk = Terms.accepted(store.terms); blocked = null
         forgetKeys(); plainCache.clear(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
         needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
@@ -239,6 +252,33 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         refresh()
     }
 
+    /** Denuncia una foto o a un integrante. Devuelve true si llegó. */
+    suspend fun report(itemId: String?, userId: String, reason: ReportReason, details: String): Boolean {
+        val vid = currentVaultId ?: return false
+        val sent = runCatching { api.report(vid, itemId, userId, reason, details.trim()) }.isSuccess
+        if (sent) notice = s(R.string.report_sent)
+        return sent
+    }
+
+    /** Bloquea a un integrante. Como al sacarlo, después este móvil rota la clave del grupo. */
+    suspend fun blockMember(userId: String) {
+        val vid = currentVaultId ?: return
+        runCatching { api.blockMember(vid, userId) }
+            .onSuccess { inviteCode = null; notice = s(R.string.block_done) }
+            .onFailure { error = s(R.string.block_failed) }
+        refresh()
+    }
+
+    var blocked by mutableStateOf<List<Api.Member>?>(null)   // lista abierta de personas bloqueadas (null = cerrada)
+    suspend fun showBlocked() {
+        runCatching { api.listBlocks() }.onSuccess { error = null; blocked = it }
+            .onFailure { error = s(R.string.blocked_failed) }
+    }
+    suspend fun unblock(userId: String) {
+        runCatching { api.unblock(userId) }.onSuccess { blocked = blocked?.filter { it.userId != userId } }
+            .onFailure { blocked = null; error = s(R.string.blocked_failed) }
+    }
+
     /** Salir de este grupo, borrando o dejando mis fotos. Si eras la última persona, el grupo se borra. */
     suspend fun leaveGroup(deletePhotos: Boolean) {
         val vid = currentVaultId ?: return
@@ -325,7 +365,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         when (api.sso(provider, idToken, pub, birthDate)) {
             "ok" -> { myUserId = api.myUserId; unlocked = true; pendingSso = null; ssoNeedsBirthdate = false; loggedIn = store.access != null }
             "birthdate" -> { pendingSso = provider to idToken; ssoNeedsBirthdate = true }
-            else -> {
+            else -> if (api.lastSsoError?.contains("account_suspended") == true) error = s(R.string.account_suspended) else {
                 val name = provider.replaceFirstChar { it.uppercase() }
                 error = s(R.string.sso_failed, name) + (api.lastSsoError?.takeIf { it.isNotBlank() }?.let { " " + s(R.string.google_detail, it.take(160)) } ?: "")
             }
@@ -348,6 +388,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
                     s(R.string.login_err_unverified)
                 }
                 body.contains("invalid_credentials") -> s(R.string.login_err_credentials)
+                body.contains("account_suspended") -> s(R.string.account_suspended)
                 else -> s(R.string.login_err_generic, if (body.isBlank()) s(R.string.net_generic) else s(R.string.google_detail, body.take(160)))
             }
             return
@@ -584,6 +625,7 @@ fun AppRoot() {
         !state.loggedIn && state.pendingPasswordResetEmail != null -> PasswordResetScreen(state)
         !state.loggedIn -> OnboardingScreen(state)
         !state.unlocked -> BiometricGateScreen(state)
+        !state.termsOk -> TermsScreen(state)
         state.needsRecovery -> RestoreScreen(state)
         state.recoveryPhraseToShow != null -> RecoveryPhraseScreen(state, state.recoveryPhraseToShow!!)
         state.currentVaultId == null -> GroupsScreen(state)

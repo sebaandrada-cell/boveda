@@ -59,6 +59,15 @@ export const sendCode = (kind, email, code, lang) =>
 export const sendAccountExists = (email, lang) =>
   send(email, accountExistsMessage(lang), lang, "aviso de cuenta existente");
 
+// Aviso de denuncia para quien lleva Bóveda (REPORT_EMAIL o, si no está, la cuenta que envía los correos).
+// Lleva identificadores, no correos: los datos de las cuentas se miran con src/moderate.js.
+export function sendReport(r) {
+  const to = process.env.REPORT_EMAIL || process.env.SMTP_USER || "consola";
+  const text = [`Denuncia ${r.id}`, `Motivo: ${r.reason}`, `Denunciado: ${r.target}`, `Denuncia: ${r.reporter}`,
+    `Grupo: ${r.vaultId}`, `Foto: ${r.itemId || "(se denuncia a la persona)"}`, "", r.details || "(sin comentario)"].join("\n");
+  return send(to, { subject: `Denuncia (${r.reason}) — ${BRAND.es}`, text }, "es", `denuncia ${r.id}`);
+}
+
 async function send(email, { subject, text }, lang, devNote) {
   const t = transporter();
   if (!t) {
