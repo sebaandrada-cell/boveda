@@ -68,7 +68,8 @@ toca("Nuevo grupo"); escribe("Nombre del grupo (pareja, familia, equipo…)", "E
 busca("Esperando a que alguien se una…"); foto("03-invitar")
 codigo = next(re.sub(r"\s|-", "", n["text"]) for n in nodos() if re.fullmatch(r"[0-9A-Z]{24}", re.sub(r"\s|-", "", n.get("text") or "")))
 ctl("grupo", codigo=codigo, email=MAIL)
-busca("Hacer foto"); time.sleep(8); foto("04-grupo")
+busca("Anular este código"); time.sleep(6); foto("04-anular")   # la hoja del código sigue abierta al entrar la gente
+sh("input keyevent 4"); time.sleep(1); busca("Hacer foto"); foto("04-grupo")
 ctl("espera"); busca("Dar acceso"); foto("05-dar-acceso")
 toca("Dar acceso"); time.sleep(3)
 
