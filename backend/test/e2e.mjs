@@ -77,7 +77,7 @@ try {
   const ex = (await api("POST", "/auth/verify", { json: { email: "ex@x.com", code: await codeFor("ex@x.com") } })).data;
 
   // --- email ya verificado rechazado; login con contrasena ---
-  assert.equal((await api("POST", "/auth/register", { json: { email: "me@x.com", password: mePass, birthDate: "1990-05-10" } })).status, 409); ok("email ya verificado: rechazado");
+  assert.equal((await api("POST", "/auth/register", { json: { email: "me@x.com", password: mePass, birthDate: "1990-05-10" } })).data.token, undefined); ok("email ya verificado: no crea ni abre nada");
   assert.equal((await api("POST", "/auth/login", { json: { email: "me@x.com", password: "incorrecta" } })).status, 401); ok("login con contrasena incorrecta rechazado");
   const meLogin = (await api("POST", "/auth/login", { json: { email: "me@x.com", password: mePass } })).data;
   assert.ok(meLogin.token); ok("login correcto devuelve tokens");

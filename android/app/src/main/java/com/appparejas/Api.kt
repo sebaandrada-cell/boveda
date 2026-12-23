@@ -42,7 +42,7 @@ class Api(
     data class VaultResponse(val me: String?, val vault: Vault?, val members: List<String>, val items: List<Item>, val alerts: List<String>,
                              val memberNames: List<Member> = emptyList(), val myName: String? = null,
                              val events: List<Event> = emptyList())
-    /** Alguien salió del grupo: kind = "removed" (lo sacó [by]) o "left" (se fue). */
+    /** Alguien entró o salió del grupo: kind = "joined", "removed" (lo sacó [by]) o "left" (se fue). */
     data class Event(val kind: String, val by: String, val userId: String, val name: String?, val at: Double)
     /** Mi DEK sellada (null si aún no me la dieron) y la versión vigente de la clave del grupo. */
     data class MyKey(val wrappedDek: String?, val keyVersion: Int, val rekeyNeeded: Boolean)
@@ -99,7 +99,7 @@ class Api(
         if (text.isEmpty()) JSONObject() else JSONObject(text)
     }
 
-    private suspend fun rawPostBytes(path: String, data: ByteArray, mime: String, keyVersion: Int): Int = withContext(Dispatchers.IO) {
+    private suspend fun rawPostBytes(path: String, data: ByteArray, mime: String, keyVersion: Int): Pair<Int, String> = withContext(Dispatchers.IO) {
         val c = open(path, "POST")
         c.setRequestProperty("Content-Type", "application/octet-stream")
         c.setRequestProperty("X-Mime", mime)
@@ -107,7 +107,7 @@ class Api(
         c.doOutput = true
         c.outputStream.use { it.write(data) }
         if (c.responseCode == 401) throw HttpError(401, "unauthorized")
-        c.responseCode
+        c.responseCode to String(readBody(c))
     }
 
     private suspend fun rawGetBytes(path: String): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
@@ -355,11 +355,11 @@ class Api(
         val members = o.optJSONArray("members")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         val items = VaultParser.items(o)
         val alerts = o.optJSONArray("alerts")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("userId") } } ?: emptyList()
-        VaultResponse(me, v, members, items, alerts, VaultParser.memberNames(o), VaultParser.myName(o), VaultParser.events(o))
+        VaultResponse(me, v, members, items, alerts, VaultParser.memberNames(o), VaultParser.myName(o), VaultParser.events(o) + VaultParser.events(o, "joins"))
     }
 
-    /** Sube una foto ya cifrada con la DEK de [keyVersion]. Devuelve el HTTP (409 = la clave cambió). */
-    suspend fun upload(vid: String?, blob: ByteArray, keyVersion: Int): Int =
+    /** Sube una foto ya cifrada con la DEK de [keyVersion]. Devuelve el HTTP y el cuerpo (ver [Upload]). */
+    suspend fun upload(vid: String?, blob: ByteArray, keyVersion: Int): Pair<Int, String> =
         withRefresh { rawPostBytes(vp("/vault/items", vid), blob, "image/jpeg", keyVersion) }
     suspend fun confirm(vid: String?, id: String) { withRefresh { rawPostJson(vp("/vault/items/$id/confirm", vid), JSONObject()) } }
     suspend fun content(vid: String?, id: String): ByteArray? = withRefresh {

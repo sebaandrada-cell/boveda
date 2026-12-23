@@ -25,7 +25,7 @@ import { randomId } from "./crypto.js";
 import {
   signAccess, verifyAccess, newRefreshToken, hashRefresh, REFRESH_TTL,
 } from "./jwt.js";
-import { sendVerificationCode, smtpConfigured } from "./mailer.js";
+import { sendCode, sendAccountExists, smtpConfigured } from "./mailer.js";
 import { pickLang } from "./lang.js";
 import { verifyIdToken, audienceFor } from "./sso.js";
 import { limit, byEmail, byUser, sameSecret, bodyGuard } from "./ratelimit.js";
@@ -85,13 +85,14 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 // Autenticación: por IP y también por email, para frenar fuerza bruta repartida entre IPs.
 app.use("/auth/login", limit({ name: "login-ip", windowMs: 15 * MIN, max: 10 }),
                        limit({ name: "login-email", windowMs: 15 * MIN, max: 10, key: byEmail }));
-app.use("/auth/register", limit({ name: "register", windowMs: HOUR, max: 5 }));
+app.use("/auth/register", limit({ name: "register", windowMs: HOUR, max: 5 }),
+                          limit({ name: "register-email", windowMs: HOUR, max: 5, key: byEmail }));
 // Códigos de 6 dígitos: sin límite se adivinan; con estos topes no.
-for (const p of ["/auth/verify", "/auth/password/reset-confirm"])
+for (const p of ["/auth/verify", "/auth/password/reset-confirm", "/auth/delete-confirm"])
   app.use(p, limit({ name: p + "-ip", windowMs: 15 * MIN, max: 10 }),
              limit({ name: p + "-email", windowMs: 15 * MIN, max: 5, key: byEmail }));
 // Rutas que envían correo: evitan usar el servidor para inundar un buzón ajeno.
-for (const p of ["/auth/resend", "/auth/password/reset-request"])
+for (const p of ["/auth/resend", "/auth/password/reset-request", "/auth/delete-request"])
   app.use(p, limit({ name: p + "-ip", windowMs: HOUR, max: 10 }),
              limit({ name: p + "-email", windowMs: HOUR, max: 3, key: byEmail }));
 app.use("/auth/sso", limit({ name: "sso", windowMs: 15 * MIN, max: 20 }));
@@ -130,6 +131,15 @@ app.get("/cookies-en", (req, res) => {
 app.get("/cookies", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "public", "cookies.html"));
 });
+
+// Borrar la cuenta desde la web, sin tener la app instalada (Google Play exige un enlace así).
+// La página solo carga lo suyo y no se puede incrustar en otra.
+for (const [route, file] of [["/borrar-cuenta", "borrar-cuenta.html"], ["/delete-account", "delete-account.html"], ["/delete-account.js", "delete-account.js"]])
+  app.get(route, (_req, res) => {
+    res.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.set("Referrer-Policy", "no-referrer");
+    res.sendFile(path.join(__dirname, "..", "public", file));
+  });
 
 const now = () => Date.now();
 
@@ -331,6 +341,21 @@ function ageFromDOB(dob) {
   return age;
 }
 
+// Los correos se guardan en minúsculas. Las cuentas antiguas pueden tener mayúsculas: se encuentran igual, y si
+// hubiera dos que solo se distinguen en eso, gana la que coincide exactamente y después la verificada.
+// Los correos se mandan siempre a la dirección guardada (user.email), nunca a la que llega en la petición.
+const normEmail = (e) => String(e || "").trim().toLowerCase();
+function userByEmail(raw) {
+  const exact = String(raw || "").trim(), norm = normEmail(raw);
+  if (!norm) return undefined;
+  return db.prepare(`SELECT * FROM users WHERE email = ? OR lower(email) = ?
+                     ORDER BY (email = ?) DESC, email_verified DESC, created_at LIMIT 1`).get(exact, norm, exact);
+}
+// Hash de relleno: con un correo sin cuenta se hace el mismo trabajo que con uno que sí la tiene.
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString("hex"));
+// Correos de fondo: la respuesta no espera al envío, para que el tiempo no diga si el correo tiene cuenta.
+const mailLater = (user, p) => { p.catch(e => console.error(`✗ Correo no enviado (cuenta ${user.id}): ${e.message}`)); };
+
 function newVerifyCode() { return String(crypto.randomInt(100000, 1000000)); } // 6 dígitos (CSPRNG)
 const VERIFY_TTL_MS = 15 * 60 * 1000;
 
@@ -338,7 +363,8 @@ const VERIFY_TTL_MS = 15 * 60 * 1000;
 app.post("/auth/register", wrap(async (req, res) => {
   // wrappedPrivateKeyPw / pwSalt (apps antiguas) se ignoran a propósito: la clave privada envuelta con la
   // contraseña permitía que quien controle el servidor la abriera al ver la contraseña en el login.
-  const { email, password, birthDate, publicKey, name } = req.body || {};
+  const { password, birthDate, publicKey, name } = req.body || {};
+  const email = normEmail(req.body?.email);
   const displayName = cleanName(name);
   if (!email) return res.status(400).json({ error: "email_required" });
   if (!password || String(password).length < 8) return res.status(400).json({ error: "weak_password", hint: "mínimo 8 caracteres" });
@@ -347,9 +373,15 @@ app.post("/auth/register", wrap(async (req, res) => {
   if (age < 18) return res.status(403).json({ error: "underage", hint: "el servicio es solo para mayores de 18" });
 
   const code = newVerifyCode(), expires = now() + VERIFY_TTL_MS;
-  const existing = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  let owner = null;
+  const existing = userByEmail(req.body?.email);
   if (existing) {
-    if (existing.email_verified) return res.status(409).json({ error: "email_taken", hint: "iniciá sesión con tu contraseña" });
+    // Ya hay cuenta: se responde igual que en un registro nuevo y se avisa al dueño por correo.
+    if (existing.email_verified) {
+      verifyPassword(password, DUMMY_HASH);
+      mailLater(existing, sendAccountExists(existing.email, pickLang(req)));
+      return res.json({ needsVerification: true, email });
+    }
     // Cuenta sin verificar: solo puede cambiar sus datos quien conoce la contraseña del registro
     // pendiente (el mismo usuario que reinstala o reintenta). Con otra contraseña no se sabe quién es el
     // dueño del correo: se anula el registro pendiente (credenciales y código) y nadie puede registrar
@@ -365,18 +397,16 @@ app.post("/auth/register", wrap(async (req, res) => {
     db.prepare(`UPDATE users SET password_hash=?, public_key=?, wrapped_private_key_pw=?, pw_salt=?,
                 verify_code=?, verify_expires=?, display_name=? WHERE id=?`)
       .run(hashPassword(password), publicKey || null, null, null, code, expires, displayName, existing.id);
+    owner = existing;
   } else {
     const id = randomId();
     db.prepare(`INSERT INTO users (id,email,password_hash,public_key,age_verified,age_method,
                 wrapped_private_key_pw,pw_salt,email_verified,verify_code,verify_expires,created_at,display_name)
                 VALUES (?,?,?,?,1,'self_dob',?,?,0,?,?,?,?)`)
       .run(id, email, hashPassword(password), publicKey || null, null, null, code, expires, now(), displayName);
+    owner = { id, email };
   }
-  try {
-    await sendVerificationCode(email, code, pickLang(req));
-  } catch (e) {
-    console.error(`✗ Email de verificación falló para ${email}: ${e.message}`);
-  }
+  mailLater(owner, sendCode("verify", owner.email, code, pickLang(req)));
   // El código nunca vuelve en la respuesta HTTP, ni siquiera si el correo falla: pedirlo no
   // debe bastar para tomar una cuenta ajena (issue #5). Sin SMTP, mailer.js lo imprime en consola.
   res.json({ needsVerification: true, email });
@@ -392,31 +422,25 @@ function registrationConflict(req) {
 // Verificar el email con el código → marca verificado y emite tokens.
 app.post("/auth/verify", (req, res) => {
   const { email, code } = req.body || {};
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
-  if (!user) return res.status(404).json({ error: "user_not_found" });
-  if (user.email_verified) return res.json({ userId: user.id, alreadyVerified: true });
-  // Registro anulado por conflicto (sin contraseña): no se verifica una cuenta sin credenciales.
-  if (!user.password_hash || !user.verify_code || user.verify_code !== String(code || "").trim())
+  const user = userByEmail(email);
+  // La misma respuesta sin cuenta, con la cuenta ya verificada o con un registro anulado por conflicto
+  // (sin contraseña no se verifica nada).
+  if (!user || user.email_verified || !user.password_hash || !user.verify_code || user.verify_code !== String(code || "").trim())
     return res.status(400).json({ error: "invalid_code" });
   if (!user.verify_expires || user.verify_expires < now())
-    return res.status(400).json({ error: "expired_code", hint: "pedí un código nuevo" });
+    return res.status(400).json({ error: "expired_code", hint: "pide un código nuevo" });
   db.prepare("UPDATE users SET email_verified=1, verify_code=NULL, verify_expires=NULL WHERE id=?").run(user.id);
   res.json({ userId: user.id, ...issueTokens(user.id) });
 });
 
 // Reenviar el código de verificación.
 app.post("/auth/resend", wrap(async (req, res) => {
-  const { email } = req.body || {};
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  const user = userByEmail(req.body?.email);
   // Sin contraseña = registro anulado por conflicto: no hay nada que verificar.
   if (!user || user.email_verified || !user.password_hash) return res.json({ ok: true }); // no revelar si existe
   const code = newVerifyCode();
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
-  try {
-    await sendVerificationCode(email, code, pickLang(req));
-  } catch (e) {
-    console.error(`✗ Reenvío de código falló para ${email}: ${e.message}`);
-  }
+  mailLater(user, sendCode("verify", user.email, code, pickLang(req)));
   res.json({ ok: true });
 }));
 
@@ -435,7 +459,7 @@ app.post("/auth/sso", wrap(async (req, res) => {
   // Sin email verificado por el proveedor no se crea ni se abre ninguna cuenta con ese email.
   if (!info.emailVerified) return res.status(403).json({ error: "email_not_verified", hint: "el proveedor no verificó el email" });
 
-  let user = db.prepare("SELECT * FROM users WHERE email = ?").get(info.email);
+  let user = userByEmail(info.email);
   if (!user) {
     const age = ageFromDOB(birthDate);
     if (age === null) return res.status(400).json({ error: "birth_date_required", hint: "edad 18+ obligatoria" });
@@ -443,7 +467,7 @@ app.post("/auth/sso", wrap(async (req, res) => {
     const id = randomId();
     // SSO: sin contraseña. Email ya verificado por el proveedor. Edad confirmada por DOB.
     db.prepare(`INSERT INTO users (id,email,public_key,email_verified,age_verified,age_method,created_at)
-                VALUES (?,?,?,1,1,?, ?)`).run(id, info.email, publicKey || null, "self_dob+" + provider, now());
+                VALUES (?,?,?,1,1,?, ?)`).run(id, normEmail(info.email), publicKey || null, "self_dob+" + provider, now());
     user = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
   } else if (!user.email_verified) {
     // Fila sin verificar de un registro con contraseña. El proveedor acaba de probar que este cliente
@@ -464,10 +488,10 @@ app.post("/auth/sso", wrap(async (req, res) => {
 // autenticar, nunca para abrir claves. En un dispositivo nuevo la clave se recupera con la frase.
 app.post("/auth/login", (req, res) => {
   const { email, password } = req.body || {};
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
-  if (!user || !user.password_hash || !verifyPassword(password || "", user.password_hash))
+  const user = userByEmail(email);
+  if (!verifyPassword(password || "", user?.password_hash || DUMMY_HASH) || !user?.password_hash)
     return res.status(401).json({ error: "invalid_credentials" });
-  if (!user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verificá tu email primero" });
+  if (!user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verifica tu correo primero" });
   res.json({
     userId: user.id,
     publicKey: user.public_key,
@@ -478,19 +502,14 @@ app.post("/auth/login", (req, res) => {
 // --- Password Recovery ---
 // Paso 1: Pedir código para resetear contraseña
 app.post("/auth/password/reset-request", wrap(async (req, res) => {
-  const { email } = req.body || {};
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  const user = userByEmail(req.body?.email);
   if (!user) return res.json({ ok: true }); // No revelar si el usuario existe o no
 
   const code = newVerifyCode();
   const expires = now() + VERIFY_TTL_MS;
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, expires, user.id);
 
-  try {
-    await sendVerificationCode(email, code, pickLang(req));
-  } catch (e) {
-    console.error(`✗ Email de recuperación falló para ${email}: ${e.message}`);
-  }
+  mailLater(user, sendCode("reset", user.email, code, pickLang(req)));
   // Si el email no salió, el código no se devuelve (issue #5).
   res.json({ ok: true });
 }));
@@ -501,7 +520,7 @@ app.post("/auth/password/reset-confirm", (req, res) => {
   if (!newPassword || String(newPassword).length < 8)
     return res.status(400).json({ error: "weak_password", hint: "mínimo 8 caracteres" });
 
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email || "");
+  const user = userByEmail(email);
   if (!user || !user.verify_code || user.verify_code !== String(code || "").trim())
     return res.status(400).json({ error: "invalid_code" });
   if (!user.verify_expires || user.verify_expires < now())
@@ -563,8 +582,7 @@ app.post("/auth/logout", (req, res) => {
 
 // Borrar la PROPIA cuenta y todo su rastro. Requiere estar autenticado.
 // Sale de todos sus grupos; si un grupo queda vacío, se borra entero (items + blobs = crypto-shred).
-app.post("/auth/delete-account", auth, (req, res) => {
-  const uid = req.user.id;
+function deleteUser(uid) {
   const myVaults = db.prepare("SELECT vault_id FROM vault_members WHERE user_id = ?").all(uid).map(r => r.vault_id);
   // Como salir de cada grupo, borrando sus fotos: los que quedan rotan la clave del grupo.
   for (const vid of myVaults) dropMember(vid, uid, uid, "left", true);
@@ -572,7 +590,32 @@ app.post("/auth/delete-account", auth, (req, res) => {
   db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM invites WHERE inviter = ?").run(uid);
+  db.prepare("UPDATE vault_events SET target_name = NULL WHERE target = ?").run(uid);   // los avisos quedan sin su nombre
   db.prepare("DELETE FROM users WHERE id = ?").run(uid);
+}
+app.post("/auth/delete-account", auth, (req, res) => {
+  deleteUser(req.user.id);
+  res.json({ ok: true });
+});
+
+// Lo mismo desde la web (/borrar-cuenta), para quien ya no tiene la app: un código al correo de la cuenta y
+// confirmar. Quien lee ese buzón ya podía cambiar la contraseña y borrar la cuenta desde la app. El código va
+// aparte del de verificar y del de la contraseña: uno pedido para otra cosa no sirve para borrar.
+app.post("/auth/delete-request", (req, res) => {
+  const user = userByEmail(req.body?.email);
+  if (user) {
+    const code = newVerifyCode();
+    db.prepare("UPDATE users SET delete_code=?, delete_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
+    mailLater(user, sendCode("delete", user.email, code, pickLang(req)));
+  }
+  res.json({ ok: true }); // no revelar si existe
+});
+app.post("/auth/delete-confirm", (req, res) => {
+  const { email, code } = req.body || {};
+  const user = userByEmail(email);
+  if (!user || !user.delete_code || user.delete_code !== String(code || "").trim() || !(user.delete_expires > now()))
+    return res.status(400).json({ error: "invalid_code" });
+  deleteUser(user.id);
   res.json({ ok: true });
 });
 
@@ -656,6 +699,8 @@ app.post("/pair/accept", auth, pairPerUser, (req, res) => {
   if (members.length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });
   if (vaultCountOf(req.user.id) >= MAX_VAULTS) return res.status(409).json({ error: "max_vaults" });
   db.prepare("INSERT INTO vault_members (vault_id,user_id) VALUES (?,?)").run(inv.vault_id, req.user.id);
+  db.prepare("INSERT INTO vault_events (vault_id,kind,actor,target,target_name,created_at) VALUES (?,?,?,?,?,?)")
+    .run(inv.vault_id, "joined", req.user.id, req.user.id, req.user.display_name ?? null, now());
   res.json({ vaultId: inv.vault_id });
 });
 
@@ -840,6 +885,11 @@ app.get("/vault", auth, (req, res) => {
   // Avisos de captura de los ultimos 2 minutos (para mostrar a todo el grupo).
   const alerts = db.prepare("SELECT user_id, created_at FROM screenshot_alerts WHERE vault_id = ? AND created_at > ? ORDER BY created_at DESC")
     .all(v.id, now() - 120000).map(a => ({ userId: a.user_id, at: a.created_at }));
+  // Quién entró, salió o fue sacado, últimos 7 días (lo más reciente primero).
+  const recent = (cond) => db.prepare(`SELECT kind, actor, target, target_name, created_at FROM vault_events
+                                       WHERE vault_id = ? AND created_at > ? AND ${cond} ORDER BY created_at DESC LIMIT 10`)
+    .all(v.id, now() - 7 * 24 * HOUR)
+    .map(e => ({ kind: e.kind, by: e.actor, userId: e.target, name: e.target_name, at: e.created_at }));
   res.json({
     me: req.user.id,
     vault: { id: v.id, name: v.name, status: v.status, destroyAt: v.destroy_at, destroyedBy: v.destroyed_by,
@@ -852,11 +902,9 @@ app.get("/vault", auth, (req, res) => {
     })),
     myName: db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null,
     items, alerts,
-    // Quién sacó a quién o quién salió, últimos 7 días (lo más reciente primero).
-    events: db.prepare(`SELECT kind, actor, target, target_name, created_at FROM vault_events
-                        WHERE vault_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 10`)
-      .all(v.id, now() - 7 * 24 * HOUR)
-      .map(e => ({ kind: e.kind, by: e.actor, userId: e.target, name: e.target_name, at: e.created_at })),
+    // Las entradas van aparte: las apps hasta la 0.22.0 pintan como «salió» cualquier evento que no conocen.
+    events: recent("kind <> 'joined'"),
+    joins: recent("kind = 'joined'"),
   });
 });
 
@@ -1019,7 +1067,13 @@ app.post("/vault/destroy/cancel", auth, (req, res) => {
   res.json({ status: "active" });
 });
 
-app.get("/health", (_req, res) => res.json({ ok: true }));
+// backup: "ok" si la última copia completa tiene menos de 36 h, "old" si no, y sin campo si aún no hay marca
+// (la pone deploy/backup.sh al terminar bien).
+const BACKUP_MARK = path.join(path.dirname(process.env.DB_PATH || "."), "backup-ok");
+app.get("/health", (_req, res) => {
+  const at = fs.statSync(BACKUP_MARK, { throwIfNoEntry: false })?.mtimeMs;
+  res.json({ ok: true, backup: at === undefined ? undefined : now() - at < 36 * HOUR ? "ok" : "old" });
+});
 
 // --- Admin: borrar TODOS los usuarios y sus datos (reset de pruebas). ---
 // Protegido por ADMIN_TOKEN (definilo en el .env). Llamada:

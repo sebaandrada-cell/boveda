@@ -93,7 +93,7 @@ try {
   const vm = await post("/auth/verify", { email: "mismo@x.com", code: await codeFor("mismo@x.com") });
   t("…y verifica", vm.status === 200);
   const tomado = await reg("mismo@x.com", "Otra12345", "PUB_X");
-  t("una cuenta ya verificada sigue respondiendo email_taken", tomado.status === 409 && tomado.data.error === "email_taken");
+  t("sobre una cuenta ya verificada no cambia nada ni se delata", tomado.status === 200 && row("mismo@x.com").public_key === "PUB_NUEVA");
   const conflictoEn = await reg("en@x.com", "x".repeat(8), "P").then(() => reg("en@x.com", "y".repeat(8), "Q", { lang: "en" }));
   t("el aviso de conflicto sale en inglés si se pide", /Wait 15 minutes/.test(conflictoEn.data.hint));
 

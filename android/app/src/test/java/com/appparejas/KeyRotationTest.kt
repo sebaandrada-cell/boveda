@@ -74,4 +74,21 @@ class KeyRotationTest {
         assertNull(GroupEvents.latest(listOf(old), 2 * day))
         assertNull(GroupEvents.latest(emptyList(), 0))
     }
+
+    @Test fun showsWhoJoinedToEveryoneElse() {
+        val o = JSONObject("""{"events":[],"joins":[{"kind":"joined","by":"b","userId":"b","name":null,"at":1000}]}""")
+        val joins = VaultParser.events(o, "joins")
+        assertEquals("b", GroupEvents.latest(joins, 2000, "a")?.userId)
+        assertNull(GroupEvents.latest(joins, 2000, "b"))
+        assertEquals(emptyList<Api.Event>(), VaultParser.events(JSONObject("{}"), "joins"))
+    }
+
+    @Test fun explainsWhyAPhotoWasNotUploaded() {
+        assertEquals(UploadResult.OK, Upload.result(200, ""))
+        assertEquals(UploadResult.KEY_CHANGED, Upload.result(409, """{"error":"stale_key"}"""))
+        assertEquals(UploadResult.GROUP_FULL, Upload.result(409, """{"error":"vault_items_limit"}"""))
+        assertEquals(UploadResult.TOO_BIG, Upload.result(413, ""))
+        assertEquals(UploadResult.TOO_MANY, Upload.result(429, ""))
+        assertEquals(UploadResult.FAILED, Upload.result(500, ""))
+    }
 }

@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --experimental-sqlite src/server.js",
-    "test": "node --experimental-sqlite test/e2e.mjs && node --experimental-sqlite test/webcrypto.mjs && node --experimental-sqlite test/webflow.mjs && node --experimental-sqlite test/scoping.mjs && node --experimental-sqlite test/sso.mjs && node --experimental-sqlite test/names.mjs && node --experimental-sqlite test/invitekey.mjs && node --experimental-sqlite test/ratelimit.mjs && node --experimental-sqlite test/lang.mjs && node --experimental-sqlite test/webprod.mjs && node --experimental-sqlite test/sweeper.mjs && node --experimental-sqlite test/nodevcode.mjs && node --experimental-sqlite test/members.mjs && node --experimental-sqlite test/registro.mjs && node --experimental-sqlite test/borrado.mjs"
+    "test": "node --experimental-sqlite test/e2e.mjs && node --experimental-sqlite test/webcrypto.mjs && node --experimental-sqlite test/webflow.mjs && node --experimental-sqlite test/scoping.mjs && node --experimental-sqlite test/sso.mjs && node --experimental-sqlite test/names.mjs && node --experimental-sqlite test/invitekey.mjs && node --experimental-sqlite test/ratelimit.mjs && node --experimental-sqlite test/lang.mjs && node --experimental-sqlite test/webprod.mjs && node --experimental-sqlite test/sweeper.mjs && node --experimental-sqlite test/nodevcode.mjs && node --experimental-sqlite test/members.mjs && node --experimental-sqlite test/registro.mjs && node --experimental-sqlite test/borrado.mjs && node --experimental-sqlite test/cuenta.mjs"
   },
   "engines": {
     "node": ">=22.5.0"

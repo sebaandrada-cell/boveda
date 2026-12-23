@@ -56,6 +56,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Ui.kt — Compose screens for the main flow and a minimal state-based ViewModel.
@@ -108,6 +110,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun refresh() {
         if (!loggedIn || needsRecovery) return
         try {
+            if (!identityChecked) syncIdentity()
+            if (needsRecovery) return
             vaults = api.listVaults()
             val id = currentVaultId
             if (id == null || vaults.none { it.id == id }) {
@@ -134,7 +138,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     private fun resetSession() {
         forgetKeys(); plainCache.clear(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
-        needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null
+        needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
         error = null; info = null
     }
 
@@ -150,10 +154,19 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun createGroup(name: String) {
         try {
             val (vid, code) = api.createVault(name)
-            currentVaultId = vid
             val newDek = Crypto.newDEK()
-            myUserId?.let { api.postVaultKey(vid, it, Crypto.seal(newDek, Crypto.myPublicKeyB64(store)), 0) }
+            try {
+                // Con la sesión ya iniciada al abrir la app, myUserId no se sabe hasta entrar en un grupo.
+                val me = myUserId ?: checkNotNull(api.vault(vid).me)
+                myUserId = me
+                api.postVaultKey(vid, me, Crypto.seal(newDek, Crypto.myPublicKeyB64(store)), 0)
+            } catch (e: Exception) {
+                // Sin la clave guardada, las fotos del grupo se perderían al cerrarlo: no se deja a medias.
+                runCatching { api.leaveVault(vid, true) }
+                throw e
+            }
             dek = newDek; dekVersion = 0; olderKeys.clear()
+            currentVaultId = vid
             inviteCode = fullInviteCode(vid, code, newDek)
             refresh()
         } catch (e: Exception) { error = s(R.string.err_create_group, networkMessage(ctx, e)) }
@@ -269,8 +282,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         val email = pendingVerifyEmail ?: return
         if (api.verify(email, code.trim())) {
             pendingVerifyEmail = null; error = null; info = null
-            myUserId = api.myUserId; loggedIn = store.access != null; unlocked = true
-            syncIdentity(); refresh()
+            myUserId = api.myUserId; unlocked = true; loggedIn = store.access != null
+            // Lo que falta (la clave de la cuenta y el código de recuperación) lo hace refresh() desde AppRoot: esta
+            // pantalla se cierra al cambiar loggedIn y cancelaría lo que se lanzara aquí.
         } else {
             info = null; error = s(R.string.err_code_invalid)
         }
@@ -309,7 +323,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun ssoLogin(provider: String, idToken: String, birthDate: String? = null) {
         val pub = Crypto.myPublicKeyB64(store)
         when (api.sso(provider, idToken, pub, birthDate)) {
-            "ok" -> { myUserId = api.myUserId; loggedIn = store.access != null; unlocked = true; pendingSso = null; ssoNeedsBirthdate = false; syncIdentity(); refresh() }
+            "ok" -> { myUserId = api.myUserId; unlocked = true; pendingSso = null; ssoNeedsBirthdate = false; loggedIn = store.access != null }
             "birthdate" -> { pendingSso = provider to idToken; ssoNeedsBirthdate = true }
             else -> {
                 val name = provider.replaceFirstChar { it.uppercase() }
@@ -339,9 +353,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             return
         }
         // La contraseña no abre ninguna clave. Si este móvil no tiene la clave privada de la cuenta,
-        // syncIdentity lo detecta y pide la frase de recuperación.
+        // syncIdentity (desde refresh, en AppRoot) lo detecta y pide la frase de recuperación.
         myUserId = api.myUserId; loggedIn = store.access != null
-        syncIdentity(); refresh()
     }
 
     suspend fun requestPasswordReset(email: String) {
@@ -385,24 +398,29 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     suspend fun undoDeletes() { runCatching { api.cancelClear(currentVaultId) }; notice = s(R.string.deletion_cancelled); refresh() }
 
+    // false hasta que syncIdentity termina bien. Mientras tanto, cada refresh() lo reintenta.
+    private var identityChecked = false
+    private val identityLock = Mutex()   // dos a la vez crearían dos códigos y solo valdría uno
+
     /**
-     * Comprueba la clave de este teléfono con la de la cuenta. Se llama al entrar y al abrir la app: si se
-     * cerró a medias, vuelve a pedir o a enseñar el código de recuperación.
+     * Comprueba la clave de este teléfono con la de la cuenta, al entrar y al abrir la app: si se cerró a
+     * medias, vuelve a pedir o a enseñar el código de recuperación.
      */
-    suspend fun syncIdentity() {
-        if (!loggedIn) return
+    private suspend fun syncIdentity() { identityLock.withLock {
+        if (!loggedIn || identityChecked) return
         val rec = runCatching { api.getRecovery() }.getOrNull() ?: return
         cachedWrappedPrivateKey = rec.wrappedPrivateKey
         val myPub = Crypto.myPublicKeyB64(store)
-        if (rec.publicKey != null && rec.publicKey != myPub) { needsRecovery = true; return }
+        if (rec.publicKey != null && rec.publicKey != myPub) { needsRecovery = true; identityChecked = true; return }
         val pending = store.pendingRecovery?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
         val opens = pending != null && rec.wrappedPrivateKey != null && Crypto.opensRecovery(rec.wrappedPrivateKey, pending)
         when (RecoveryCode.next(rec.wrappedPrivateKey != null, opens)) {
-            RecoveryStep.CREATE -> createRecoveryCode()   // si falla, se reintenta al abrir la app
+            RecoveryStep.CREATE -> if (!createRecoveryCode()) return   // se reintenta en el próximo refresh
             RecoveryStep.SHOW_PENDING -> recoveryPhraseToShow = store.pendingRecovery
             RecoveryStep.NOTHING -> {}
         }
-    }
+        identityChecked = true
+    } }
 
     /** Crea un código, lo guarda en el teléfono y sube la copia. Solo se enseña si el servidor la aceptó. */
     private suspend fun createRecoveryCode(): Boolean {
@@ -450,9 +468,14 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             }
         }
         if (dek == null) { pendingMembers = emptyList(); return }
+        var members = runCatching { api.getMembers(vid) }.getOrNull() ?: return
+        // Tengo la clave en memoria pero el servidor no guarda mi copia (falló al crear el grupo o al entrar): la
+        // subo ahora. Sin ella, al cerrar el grupo perdería sus fotos.
+        val mine = members.firstOrNull { it.userId == myUserId }
+        if (mine != null && !mine.hasKey)
+            runCatching { api.postVaultKey(vid, mine.userId, Crypto.seal(dek!!, Crypto.myPublicKeyB64(store)), dekVersion) }
         // Alguien salió: rotar antes de nada, para que lo nuevo no se cifre con una clave que esa persona tiene.
-        if (v.rekeyNeeded) rotateKey()
-        val members = runCatching { api.getMembers(vid) }.getOrNull() ?: return
+        if (v.rekeyNeeded) { rotateKey(); members = runCatching { api.getMembers(vid) }.getOrNull() ?: return }
         pendingMembers = KeyShare.recipients(myUserId, members.map { KeyCandidate(it.userId, it.hasKey, it.publicKey != null) })
     }
 
@@ -506,8 +529,16 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         if (dek == null) { error = s(R.string.waiting_key_short); return }
         if (vault?.rekeyNeeded == true && !rotateKey()) { refresh() }
         val d = dek ?: run { error = s(R.string.key_changed_retry); return }
-        val code = api.upload(currentVaultId, Crypto.encryptPhoto(d, jpeg), dekVersion)
-        if (code == 409) { forgetKeys(); error = s(R.string.key_changed_retry) }
+        val (code, body) = try { api.upload(currentVaultId, Crypto.encryptPhoto(d, jpeg), dekVersion) }
+            catch (e: Exception) { error = s(R.string.upload_failed); refresh(); return }
+        when (Upload.result(code, body)) {
+            UploadResult.OK -> {}
+            UploadResult.KEY_CHANGED -> { forgetKeys(); error = s(R.string.key_changed_retry) }
+            UploadResult.GROUP_FULL -> error = s(R.string.upload_group_full)
+            UploadResult.TOO_MANY -> error = s(R.string.upload_too_many)
+            UploadResult.TOO_BIG -> error = s(R.string.upload_too_big)
+            UploadResult.FAILED -> error = s(R.string.upload_failed)
+        }
         refresh()
     }
     suspend fun confirm(id: String) { runCatching { api.confirm(currentVaultId, id) }; refresh() }
@@ -533,8 +564,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 fun AppRoot() {
     val context = LocalContext.current
     val state = remember { AppState(TokenStore(context), context.applicationContext) }
-    LaunchedEffect(state.loggedIn) { state.refresh() }
-    LaunchedEffect(Unit) { state.syncIdentity() }   // solo al abrir la app con la sesión ya iniciada
+    LaunchedEffect(state.loggedIn) { state.refresh() }   // al abrir la app y al entrar; aquí nadie lo cancela
     DisposableEffect(Unit) {
         val lifecycle = (context as? FragmentActivity)?.lifecycle
         val observer = LifecycleEventObserver { _, event ->

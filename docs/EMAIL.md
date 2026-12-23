@@ -37,7 +37,7 @@ Reiniciá el backend después de configurar. Con SMTP activo, el código viaja s
 
 ## Endpoints
 
-- `POST /auth/register` → crea la cuenta y envía el código. Devuelve `{ needsVerification: true, email }`. El código nunca va en la respuesta.
+- `POST /auth/register` → crea la cuenta y envía el código. Si el correo ya tiene cuenta responde lo mismo y el dueño recibe un aviso. Devuelve `{ needsVerification: true, email }`. El código nunca va en la respuesta.
 - `POST /auth/verify { email, code }` → activa la cuenta y devuelve los tokens.
 - `POST /auth/resend { email }` → reenvía el código.
 - `POST /auth/login { email, password }` → bloqueado con `403 email_not_verified` si el email no fue verificado.

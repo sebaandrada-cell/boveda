@@ -137,8 +137,9 @@ object VaultParser {
         }
     }
 
-    fun events(o: JSONObject): List<Api.Event> {
-        val a = o.optJSONArray("events") ?: return emptyList()
+    /** [key]: "events" (quién salió) o "joins" (quién entró; los servidores antiguos no lo mandan). */
+    fun events(o: JSONObject, key: String = "events"): List<Api.Event> {
+        val a = o.optJSONArray(key) ?: return emptyList()
         return (0 until a.length()).map { i ->
             val e = a.getJSONObject(i)
             Api.Event(e.getString("kind"), e.getString("by"), e.getString("userId"),
@@ -175,11 +176,25 @@ object KeyRotation {
     }
 }
 
-/** El aviso más reciente de alguien que salió del grupo, si es de las últimas 24 horas. */
+enum class UploadResult { OK, KEY_CHANGED, GROUP_FULL, TOO_MANY, TOO_BIG, FAILED }
+
+/** Qué pasó con una foto subida, según la respuesta del servidor. */
+object Upload {
+    fun result(http: Int, body: String): UploadResult = when {
+        http in 200..299 -> UploadResult.OK
+        http == 409 && body.contains("vault_items_limit") -> UploadResult.GROUP_FULL
+        http == 409 -> UploadResult.KEY_CHANGED
+        http == 413 -> UploadResult.TOO_BIG
+        http == 429 -> UploadResult.TOO_MANY
+        else -> UploadResult.FAILED
+    }
+}
+
+/** El aviso más reciente de alguien que entró o salió del grupo, si es de las últimas 24 horas. */
 object GroupEvents {
     private const val WINDOW_MS = 24L * 60 * 60 * 1000
-    fun latest(events: List<Api.Event>, now: Long): Api.Event? =
-        events.maxByOrNull { it.at }?.takeIf { now - it.at.toLong() < WINDOW_MS }
+    fun latest(events: List<Api.Event>, now: Long, myId: String? = null): Api.Event? =
+        events.filter { it.kind != "joined" || it.userId != myId }.maxByOrNull { it.at }?.takeIf { now - it.at.toLong() < WINDOW_MS }
 }
 
 /** Un miembro del grupo visto desde quien reparte la clave. */

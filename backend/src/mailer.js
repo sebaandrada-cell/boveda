@@ -22,39 +22,52 @@ export function smtpConfigured() { return !!process.env.SMTP_HOST; }
 // Nombre de la app por idioma: «Bóveda» en español y «Our Vault» en inglés.
 export const BRAND = { es: "Bóveda", en: "Our Vault" };
 
-export function verificationMessage(code, lang = "es") {
-  if (lang === "en") {
-    return {
-      subject: `Your verification code — ${BRAND.en}`,
-      text: `Your verification code is: ${code}\n\nIt expires in 15 minutes. If you did not create an account, please ignore this message.`,
-    };
-  }
-  return {
-    subject: `Tu código de verificación — ${BRAND.es}`,
-    text: `Tu código de verificación es: ${code}\n\nVence en 15 minutos. Si no creaste una cuenta, ignorá este mensaje.`,
-  };
+// Un texto por motivo: quien recibe un código que no pidió tiene que saber para qué sirve.
+const CODES = {
+  verify: {
+    es: ["Tu código de verificación", "Tu código para verificar el correo es:", "Si no has creado una cuenta, ignora este mensaje."],
+    en: ["Your verification code", "Your code to verify your email is:", "If you did not create an account, please ignore this message."],
+  },
+  reset: {
+    es: ["Cambiar tu contraseña", "Tu código para cambiar la contraseña es:", "Si no lo has pedido tú, no hagas nada: tu contraseña sigue igual. No le des este código a nadie."],
+    en: ["Change your password", "Your code to change your password is:", "If you did not ask for this, do nothing: your password stays the same. Do not share this code with anyone."],
+  },
+  delete: {
+    es: ["Borrar tu cuenta", "Tu código para BORRAR tu cuenta es:", "Al usarlo se borran para siempre tu cuenta y las fotos que subiste. Si no lo has pedido tú, no hagas nada y no le des este código a nadie."],
+    en: ["Delete your account", "Your code to DELETE your account is:", "Using it permanently deletes your account and the photos you uploaded. If you did not ask for this, do nothing and do not share this code with anyone."],
+  },
+};
+const langOf = (lang) => (lang === "en" ? "en" : "es");
+
+export function codeMessage(kind, code, lang = "es") {
+  const l = langOf(lang), [subject, intro, note] = CODES[kind][l];
+  const ttl = l === "en" ? "It expires in 15 minutes." : "Vence en 15 minutos.";
+  return { subject: `${subject} — ${BRAND[l]}`, text: `${intro} ${code}\n\n${ttl} ${note}` };
 }
 
-export async function sendVerificationCode(email, code, lang = "es") {
+// Alguien intentó registrarse con un correo que ya tiene cuenta. Solo lo sabe el dueño del buzón.
+export function accountExistsMessage(lang = "es") {
+  return langOf(lang) === "en"
+    ? { subject: `You already have an account — ${BRAND.en}`,
+        text: "Someone tried to create an account with this email, but you already have one.\n\nIf it was you, go back and sign in. If you don't remember your password, use “Forgot my password”. If it wasn't you, there is nothing to do: your account has not changed." }
+    : { subject: `Ya tienes una cuenta — ${BRAND.es}`,
+        text: "Alguien ha intentado crear una cuenta con este correo, pero ya tienes una.\n\nSi has sido tú, vuelve atrás e inicia sesión. Si no recuerdas la contraseña, usa «Olvidé mi contraseña». Si no has sido tú, no hace falta que hagas nada: tu cuenta no ha cambiado." };
+}
+
+export const sendCode = (kind, email, code, lang) =>
+  send(email, codeMessage(kind, code, lang), lang, `código (${kind}): ${code}`);
+export const sendAccountExists = (email, lang) =>
+  send(email, accountExistsMessage(lang), lang, "aviso de cuenta existente");
+
+async function send(email, { subject, text }, lang, devNote) {
   const t = transporter();
   if (!t) {
-    console.log(`\n📧 [DEV] Código de verificación para ${email}: ${code}  (configurá SMTP para enviarlo por email)\n`);
+    console.log(`\n📧 [DEV] Para ${email}, ${devNote}  (configura SMTP para enviarlo por email)\n`);
     return;
   }
-  try {
-    const l = lang === "en" ? "en" : "es";
-    const { subject, text } = verificationMessage(code, l);
-    await t.sendMail({
-      from: process.env.SMTP_FROM || `${BRAND[l]} <no-reply@appparejas.local>`,
-      to: email,
-      subject,
-      text,
-    });
-  } catch (e) {
-    // Nunca dejar que un fallo de SMTP (DNS, auth, timeout) tire abajo el servidor.
-    console.error(`✗ No se pudo enviar el email a ${email}: ${e.message}`);
-    const err = new Error("email_send_failed");
-    err.cause = e;
-    throw err;
-  }
+  // Un fallo de SMTP (DNS, auth, timeout) lo recoge quien llama; no tumba el servidor.
+  await t.sendMail({
+    from: process.env.SMTP_FROM || `${BRAND[langOf(lang)]} <no-reply@appparejas.local>`,
+    to: email, subject, text,
+  });
 }
