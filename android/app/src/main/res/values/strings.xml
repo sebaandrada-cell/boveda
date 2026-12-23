@@ -234,6 +234,11 @@
     <string name="member_someone">Someone</string>
     <string name="event_removed">%1$s removed %2$s from the group.</string>
     <string name="event_left">%1$s left the group.</string>
+    <string name="event_joined">%1$s joined the group.</string>
+    <string name="upload_failed">The photo wasn\'t uploaded. Check your connection and try again.</string>
+    <string name="upload_too_big">The photo wasn\'t uploaded because it\'s too large.</string>
+    <string name="upload_too_many">The photo wasn\'t uploaded: you\'ve sent many in a row. Wait a while and try again.</string>
+    <string name="upload_group_full">The photo wasn\'t uploaded: the group has reached its photo limit. Delete some to add more.</string>
     <string name="settings_leave">Leave the group</string>
     <string name="leave_title">Leave this group?</string>
     <string name="leave_text">You stop seeing the group\'s photos. If you are the last one, the group and its photos are deleted. To come back you\'ll need a new code.</string>

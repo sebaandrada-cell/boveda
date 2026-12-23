@@ -186,12 +186,14 @@ fun VaultScreen(state: AppState) {
                 StatusKind.NONE -> {}
             }
             state.error?.let { ErrorText(it, Modifier.padding(horizontal = 16.dp)) }
-            // Quién salió o a quién sacaron (últimas 24 h). Lo ve todo el grupo.
-            GroupEvents.latest(state.events, now)?.let { e ->
+            // Quién entró, salió o fue sacado (últimas 24 h). Lo ve todo el grupo.
+            GroupEvents.latest(state.events, now, state.myUserId)?.let { e ->
                 val gone = e.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.member_someone)
                 val text = if (e.kind == "removed") {
                     val by = if (e.by == state.myUserId) you else Names.of(state.members, e.by, memberLabel)
                     stringResource(R.string.event_removed, by, gone)
+                } else if (e.kind == "joined") {
+                    stringResource(R.string.event_joined, e.name?.takeIf { it.isNotBlank() } ?: Names.of(state.members, e.userId, memberLabel))
                 } else stringResource(R.string.event_left, gone)
                 StatusStrip(text, cs.surfaceVariant, cs.onSurface)
             }

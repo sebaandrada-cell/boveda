@@ -234,6 +234,11 @@
     <string name="member_someone">Alguien</string>
     <string name="event_removed">%1$s sacó a %2$s del grupo.</string>
     <string name="event_left">%1$s salió del grupo.</string>
+    <string name="event_joined">%1$s entró en el grupo.</string>
+    <string name="upload_failed">La foto no se ha subido. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="upload_too_big">La foto no se ha subido porque pesa demasiado.</string>
+    <string name="upload_too_many">La foto no se ha subido: has subido muchas seguidas. Espera un rato e inténtalo otra vez.</string>
+    <string name="upload_group_full">La foto no se ha subido: el grupo ha llegado al máximo de fotos. Borra alguna para añadir más.</string>
     <string name="settings_leave">Salir del grupo</string>
     <string name="leave_title">¿Salir de este grupo?</string>
     <string name="leave_text">Dejas de ver las fotos del grupo. Si eres la última persona, el grupo y sus fotos se borran. Para volver necesitarás un código nuevo.</string>
