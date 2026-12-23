@@ -247,4 +247,13 @@
     <string name="invite_revoke_hint">It stops working right away. Use it if you sent it to the wrong person.</string>
     <string name="invite_revoked">The old code no longer works. This one is new.</string>
     <string name="invite_revoke_failed">Couldn\'t cancel the code. Try again.</string>
+
+    <!-- Código de recuperación y sesión (0.22.0) -->
+    <string name="delete_failed">Your account could not be deleted. Check your connection and try again.</string>
+    <string name="session_closed">You have been signed out. Please sign in again.</string>
+    <string name="restore_no_code">I don\'t have the code</string>
+    <string name="restore_no_code_text">Without the code, this account\'s key can\'t be recovered. If you still have your old phone, create a new code there from the menu. If not, you can delete the account and sign up again with the same email.</string>
+    <string name="recovery_new">New recovery code</string>
+    <string name="recovery_new_text">This creates a new code and the old one stops working. Your photos and groups stay the same.</string>
+    <string name="recovery_new_failed">The code could not be created. Try again.</string>
 </resources>
