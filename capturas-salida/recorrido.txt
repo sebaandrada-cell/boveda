@@ -1,0 +1,4 @@
+captura 01-bienvenida
+captura error
+['←  Atrás', 'Crea tu cuenta', 'Tu nombre lo verá tu grupo.', 'Marta', 'Tu nombre', 'marta@example.com', 'Correo', '••••••••••••', 'Contraseña', 'Mostrar', 'Mínimo 8 caracteres.', 'Solo para mayores de 18 años.', 'Crear cuenta', 'Ya tengo cuenta']
+no aparece: Fecha de nacimiento
