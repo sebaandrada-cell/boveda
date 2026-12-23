@@ -257,8 +257,10 @@ class Api(
     suspend fun removeMember(vid: String, userId: String) {
         withRefresh { rawPostJson("/vaults/$vid/members/$userId/remove", JSONObject()) }
     }
-    /** Salir del grupo. */
-    suspend fun leaveVault(vid: String) { withRefresh { rawPostJson("/vaults/$vid/leave", JSONObject()) } }
+    /** Salir del grupo. Con deletePhotos se borran para todos las fotos que subí. */
+    suspend fun leaveVault(vid: String, deletePhotos: Boolean) {
+        withRefresh { rawPostJson("/vaults/$vid/leave", JSONObject().put("deletePhotos", deletePhotos)) }
+    }
     /** Anula el código de invitación del grupo (el siguiente que se pida será otro). */
     suspend fun revokeInvite(vid: String) {
         withRefresh {

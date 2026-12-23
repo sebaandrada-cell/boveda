@@ -268,12 +268,18 @@ function keyVersionMatches(v, provided) {
 // confirmaciones se borran; los códigos de invitación del grupo dejan de valer (su blob lleva la DEK que
 // esa persona conoce). El grupo queda pendiente de rotar la DEK: hasta que un integrante con la clave
 // la rote (POST /vault/rotate) no se aceptan fotos nuevas, así nada nuevo se cifra con una clave que
-// la persona que se fue tiene. Devuelve true si el grupo quedó vacío y se borró.
-function dropMember(vaultId, userId, actorId, kind) {
+// la persona que se fue tiene. Con deletePhotos se borran también las fotos que subió: ya no podría
+// borrarlas ella. Devuelve true si el grupo quedó vacío y se borró.
+function dropMember(vaultId, userId, actorId, kind, deletePhotos) {
   const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId)?.display_name ?? null;
   db.exec("BEGIN");
-  let empty = false;
+  let empty = false, gone = [];
   try {
+    if (deletePhotos) {
+      gone = db.prepare("SELECT id, blob_path FROM items WHERE vault_id = ? AND uploader = ?").all(vaultId, userId);
+      for (const it of gone) db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
+      db.prepare("DELETE FROM items WHERE vault_id = ? AND uploader = ?").run(vaultId, userId);
+    }
     db.prepare("DELETE FROM vault_members WHERE vault_id = ? AND user_id = ?").run(vaultId, userId);
     db.prepare("DELETE FROM vault_keys WHERE vault_id = ? AND user_id = ?").run(vaultId, userId);
     db.prepare("DELETE FROM item_confirmations WHERE user_id = ? AND item_id IN (SELECT id FROM items WHERE vault_id = ?)")
@@ -294,6 +300,7 @@ function dropMember(vaultId, userId, actorId, kind) {
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
+  for (const it of gone) deleteBlob(it.blob_path);   // con la transacción ya cerrada
   if (empty) purgeVault(vaultId);
   return empty;
 }
@@ -547,8 +554,8 @@ app.post("/auth/logout", (req, res) => {
 app.post("/auth/delete-account", auth, (req, res) => {
   const uid = req.user.id;
   const myVaults = db.prepare("SELECT vault_id FROM vault_members WHERE user_id = ?").all(uid).map(r => r.vault_id);
-  // Como salir de cada grupo: los que quedan rotan la clave del grupo.
-  for (const vid of myVaults) dropMember(vid, uid, uid, "left");
+  // Como salir de cada grupo, borrando sus fotos: los que quedan rotan la clave del grupo.
+  for (const vid of myVaults) dropMember(vid, uid, uid, "left", true);
   db.prepare("DELETE FROM item_confirmations WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
@@ -649,7 +656,7 @@ app.delete("/vaults/:id/invite", auth, (req, res) => {
   res.json({ ok: true, revoked: Number(r.changes) });
 });
 
-// Sacar a otro integrante. El grupo queda pendiente de rotar la clave (ver dropMember).
+// Sacar a otro integrante. Sus fotos se borran para todos. El grupo queda pendiente de rotar la clave (ver dropMember).
 app.post("/vaults/:id/members/:userId/remove", auth, (req, res) => {
   const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
   if (!v || v.status !== "active") return res.status(404).json({ error: "no_vault" });
@@ -657,15 +664,19 @@ app.post("/vaults/:id/members/:userId/remove", auth, (req, res) => {
   if (target === req.user.id) return res.status(400).json({ error: "use_leave" });
   if (!membersOf(v.id).includes(target)) return res.status(404).json({ error: "not_a_member" });
   if (!canRemove(v, req.user.id, target)) return res.status(403).json({ error: "forbidden" });
-  dropMember(v.id, target, req.user.id, "removed");
+  dropMember(v.id, target, req.user.id, "removed", true);
   res.json({ ok: true, rekeyNeeded: true, keyVersion: v.key_version });
 });
 
 // Salir uno mismo del grupo. Si era el último, el grupo se borra entero (crypto-shred).
+// deletePhotos: true borra las fotos que subió; false las deja. Sin el campo se dejan, que es lo que
+// avisan las apps hasta la 0.21.0.
 app.post("/vaults/:id/leave", auth, (req, res) => {
   const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
   if (!v) return res.status(404).json({ error: "no_vault" });
-  const deleted = dropMember(v.id, req.user.id, req.user.id, "left");
+  const wipe = req.body?.deletePhotos;
+  if (wipe !== undefined && typeof wipe !== "boolean") return res.status(400).json({ error: "invalid_field" });
+  const deleted = dropMember(v.id, req.user.id, req.user.id, "left", wipe === true);
   res.json({ ok: true, vaultDeleted: deleted });
 });
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,6 +32,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -378,6 +380,7 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
     var confirmingGroup by remember { mutableStateOf(false) }
     var confirmingClear by remember { mutableStateOf(false) }
     var confirmingLeave by remember { mutableStateOf(false) }
+    var deleteMine by remember { mutableStateOf(true) }   // al salir, borrar las fotos que subí
     var removing by remember { mutableStateOf<Api.Member?>(null) }
     val memberTemplate = stringResource(R.string.member_n, 0)
     val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
@@ -425,7 +428,7 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
 
             HorizontalDivider(Modifier.padding(top = 22.dp), color = cs.outline)
             SectionTitle(stringResource(R.string.settings_delete_title))
-            DangerButton(stringResource(R.string.settings_leave), Modifier.padding(bottom = 10.dp)) { confirmingLeave = true }
+            DangerButton(stringResource(R.string.settings_leave), Modifier.padding(bottom = 10.dp)) { deleteMine = true; confirmingLeave = true }
             DangerButton(stringResource(R.string.settings_clear)) { confirmingClear = true }
             DangerButton(stringResource(R.string.settings_destroy), Modifier.padding(top = 10.dp)) { confirmingGroup = true }
         }
@@ -447,13 +450,27 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
     if (confirmingLeave) AlertDialog(
         onDismissRequest = { confirmingLeave = false },
         confirmButton = {
-            TextButton(onClick = { confirmingLeave = false; onClose(); state.appScope.launch { state.leaveGroup() } }) {
+            TextButton(onClick = { confirmingLeave = false; onClose(); state.appScope.launch { state.leaveGroup(deleteMine) } }) {
                 Text(stringResource(R.string.leave_confirm), color = cs.error)
             }
         },
         dismissButton = { TextButton(onClick = { confirmingLeave = false }) { Text(stringResource(R.string.cancel)) } },
         title = { Text(stringResource(R.string.leave_title)) },
-        text = { Text(stringResource(R.string.leave_text)) }
+        text = {
+            Column {
+                Text(stringResource(R.string.leave_text))
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp)
+                        .toggleable(value = deleteMine, role = Role.Checkbox, onValueChange = { deleteMine = it }),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(deleteMine, onCheckedChange = null)
+                    Text(stringResource(R.string.leave_delete_mine), modifier = Modifier.padding(start = 12.dp))
+                }
+                Text(stringResource(if (deleteMine) R.string.leave_delete_on else R.string.leave_delete_off),
+                    fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
     )
     if (confirmingClear) AlertDialog(
         onDismissRequest = { confirmingClear = false },

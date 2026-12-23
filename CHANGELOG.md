@@ -4,6 +4,13 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Sin publicar
+Las fotos de quien sale del grupo.
+- Al sacar a alguien, las fotos que subió se borran para todos. Antes se quedaban en el grupo y esa persona ya no podía borrarlas.
+- «Salir del grupo» pregunta qué hacer con tus fotos: borrarlas (marcado) o dejarlas.
+- Eliminar la cuenta borra también las fotos que subiste a tus grupos.
+- Backend: `POST /vaults/:id/leave` acepta `deletePhotos`. Sin él las fotos se conservan, así que las apps 0.21.0 y anteriores siguen haciendo lo que avisan al salir. Sacar a alguien borra sus fotos desde cualquier versión de la app en cuanto se despliegue el servidor.
+
 ## iOS, sin versión publicada (20/12/2026)
 - La app iOS ya no da la clave del grupo sola a quien entra sin ella. Igual que en Android y en el cliente web, aparece «X espera la clave del grupo» con «Dar acceso», y alguien del grupo lo aprueba a mano. Los textos nuevos salen en español o en inglés según el idioma del teléfono.
 - Al dar acceso manda la versión de la clave (`keyVersion`) si la conoce.

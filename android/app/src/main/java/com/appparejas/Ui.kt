@@ -200,10 +200,10 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         refresh()
     }
 
-    /** Salir de este grupo. Si eras la última persona, el grupo se borra. */
-    suspend fun leaveGroup() {
+    /** Salir de este grupo, borrando o dejando mis fotos. Si eras la última persona, el grupo se borra. */
+    suspend fun leaveGroup(deletePhotos: Boolean) {
         val vid = currentVaultId ?: return
-        if (runCatching { api.leaveVault(vid) }.isFailure) { error = s(R.string.leave_failed); return }
+        if (runCatching { api.leaveVault(vid, deletePhotos) }.isFailure) { error = s(R.string.leave_failed); return }
         leaveToGroups()
         refresh()
     }
