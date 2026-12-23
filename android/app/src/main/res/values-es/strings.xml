@@ -247,4 +247,13 @@
     <string name="invite_revoke_hint">Deja de valer al momento. Úsalo si lo mandaste a quien no era.</string>
     <string name="invite_revoked">El código anterior ya no vale. Este es nuevo.</string>
     <string name="invite_revoke_failed">No se pudo anular el código. Inténtalo otra vez.</string>
+
+    <!-- Código de recuperación y sesión (0.22.0) -->
+    <string name="delete_failed">No se pudo eliminar la cuenta. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="session_closed">Tu sesión se ha cerrado. Vuelve a entrar.</string>
+    <string name="restore_no_code">No tengo el código</string>
+    <string name="restore_no_code_text">Sin el código no se puede recuperar la clave de esta cuenta. Si aún tienes el teléfono anterior, crea ahí un código nuevo desde el menú. Si no, puedes eliminar la cuenta y registrarte otra vez con el mismo correo.</string>
+    <string name="recovery_new">Nuevo código de recuperación</string>
+    <string name="recovery_new_text">Se crea un código nuevo y el anterior deja de valer. Tus fotos y tus grupos no cambian.</string>
+    <string name="recovery_new_failed">No se pudo crear el código. Inténtalo de nuevo.</string>
 </resources>

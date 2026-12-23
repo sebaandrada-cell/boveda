@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -118,7 +120,31 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             if (vault?.status == "destroyed") { currentVaultId = null; vault = null; dek = null; waitingForKey = false; return }
             syncKeys()
             waitingForKey = dek == null
-        } catch (e: Exception) { /* retry later */ }
+        } catch (e: Exception) { if (store.access == null) sessionClosed() /* si no, se reintenta luego */ }
+    }
+
+    /** El servidor ya no acepta la sesión (caducó o se cambió la contraseña): volver a la entrada. */
+    private fun sessionClosed() {
+        if (!loggedIn) return
+        resetSession()
+        error = s(R.string.session_closed)
+    }
+
+    /** Olvida en memoria todo lo de la cuenta que estaba abierta. */
+    private fun resetSession() {
+        forgetKeys(); plainCache.clear(); loggedIn = false; unlocked = true; myUserId = null
+        vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
+        needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null
+        error = null; info = null
+    }
+
+    // Bloqueo al volver de segundo plano (ver Relock).
+    var pickingPhoto = false                               // en la cámara o la galería, para subir una foto
+    private var leftAt: Long? = null
+    fun onBackground() { leftAt = android.os.SystemClock.elapsedRealtime() }
+    fun onForeground() {
+        if (loggedIn && Relock.needed(leftAt, android.os.SystemClock.elapsedRealtime(), pickingPhoto)) unlocked = false
+        leftAt = null
     }
 
     suspend fun createGroup(name: String) {
@@ -255,11 +281,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     fun cancelVerify() { pendingVerifyEmail = null; error = null; info = null }
 
     suspend fun deleteAccount() {
-        runCatching { api.deleteAccount() }
-        store.clear()
-        dek = null; loggedIn = false; unlocked = true; myUserId = null
-        vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
-        error = null
+        if (runCatching { api.deleteAccount() }.isFailure) { error = s(R.string.delete_failed); return }
+        store.clear(); store.pendingRecovery = null
+        resetSession()
     }
 
     // Connection diagnosis.
@@ -361,17 +385,45 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     suspend fun undoDeletes() { runCatching { api.cancelClear(currentVaultId) }; notice = s(R.string.deletion_cancelled); refresh() }
 
-    private suspend fun syncIdentity() {
+    /**
+     * Comprueba la clave de este teléfono con la de la cuenta. Se llama al entrar y al abrir la app: si se
+     * cerró a medias, vuelve a pedir o a enseñar el código de recuperación.
+     */
+    suspend fun syncIdentity() {
+        if (!loggedIn) return
         val rec = runCatching { api.getRecovery() }.getOrNull() ?: return
         cachedWrappedPrivateKey = rec.wrappedPrivateKey
         val myPub = Crypto.myPublicKeyB64(store)
         if (rec.publicKey != null && rec.publicKey != myPub) { needsRecovery = true; return }
-        if (rec.wrappedPrivateKey == null) {
-            val secret = Crypto.newRecoverySecret()
-            api.postRecovery(Crypto.wrapPrivateKey(store, secret))
-            recoveryPhraseToShow = Base64.encodeToString(secret, Base64.NO_WRAP)
+        val pending = store.pendingRecovery?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
+        val opens = pending != null && rec.wrappedPrivateKey != null && Crypto.opensRecovery(rec.wrappedPrivateKey, pending)
+        when (RecoveryCode.next(rec.wrappedPrivateKey != null, opens)) {
+            RecoveryStep.CREATE -> createRecoveryCode()   // si falla, se reintenta al abrir la app
+            RecoveryStep.SHOW_PENDING -> recoveryPhraseToShow = store.pendingRecovery
+            RecoveryStep.NOTHING -> {}
         }
     }
+
+    /** Crea un código, lo guarda en el teléfono y sube la copia. Solo se enseña si el servidor la aceptó. */
+    private suspend fun createRecoveryCode(): Boolean {
+        val secret = Crypto.newRecoverySecret()
+        val code = Base64.encodeToString(secret, Base64.NO_WRAP)
+        store.pendingRecovery = code
+        val wrapped = Crypto.wrapPrivateKey(store, secret)
+        if (runCatching { api.postRecovery(wrapped) }.isFailure) return false
+        cachedWrappedPrivateKey = wrapped
+        recoveryPhraseToShow = code
+        return true
+    }
+
+    /** Código nuevo para quien perdió el suyo y aún tiene este teléfono. El anterior deja de valer. */
+    suspend fun renewRecoveryCode() {
+        error = null
+        if (!createRecoveryCode()) error = s(R.string.recovery_new_failed)
+    }
+
+    /** La persona confirma que guardó el código: se borra del teléfono. */
+    fun recoverySaved() { store.pendingRecovery = null; recoveryPhraseToShow = null }
 
     suspend fun restore(phraseBase64: String) {
         val secret = runCatching { Base64.decode(phraseBase64, Base64.NO_WRAP) }.getOrNull()
@@ -472,8 +524,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
 
     suspend fun logout() {
-        api.logout(); dek = null; plainCache.clear(); loggedIn = false; unlocked = true; vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
-        needsRecovery = false; error = null; info = null   // salir desde «Recupera el acceso» no debe dejar la cuenta atascada
+        api.logout()
+        resetSession()   // salir desde «Recupera el acceso» no debe dejar la cuenta atascada
     }
 }
 
@@ -482,6 +534,19 @@ fun AppRoot() {
     val context = LocalContext.current
     val state = remember { AppState(TokenStore(context), context.applicationContext) }
     LaunchedEffect(state.loggedIn) { state.refresh() }
+    LaunchedEffect(Unit) { state.syncIdentity() }   // solo al abrir la app con la sesión ya iniciada
+    DisposableEffect(Unit) {
+        val lifecycle = (context as? FragmentActivity)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> state.onBackground()
+                Lifecycle.Event.ON_START -> state.onForeground()
+                else -> {}
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
 
     when {
         !state.loggedIn && state.ssoNeedsBirthdate -> SsoBirthdateScreen(state)

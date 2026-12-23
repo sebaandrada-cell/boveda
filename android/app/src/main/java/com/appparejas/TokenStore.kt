@@ -38,6 +38,13 @@ class TokenStore(context: Context) {
         get() = prefs.getString("x25519_priv", null)
         set(v) = prefs.edit().apply { if (v == null) remove("x25519_priv") else putString("x25519_priv", v) }.apply()
 
+    // Código de recuperación aún sin confirmar («Lo guardé»). Se guarda, cifrado, hasta que la persona lo
+    // confirma: si la app se cierra antes, se vuelve a enseñar. Después se borra del teléfono.
+    // commit() y no apply(): tiene que estar en disco antes de subir la copia al servidor.
+    var pendingRecovery: String?
+        get() = prefs.getString("pending_recovery", null)
+        set(v) { prefs.edit().apply { if (v == null) remove("pending_recovery") else putString("pending_recovery", v) }.commit() }
+
     val grace = GraceSetting({ k, d -> prefs.getBoolean(k, d) }, { k, v -> prefs.edit().putBoolean(k, v).apply() })
 
     /** Borra solo los tokens de sesión; conserva la clave privada X25519. */

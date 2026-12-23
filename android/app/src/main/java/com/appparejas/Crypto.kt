@@ -114,13 +114,21 @@ object Crypto {
 
     /** Restaura la clave privada desde su versión envuelta + secreto y la guarda en el store. */
     fun restorePrivateKey(store: TokenStore, wrappedB64: String, secret: ByteArray) {
+        store.x25519Priv = Base64.encodeToString(unwrapPrivateKey(wrappedB64, secret), Base64.NO_WRAP)
+    }
+
+    /** true si [secret] abre la copia de recuperación [wrappedB64]. */
+    fun opensRecovery(wrappedB64: String, secret: ByteArray): Boolean =
+        runCatching { unwrapPrivateKey(wrappedB64, secret) }.isSuccess
+
+    private fun unwrapPrivateKey(wrappedB64: String, secret: ByteArray): ByteArray {
         val buf = Base64.decode(wrappedB64, Base64.NO_WRAP)
         val iv = buf.copyOfRange(0, 12)
         val tag = buf.copyOfRange(12, 28)
         val ct = buf.copyOfRange(28, buf.size)
         val priv = aesGcmDecrypt(recoveryKey(secret), iv, ct + tag)   // lanza si la frase es incorrecta
         require(priv.size == 32) { "clave privada inválida" }
-        store.x25519Priv = Base64.encodeToString(priv, Base64.NO_WRAP)
+        return priv
     }
 
     // --- Primitivas ---

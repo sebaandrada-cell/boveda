@@ -109,7 +109,8 @@ fun VaultScreen(state: AppState) {
     LaunchedEffect(state.notice) { if (state.notice != null) { delay(5000); state.notice = null } }
     BackHandler { state.leaveToGroups() }
 
-    fun uploadFromUri(uri: Uri, tempFile: File? = null) = scope.launch {
+    // appScope: si la app se bloquea al volver de la cámara, la subida no se corta.
+    fun uploadFromUri(uri: Uri, tempFile: File? = null) = state.appScope.launch {
         uploading = true
         try {
             val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -127,6 +128,7 @@ fun VaultScreen(state: AppState) {
     val takePhoto = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { ok: Boolean ->
+        state.pickingPhoto = false
         val uri = cameraUri; val file = cameraFile
         if (ok && uri != null) uploadFromUri(uri, file)
         else file?.let { runCatching { it.delete() } }
@@ -135,13 +137,14 @@ fun VaultScreen(state: AppState) {
 
     val pickPhoto = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? -> if (uri != null) uploadFromUri(uri) }
+    ) { uri: Uri? -> state.pickingPhoto = false; if (uri != null) uploadFromUri(uri) }
 
     fun launchCamera() {
         val dir = File(context.cacheDir, "camera").apply { mkdirs() }
         val file = File(dir, "cap_${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         cameraFile = file; cameraUri = uri
+        state.pickingPhoto = true
         takePhoto.launch(uri)
     }
 
@@ -228,7 +231,7 @@ fun VaultScreen(state: AppState) {
                     else Text(stringResource(R.string.take_photo), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                 }
                 FilledTonalButton(
-                    onClick = { state.error = null; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onClick = { state.error = null; state.pickingPhoto = true; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     enabled = !uploading && !state.waitingForKey, shape = RoundedCornerShape(22.dp), modifier = Modifier.height(58.dp)) {
                     Text(stringResource(R.string.gallery), fontWeight = FontWeight.Bold)
                 }

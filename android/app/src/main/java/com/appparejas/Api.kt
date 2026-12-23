@@ -1,6 +1,8 @@
 package com.appparejas
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -69,10 +71,18 @@ class Api(
     }
 
     // --- Núcleo HTTP con auto-refresh en 401 ---
+    // De una en una: cada renovación gasta el refresh token, y dos a la vez con el mismo cerrarían la sesión.
+    private val refreshLock = Mutex()
     private suspend fun <T> withRefresh(call: suspend () -> T): T = withContext(Dispatchers.IO) {
+        val used = store?.access
         try { call() }
         catch (e: HttpError) {
-            if (e.code == 401 && refreshAccess()) call()   // reintenta una vez tras renovar
+            if (e.code != 401) throw e
+            val renewed = refreshLock.withLock {
+                val current = store?.access
+                (current != null && current != used) || refreshAccess()   // quizá ya la renovó otra llamada
+            }
+            if (renewed) call()   // reintenta una vez tras renovar
             else throw e
         }
     }
@@ -107,15 +117,23 @@ class Api(
         Pair(code, readBody(c))
     }
 
+    /** GET que exige un 2xx: un error del servidor no debe leerse como «no hay nada». */
+    private suspend fun getJson(path: String): JSONObject {
+        val (code, bytes) = rawGetBytes(path)
+        if (code !in 200..299) throw HttpError(code, String(bytes))
+        return JSONObject(String(bytes))
+    }
+
     // Renueva el access token usando el refresh guardado. Devuelve true si lo logró.
     private fun refreshAccess(): Boolean {
         val rt = store?.refresh ?: return false
         return try {
             val c = (URL(baseUrl + "/auth/refresh").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); doOutput = true
+                connectTimeout = 10000; readTimeout = 15000
             }
             c.outputStream.use { it.write(JSONObject().put("refreshToken", rt).toString().toByteArray()) }
-            if (c.responseCode !in 200..299) { store.clear(); return false }
+            if (c.responseCode !in 200..299) { if (Session.rejected(c.responseCode)) store.clear(); return false }
             val o = JSONObject(String(c.inputStream.readBytes()))
             store.access = o.getString("token")
             store.refresh = o.getString("refreshToken")
@@ -211,14 +229,13 @@ class Api(
     suspend fun deleteItem(vid: String?, id: String, graceSeconds: Int): Int = withRefresh {
         val c = open(vp(Endpoints.deleteItem(id, graceSeconds), vid), "DELETE")
         val code = c.responseCode
-        if (code == 401) throw HttpError(401, "unauthorized")
+        if (code !in 200..299) throw HttpError(code, String(readBody(c)))
         code
     }
 
     data class Recovery(val wrappedPrivateKey: String?, val publicKey: String?)
     suspend fun getRecovery(): Recovery = withRefresh {
-        val (_, bytes) = rawGetBytes("/auth/recovery")
-        val o = JSONObject(String(bytes))
+        val o = getJson("/auth/recovery")
         Recovery(
             if (o.isNull("wrappedPrivateKey")) null else o.getString("wrappedPrivateKey"),
             if (o.isNull("publicKey")) null else o.getString("publicKey"))
@@ -270,8 +287,7 @@ class Api(
         }
     }
     suspend fun getMembers(vid: String?): List<MemberKey> = withRefresh {
-        val (_, bytes) = rawGetBytes(vp("/vault/members", vid))
-        val a = JSONObject(String(bytes)).optJSONArray("members") ?: return@withRefresh emptyList()
+        val a = getJson(vp("/vault/members", vid)).optJSONArray("members") ?: return@withRefresh emptyList()
         (0 until a.length()).map { i ->
             val it = a.getJSONObject(i)
             MemberKey(it.getString("userId"),
@@ -282,8 +298,7 @@ class Api(
 
     // ---- Grupos ----
     suspend fun listVaults(): List<VaultSummary> = withRefresh {
-        val (_, bytes) = rawGetBytes("/vaults")
-        val a = JSONObject(String(bytes)).optJSONArray("vaults") ?: return@withRefresh emptyList()
+        val a = getJson("/vaults").optJSONArray("vaults") ?: return@withRefresh emptyList()
         (0 until a.length()).map { i ->
             val it = a.getJSONObject(i)
             VaultSummary(it.getString("id"), if (it.isNull("name")) null else it.getString("name"),
@@ -326,8 +341,7 @@ class Api(
     }
 
     suspend fun vault(vid: String?): VaultResponse = withRefresh {
-        val (_, bytes) = rawGetBytes(vp("/vault", vid))
-        val o = JSONObject(String(bytes))
+        val o = getJson(vp("/vault", vid))
         val v = o.optJSONObject("vault")?.let {
             Vault(it.getString("id"), if (it.isNull("name")) null else it.optString("name", null),
                 it.getString("status"),
