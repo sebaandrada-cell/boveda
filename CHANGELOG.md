@@ -11,6 +11,12 @@ Las fotos de quien sale del grupo.
 - Eliminar la cuenta borra también las fotos que subiste a tus grupos.
 - Backend: `POST /vaults/:id/leave` acepta `deletePhotos`. Sin él las fotos se conservan, así que las apps 0.21.0 y anteriores siguen haciendo lo que avisan al salir. Sacar a alguien borra sus fotos desde cualquier versión de la app en cuanto se despliegue el servidor.
 
+## Backend, sin versión de app (23/12/2026)
+- Borrado diferido (una foto, todas o el grupo): repetir la petición ya no cambia quién la hizo ni alarga el plazo. Si lo piden dos personas, nadie puede cancelarlo.
+- Los grupos con el borrado vencido se eliminan a su hora aunque nadie vuelva a abrir la app, igual que las fotos.
+- Cambiar la contraseña con el código del correo cierra las sesiones abiertas en todos los móviles.
+- Pruebas nuevas en `backend/test/borrado.mjs`.
+
 ## iOS, sin versión publicada (20/12/2026)
 - La app iOS ya no da la clave del grupo sola a quien entra sin ella. Igual que en Android y en el cliente web, aparece «X espera la clave del grupo» con «Dar acceso», y alguien del grupo lo aprueba a mano. Los textos nuevos salen en español o en inglés según el idioma del teléfono.
 - Al dar acceso manda la versión de la clave (`keyVersion`) si la conoce.
