@@ -1,0 +1,43 @@
+name: Vigilancia del servidor
+
+# Mira /health cada media hora. Si el servidor no responde o la copia diaria se atrasa, abre una incidencia
+# (GitHub la manda por correo) y la cierra sola cuando se arregla.
+# GitHub para los flujos programados tras 60 días sin actividad en el repositorio.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency: vigilancia
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          URL: https://parejas.duckdns.org/health
+        run: |
+          TITLE="Vigilancia: el servidor necesita atención"
+          for i in 1 2 3; do
+            BODY=$(curl -fsS --max-time 20 "$URL") && [ "$(jq -r .ok <<<"$BODY")" = true ] && break
+            BODY=""; [ "$i" = 3 ] || sleep 60
+          done
+          if [ -z "$BODY" ]; then MSG="El servidor no responde bien en $URL (3 intentos en 2 minutos)."
+          elif [ "$(jq -r .backup <<<"$BODY")" = old ]; then MSG="El servidor funciona, pero la última copia completa tiene más de 36 horas. El motivo está en el registro de copias de la VM."
+          else MSG=""; fi
+          N=$(gh issue list --state open --author "app/github-actions" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -n "$MSG" ]; then
+            echo "$MSG"
+            [ -n "$N" ] || gh issue create --title "$TITLE" --body "$MSG" --assignee "$OWNER"
+          elif [ -n "$N" ]; then
+            gh issue close "$N" --comment "Ya funciona."
+          else
+            echo "Todo bien."
+          fi

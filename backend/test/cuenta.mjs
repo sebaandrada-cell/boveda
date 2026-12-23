@@ -86,6 +86,16 @@ try {
     (await post("/auth/refresh", { refreshToken: beto.refreshToken })).status === 401);
   t("su nombre no queda en los avisos del grupo", !JSON.stringify([V.events, V.joins]).includes("Beto") && V.events[0].kind === "left");
 
+  log("\nCopias en /health");
+  const health = async () => (await (await fetch(base + "/health")).json()).backup;
+  const mark = path.join(tmp, "backup-ok");
+  t("sin marca no dice nada", await health() === undefined);
+  fs.writeFileSync(mark, "");
+  t("copia reciente", await health() === "ok");
+  fs.utimesSync(mark, new Date(), new Date(Date.now() - 37 * 3600_000));
+  t("copia atrasada", await health() === "old");
+
+  log("\nTextos de los correos");
   for (const l of ["es", "en"]) {
     const texts = ["verify", "reset", "delete"].map(k => codeMessage(k, "123456", l));
     t(`cada correo dice para qué es el código (${l})`, new Set(texts.map(x => x.subject)).size === 3 && texts.every(x => x.text.includes("123456")) && !/\d{6}/.test(accountExistsMessage(l).text));

@@ -27,6 +27,7 @@ Las fotos de quien sale del grupo, el código de recuperación y el bloqueo.
 - Los correos dicen para qué es el código: verificar, cambiar la contraseña o borrar la cuenta.
 - `GET /vault` devuelve en `joins` quién entró al grupo en los últimos 7 días. Al borrar una cuenta, su nombre desaparece de los avisos.
 - La imagen de Docker instala las versiones exactas de `package-lock.json`.
+- `/health` dice si la última copia tiene menos de 36 horas. Un flujo de GitHub lo mira cada media hora y abre una incidencia si el servidor no responde o la copia se atrasa.
 - Las pruebas del backend se ejecutan en GitHub en cada PR, y Dependabot vigila las dependencias.
 
 ## Backend, sin versión de app (23/12/2026)

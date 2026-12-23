@@ -1067,7 +1067,13 @@ app.post("/vault/destroy/cancel", auth, (req, res) => {
   res.json({ status: "active" });
 });
 
-app.get("/health", (_req, res) => res.json({ ok: true }));
+// backup: "ok" si la última copia completa tiene menos de 36 h, "old" si no, y sin campo si aún no hay marca
+// (la pone deploy/backup.sh al terminar bien).
+const BACKUP_MARK = path.join(path.dirname(process.env.DB_PATH || "."), "backup-ok");
+app.get("/health", (_req, res) => {
+  const at = fs.statSync(BACKUP_MARK, { throwIfNoEntry: false })?.mtimeMs;
+  res.json({ ok: true, backup: at === undefined ? undefined : now() - at < 36 * HOUR ? "ok" : "old" });
+});
 
 // --- Admin: borrar TODOS los usuarios y sus datos (reset de pruebas). ---
 // Protegido por ADMIN_TOKEN (definilo en el .env). Llamada:

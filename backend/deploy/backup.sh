@@ -69,3 +69,6 @@ echo "$(date -Is) copia OK: $OUT ($(du -h "$OUT" | cut -f1))"
 if [[ "$OUT" == *.age ]] && [ -s "${B2_ENV_FILE:-$HOME/.config/boveda/b2.env}" ]; then
   "$COMPOSE_DIR/b2-subir.sh" "$OUT" || { echo "$(date -Is) ERROR: no se pudo subir $OUT a B2" >&2; exit 1; }
 fi
+
+# 5) Marca de que todo salió bien, incluida la subida. /health dice si es reciente y .github/workflows/vigilancia.yml avisa si no.
+sudo docker compose exec -T backend touch /data/backup-ok
