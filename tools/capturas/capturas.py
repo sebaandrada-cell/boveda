@@ -54,7 +54,10 @@ demo("network -e wifi show -e level 4 -e fully true"); demo("network -e mobile h
 busca("Crear cuenta con correo", espera=90); foto("01-bienvenida")
 toca("Crear cuenta con correo")
 escribe("Tu nombre", "Marta"); escribe("Correo", MAIL); escribe("Contraseña", "ejemplo-1234")
-toca("Fecha de nacimiento"); toca("15", exacto=False); toca("Aceptar")
+# el campo de la fecha queda tapado por su capa pulsable: se toca justo encima del texto de ayuda
+y = int(re.findall(r"\d+", busca("Solo para mayores de 18 años.")["bounds"])[1])
+sh(f"input tap 400 {y-110}"); time.sleep(1.5)
+toca("15", exacto=False); toca("Aceptar")
 toca("Crear cuenta"); busca("Verifica tu correo")
 escribe("Código", ctl("codigo", email=MAIL)["codigo"]); toca("Verificar")
 busca("Acepto"); foto("02-terminos"); toca("Acepto")
@@ -68,9 +71,23 @@ ctl("grupo", codigo=codigo, email=MAIL)
 busca("Hacer foto"); time.sleep(8); foto("04-grupo")
 ctl("espera"); busca("Dar acceso"); foto("05-dar-acceso")
 toca("Dar acceso"); time.sleep(3)
-toca("Foto compartida"); busca("Denunciar"); time.sleep(2); foto("06-foto")
-toca("Denunciar"); busca("Denunciar esta foto"); foto("07-denunciar"); toca("Cancelar"); toca("Cerrar")
-toca("Ajustes"); busca("Integrantes"); foto("08-ajustes")
-sh("input swipe 540 1700 540 500 400"); time.sleep(1); foto("09-integrantes")
-toca("Salir del grupo"); busca("¿Salir de este grupo?"); foto("10-salir"); toca("Cancelar")
-sh("input swipe 540 700 540 1500 400"); time.sleep(1); toca("Bloquear"); time.sleep(1); foto("11-bloquear"); toca("Cancelar")
+
+def escena(f):
+    """Una escena que falla no estropea las demás: vuelve al grupo y sigue."""
+    try: f()
+    except SystemExit as e:
+        print(e, flush=True); os.replace(f"{OUT}/error.png", f"{OUT}/error-{f.__name__}.png")
+        for _ in range(4):
+            if any(n.get("text") == "Hacer foto" for n in nodos()): break
+            sh("input keyevent 4"); time.sleep(1.5)
+
+def denunciar():
+    toca("Foto compartida"); busca("Denunciar"); time.sleep(2); foto("06-foto")
+    toca("Denunciar"); busca("Denunciar esta foto"); foto("07-denunciar"); toca("Cancelar"); toca("Cerrar")
+def ajustes():
+    toca("Ajustes"); busca("Integrantes"); foto("08-ajustes")
+    sh("input swipe 540 1700 540 700 400"); time.sleep(1); foto("09-integrantes")
+def bloquear(): toca("Bloquear"); busca("Bloquear a", exacto=False); foto("10-bloquear"); toca("Cancelar")
+def salir():
+    sh("input swipe 540 1900 540 700 400"); toca("Salir del grupo"); busca("¿Salir de este grupo?"); foto("11-salir"); toca("Cancelar")
+for f in (denunciar, ajustes, bloquear, salir): escena(f)
