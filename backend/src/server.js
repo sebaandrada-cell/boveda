@@ -222,6 +222,16 @@ function vaultCountOf(userId) {
   return db.prepare("SELECT COUNT(*) c FROM vault_members WHERE user_id = ?").get(userId).c;
 }
 
+// ---------- borrado diferido: quién puede cancelarlo ----------
+// Un borrado en marcha lo cancela solo quien lo pidió. Si otra persona del grupo pide lo mismo antes de que
+// venza, queda pedido por varios y ya nadie puede cancelarlo: cada cual tiene derecho a que se borre. Repetir
+// la petición nunca alarga el plazo; como mucho lo adelanta.
+const SEVERAL = "varios";   // no coincide con ningún id de usuario (son hexadecimales)
+function mergeDeletion(currentAt, currentBy, userId, at) {
+  if (currentAt == null) return { at, by: userId };
+  return { at: Math.min(currentAt, at), by: currentBy === userId ? userId : SEVERAL };
+}
+
 // ---------- crypto-shredding: el borrado real ----------
 function executeDestroy(vaultId, byUserId) {
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vaultId)) {
@@ -492,6 +502,8 @@ app.post("/auth/password/reset-confirm", (req, res) => {
 
   db.prepare("UPDATE users SET password_hash=?, verify_code=NULL, verify_expires=NULL WHERE id=?")
     .run(hashPassword(newPassword), user.id);
+  // Cierra las sesiones abiertas: quien tuviera una no puede renovarla (el token de acceso dura 15 min).
+  db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(user.id);
 
   res.json({ ok: true });
 });
@@ -780,6 +792,14 @@ function sweepAllExpiredItems() {
   return due.length;
 }
 
+// Grupos enteros cuyo borrado diferido ya venció: sin esto las claves y las fotos seguían en el servidor
+// hasta que alguien del grupo volviera a abrir la app.
+function sweepExpiredVaults() {
+  const due = db.prepare("SELECT id, destroyed_by FROM vaults WHERE status = 'pending_destroy' AND destroy_at IS NOT NULL AND destroy_at <= ?").all(now());
+  for (const v of due) executeDestroy(v.id, v.destroyed_by);
+  return due.length;
+}
+
 // Nombre visible del usuario (lo ven los demás integrantes de sus grupos).
 app.post("/me/name", auth, (req, res) => {
   const n = cleanName(req.body?.name);
@@ -908,9 +928,9 @@ app.delete("/vault/items/:id", auth, (req, res) => {
   if (!item) return res.status(404).json({ error: "item_not_found" });
   const graceSeconds = req.query.graceSeconds !== undefined ? Number(req.query.graceSeconds) : 60;
   if (graceSeconds > 0) {
-    db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE id = ?")
-      .run(now() + graceSeconds * 1000, req.user.id, item.id);
-    return res.json({ status: "pending_delete", deleteAt: now() + graceSeconds * 1000 });
+    const d = mergeDeletion(item.delete_at, item.deleted_by, req.user.id, now() + graceSeconds * 1000);
+    db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE id = ?").run(d.at, d.by, item.id);
+    return res.json({ status: "pending_delete", deleteAt: d.at });
   }
   deleteBlob(item.blob_path);
   db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(item.id);
@@ -935,9 +955,13 @@ app.post("/vault/clear", auth, (req, res) => {
   if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
   const graceSeconds = Number(req.body?.graceSeconds ?? 60);
   if (graceSeconds > 0) {
-    db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE vault_id = ?")
-      .run(now() + graceSeconds * 1000, req.user.id, v.id);
-    return res.json({ status: "pending_clear", deleteAt: now() + graceSeconds * 1000 });
+    const at = now() + graceSeconds * 1000;
+    const upd = db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE id = ?");
+    for (const it of db.prepare("SELECT id, delete_at, deleted_by FROM items WHERE vault_id = ?").all(v.id)) {
+      const d = mergeDeletion(it.delete_at, it.deleted_by, req.user.id, at);
+      upd.run(d.at, d.by, it.id);
+    }
+    return res.json({ status: "pending_clear", deleteAt: at });
   }
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(v.id)) {
     deleteBlob(it.blob_path);
@@ -964,10 +988,11 @@ app.post("/vault/destroy", auth, (req, res) => {
   if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
   const graceSeconds = Number(req.body?.graceSeconds ?? 0);
   if (graceSeconds > 0) {
-    const at = now() + graceSeconds * 1000;
+    const d = mergeDeletion(v.status === "pending_destroy" ? v.destroy_at : null, v.destroyed_by,
+                            req.user.id, now() + graceSeconds * 1000);
     db.prepare("UPDATE vaults SET status='pending_destroy', destroy_at=?, destroyed_by=? WHERE id=?")
-      .run(at, req.user.id, v.id);
-    return res.json({ status: "pending_destroy", destroyAt: at });
+      .run(d.at, d.by, v.id);
+    return res.json({ status: "pending_destroy", destroyAt: d.at });
   }
   executeDestroy(v.id, req.user.id);
   res.json({ status: "destroyed" });
@@ -1057,6 +1082,8 @@ if (process.env.NODE_ENV !== "test") {
   setInterval(() => {
     try { const n = sweepAllExpiredItems(); if (n) console.log(`barredor: ${n} foto(s) borradas al vencer su plazo`); }
     catch (e) { console.error("barredor: fallo", e.message); }
+    try { const n = sweepExpiredVaults(); if (n) console.log(`barredor: ${n} grupo(s) borrados al vencer su plazo`); }
+    catch (e) { console.error("barredor: fallo en grupos", e.message); }
   }, every).unref();
 }
 
@@ -1079,4 +1106,4 @@ if (process.env.NODE_ENV !== "test") {
   }
 }
 
-export { app, executeDestroy, sweepAllExpiredItems };
+export { app, executeDestroy, sweepAllExpiredItems, sweepExpiredVaults };
