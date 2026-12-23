@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,11 +35,14 @@ fun GroupsScreen(state: AppState) {
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmNewCode by remember { mutableStateOf(false) }
+    val links = LocalUriHandler.current
+    val termsUrl = BuildConfig.BASE_URL + stringResource(R.string.terms_path)
     LaunchedEffect(Unit) { while (true) { state.refresh(); delay(5000) } }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
         GroupsTopBar(onLogout = { scope.launch { state.logout() } }, onNewCode = { confirmNewCode = true },
-            onDelete = { confirmDelete = true })
+            onBlocked = { state.appScope.launch { state.showBlocked() } },
+            onTerms = { runCatching { links.openUri(termsUrl) } }, onDelete = { confirmDelete = true })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
             Text(stringResource(R.string.groups_title), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
             Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 15.sp,
@@ -81,6 +85,24 @@ fun GroupsScreen(state: AppState) {
         Spacer(Modifier.height(20.dp))
     }
 
+    state.blocked?.let { list ->
+        AlertDialog(
+            onDismissRequest = { state.blocked = null },
+            title = { Text(stringResource(R.string.blocked_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(if (list.isEmpty()) R.string.blocked_empty else R.string.blocked_text))
+                    list.forEach { p ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.name ?: stringResource(R.string.member_someone), modifier = Modifier.weight(1f))
+                            TextButton(onClick = { state.appScope.launch { state.unblock(p.userId) } }) { Text(stringResource(R.string.unblock)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { state.blocked = null }) { Text(stringResource(R.string.close)) } }
+        )
+    }
     if (confirmNewCode) AlertDialog(
         onDismissRequest = { confirmNewCode = false },
         title = { Text(stringResource(R.string.recovery_new)) },
@@ -106,7 +128,7 @@ fun GroupsScreen(state: AppState) {
 }
 
 @Composable
-private fun GroupsTopBar(onLogout: () -> Unit, onNewCode: () -> Unit, onDelete: () -> Unit) {
+private fun GroupsTopBar(onLogout: () -> Unit, onNewCode: () -> Unit, onBlocked: () -> Unit, onTerms: () -> Unit, onDelete: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val more = stringResource(R.string.menu_more)
@@ -120,6 +142,8 @@ private fun GroupsTopBar(onLogout: () -> Unit, onNewCode: () -> Unit, onDelete: 
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.recovery_new)) }, onClick = { open = false; onNewCode() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.blocked_title)) }, onClick = { open = false; onBlocked() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.terms_title)) }, onClick = { open = false; onTerms() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.logout)) }, onClick = { open = false; onLogout() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.delete_account), color = cs.error) },
                     onClick = { open = false; onDelete() })

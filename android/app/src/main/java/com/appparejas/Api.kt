@@ -274,6 +274,35 @@ class Api(
     suspend fun removeMember(vid: String, userId: String) {
         withRefresh { rawPostJson("/vaults/$vid/members/$userId/remove", JSONObject()) }
     }
+    /** Deja constancia de que se aceptó esta versión de los términos. false = el servidor aún no tiene la ruta. */
+    suspend fun acceptTerms(version: String): Boolean = try {
+        withRefresh { rawPostJson("/me/terms", JSONObject().put("version", version)) }
+        true
+    } catch (e: HttpError) { if (e.code == 404) false else throw e }
+
+    /** Denuncia una foto (itemId) o a un integrante (userId). Nunca se manda la foto. */
+    suspend fun report(vid: String, itemId: String?, userId: String, reason: ReportReason, details: String) {
+        val j = JSONObject().put("userId", userId).put("reason", reason.key).put("details", details)
+        if (itemId != null) j.put("itemId", itemId)
+        withRefresh { rawPostJson("/vaults/$vid/report", j) }
+    }
+
+    /** Bloquea a un integrante: sale de los grupos que compartimos y no volvemos a coincidir. */
+    suspend fun blockMember(vid: String, userId: String) {
+        withRefresh { rawPostJson("/vaults/$vid/members/$userId/block", JSONObject()) }
+    }
+    suspend fun listBlocks(): List<Member> = withRefresh {
+        val a = getJson("/me/blocks").optJSONArray("blocks") ?: return@withRefresh emptyList()
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Member(it.getString("userId"), if (it.isNull("name")) null else it.getString("name")) } }
+    }
+    suspend fun unblock(userId: String) {
+        withRefresh {
+            val c = open("/me/blocks/$userId", "DELETE")
+            val code = c.responseCode
+            if (code !in 200..299) throw HttpError(code, String(readBody(c)))
+        }
+    }
+
     /** Salir del grupo. Con deletePhotos se borran para todos las fotos que subí. */
     suspend fun leaveVault(vid: String, deletePhotos: Boolean) {
         withRefresh { rawPostJson("/vaults/$vid/leave", JSONObject().put("deletePhotos", deletePhotos)) }

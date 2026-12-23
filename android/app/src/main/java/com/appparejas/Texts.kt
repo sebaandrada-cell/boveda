@@ -14,6 +14,14 @@ fun InviteError.res(): Int = when (this) {
     InviteError.NETWORK -> R.string.invite_err_network
 }
 
+fun ReportReason.res(): Int = when (this) {
+    ReportReason.MINOR -> R.string.report_minor
+    ReportReason.CONSENT -> R.string.report_consent
+    ReportReason.HARASSMENT -> R.string.report_harassment
+    ReportReason.ILLEGAL -> R.string.report_illegal
+    ReportReason.OTHER -> R.string.report_other
+}
+
 fun UpdateStage.textRes(): Int? = when (this) {
     UpdateStage.NONE -> null
     UpdateStage.AVAILABLE -> R.string.update_available

@@ -15,6 +15,7 @@ export const db = new DatabaseSync(DB_PATH);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 3000;   -- moderate.js escribe desde otro proceso
 
   CREATE TABLE IF NOT EXISTS users (
     id          TEXT PRIMARY KEY,
@@ -112,6 +113,28 @@ db.exec(`
     created_at  INTEGER NOT NULL
   );
 
+  -- Denuncias. El servidor no puede ver las fotos: guarda quién denuncia, a quién, el motivo y lo que escriba.
+  CREATE TABLE IF NOT EXISTS reports (
+    id          TEXT PRIMARY KEY,
+    reporter    TEXT,                          -- NULL si después borró su cuenta
+    target      TEXT NOT NULL,
+    vault_id    TEXT NOT NULL,
+    item_id     TEXT,                          -- NULL = se denuncia a la persona, no una foto
+    reason      TEXT NOT NULL,
+    details     TEXT,
+    status      TEXT NOT NULL DEFAULT 'open',  -- open | closed
+    created_at  INTEGER NOT NULL
+  );
+
+  -- Bloqueos: quien bloquea y quien está bloqueado no pueden volver a coincidir en un grupo.
+  CREATE TABLE IF NOT EXISTS blocks (
+    user_id      TEXT NOT NULL,
+    blocked_id   TEXT NOT NULL,
+    blocked_name TEXT,                         -- como se llamaba al bloquearla, para reconocerla en la lista
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (user_id, blocked_id)
+  );
+
   CREATE TABLE IF NOT EXISTS screenshot_alerts (
     vault_id   TEXT NOT NULL,
     user_id    TEXT NOT NULL,
@@ -137,6 +160,9 @@ ensureColumn("users", "verify_expires", "INTEGER");
 ensureColumn("users", "display_name", "TEXT");
 ensureColumn("users", "delete_code", "TEXT");        // código para borrar la cuenta desde la web
 ensureColumn("users", "delete_expires", "INTEGER");
+ensureColumn("users", "terms_version", "TEXT");      // términos de uso aceptados (fecha de la versión) y cuándo
+ensureColumn("users", "terms_at", "INTEGER");
+ensureColumn("users", "suspended_at", "INTEGER");    // cuenta suspendida por incumplir los términos (src/moderate.js)
 ensureColumn("vaults", "name", "TEXT");
 ensureColumn("items", "delete_at", "INTEGER");
 ensureColumn("items", "deleted_by", "TEXT");

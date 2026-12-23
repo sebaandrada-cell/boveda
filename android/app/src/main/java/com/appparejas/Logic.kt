@@ -15,6 +15,19 @@ class GraceSetting(private val get: (String, Boolean) -> Boolean, private val pu
         set(v) = put("grace_enabled", v)
 }
 
+/** Términos de uso. Al cambiar [VERSION] la app vuelve a pedir que se acepten. Es la fecha de /terminos y /terms. */
+object Terms {
+    const val VERSION = "2026-12-23"
+    fun accepted(stored: String?): Boolean = stored == VERSION
+}
+
+/** Motivos de una denuncia. [key] es lo que entiende el servidor. */
+enum class ReportReason(val key: String) {
+    MINOR("minor"), CONSENT("consent"), HARASSMENT("harassment"), ILLEGAL("illegal"), OTHER("other")
+}
+
+object Report { const val MAX_DETAILS = 1000 }
+
 object Labels {
     fun remaining(deleteAtMs: Double, nowMs: Long): Int = maxOf(0, ((deleteAtMs - nowMs) / 1000).toInt())
 

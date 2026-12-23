@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -308,6 +309,7 @@ fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
     }
 
     var scale by remember { mutableStateOf(1f) }
+    var reporting by remember { mutableStateOf(false) }
     var offX by remember { mutableStateOf(0f) }
     var offY by remember { mutableStateOf(0f) }
     var boxW by remember { mutableStateOf(1f) }
@@ -355,14 +357,80 @@ fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.close), color = Color.White, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.weight(1f))
+                if (item.uploader != state.myUserId) TextButton(onClick = { reporting = true }) {
+                    Text(stringResource(R.string.report), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(onClick = { scope.launch { state.deleteItem(item.id); onClose() } }) {
                     Text(stringResource(R.string.viewer_delete), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             }
             Text(stringResource(R.string.viewer_hint), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x80000000)).padding(12.dp))
+            if (reporting) {
+                val memberTemplate = stringResource(R.string.member_n, 0)
+                val inGroup = state.members.any { it.userId == item.uploader }
+                val who = if (inGroup) Names.of(state.members, item.uploader) { n -> memberTemplate.replace("0", n.toString()) }
+                          else stringResource(R.string.member_someone)
+                ReportDialog(state, item.id, item.uploader, who) { sent -> reporting = false; if (sent) onClose() }
+            }
         }
     }
+}
+
+/**
+ * Denunciar una foto ([itemId]) o a una persona, con la opción de bloquearla a la vez. Avisa de que la foto no
+ * viaja: el servidor no puede abrirla y mandarla por otro lado sería peor.
+ */
+@Composable
+fun ReportDialog(state: AppState, itemId: String?, userId: String, who: String, onClose: (sent: Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var reason by remember { mutableStateOf<ReportReason?>(null) }
+    var details by remember { mutableStateOf("") }
+    // Si ya no está en el grupo (queda una foto suya) solo se puede denunciar.
+    val present = state.members.any { it.userId == userId }
+    var block by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose(false) },
+        title = { Text(if (itemId != null) stringResource(R.string.report_photo_title) else stringResource(R.string.report_person_title, who)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.report_text), fontSize = 14.sp, lineHeight = 20.sp)
+                ReportReason.entries.forEach { r ->
+                    Row(Modifier.fillMaxWidth().selectable(selected = reason == r, role = Role.RadioButton) { reason = r }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = reason == r, onClick = null)
+                        Text(stringResource(r.res()), fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                if (reason == ReportReason.MINOR) Text(stringResource(R.string.report_minor_note), color = cs.error, fontSize = 14.sp,
+                    lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
+                OutlinedTextField(details, { details = it.take(Report.MAX_DETAILS) }, label = { Text(stringResource(R.string.report_details)) },
+                    minLines = 2, maxLines = 4, colors = fieldColors(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                if (present) Row(Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .toggleable(value = block, role = Role.Checkbox, onValueChange = { block = it }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(block, onCheckedChange = null)
+                    Text(stringResource(R.string.report_also_block, who), fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
+                }
+                if (block) Text(stringResource(R.string.block_text, who), fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+                if (failed) ErrorText(stringResource(R.string.report_failed))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = reason != null && !busy, onClick = {
+                val r = reason
+                if (r != null) state.appScope.launch {
+                    busy = true; failed = false
+                    val sent = state.report(itemId, userId, r, details)
+                    if (sent && block) state.blockMember(userId)   // primero la denuncia: después ya no está en el grupo
+                    busy = false
+                    if (sent) onClose(true) else failed = true
+                }
+            }) { Text(stringResource(R.string.report_send)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { onClose(false) }) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 /** Título pequeño de un bloque de los ajustes. */
@@ -387,6 +455,8 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
     var confirmingLeave by remember { mutableStateOf(false) }
     var deleteMine by remember { mutableStateOf(true) }   // al salir, borrar las fotos que subí
     var removing by remember { mutableStateOf<Api.Member?>(null) }
+    var blocking by remember { mutableStateOf<Api.Member?>(null) }
+    var reportingMember by remember { mutableStateOf<Api.Member?>(null) }
     val memberTemplate = stringResource(R.string.member_n, 0)
     val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
     ModalBottomSheet(onDismissRequest = onClose, containerColor = cs.surface,
@@ -416,17 +486,18 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
                     modifier = Modifier.padding(vertical = 2.dp))
             }
 
-            // Integrantes: cualquiera puede sacar a otro; queda a la vista de todo el grupo.
+            // Integrantes: cualquiera puede sacar o bloquear a otro (se ve en el grupo) y denunciarlo (no se ve).
             val others = state.members.filter { it.userId != state.myUserId }
             if (others.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.settings_members_title))
                 others.forEach { m ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(Names.of(state.members, m.userId, memberLabel), fontSize = 15.sp, modifier = Modifier.weight(1f),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { removing = m }) {
-                            Text(stringResource(R.string.member_remove), color = cs.error, fontWeight = FontWeight.SemiBold)
-                        }
+                    Text(Names.of(state.members, m.userId, memberLabel), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp))
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { reportingMember = m }) { Text(stringResource(R.string.report), fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = { blocking = m }) { Text(stringResource(R.string.block), color = cs.error, fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = { removing = m }) { Text(stringResource(R.string.member_remove), color = cs.error, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -437,6 +508,23 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
             DangerButton(stringResource(R.string.settings_clear)) { confirmingClear = true }
             DangerButton(stringResource(R.string.settings_destroy), Modifier.padding(top = 10.dp)) { confirmingGroup = true }
         }
+    }
+    reportingMember?.let { m ->
+        ReportDialog(state, null, m.userId, Names.of(state.members, m.userId, memberLabel)) { sent -> reportingMember = null; if (sent) onClose() }
+    }
+    blocking?.let { m ->
+        val who = Names.of(state.members, m.userId, memberLabel)
+        AlertDialog(
+            onDismissRequest = { blocking = null },
+            confirmButton = {
+                TextButton(onClick = { blocking = null; state.appScope.launch { state.blockMember(m.userId) } }) {
+                    Text(stringResource(R.string.block), color = cs.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { blocking = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.block_title, who)) },
+            text = { Text(stringResource(R.string.block_text, who)) }
+        )
     }
     removing?.let { m ->
         val who = Names.of(state.members, m.userId, memberLabel)
