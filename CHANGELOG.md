@@ -15,6 +15,19 @@ Las fotos de quien sale del grupo, el código de recuperación y el bloqueo.
 - La app vuelve a pedir la huella tras 30 segundos en segundo plano (5 minutos si se está haciendo o eligiendo una foto).
 - Un corte o un error del servidor ya no cierra la sesión, no vacía la lista de grupos y no puede sustituir la copia de la clave. Si la sesión sí se cerró (por ejemplo, por un cambio de contraseña), la app lo dice y vuelve a la entrada.
 - Si falla el borrado de una foto o de la cuenta, la app lo dice en lugar de darlo por hecho.
+- El código de recuperación se crea (o se pide, en un móvil nuevo) nada más entrar. Antes, al cambiar de pantalla se cancelaba y no pasaba hasta volver a abrir la app. Si falla, se reintenta solo.
+- Al crear un grupo con la sesión ya iniciada, la clave se guarda siempre en el servidor. Si no se puede, el grupo no se crea. Si a alguien le falta su copia de la clave y la tiene en memoria, la app la sube.
+- Si una foto no se sube, la app dice por qué.
+- El grupo ve un aviso cuando entra alguien (necesita el servidor del 23/12 o posterior).
+
+## Backend, sin versión de app (23/12/2026, segunda parte)
+- Página para borrar la cuenta sin tener la app: `/borrar-cuenta` y `/delete-account`. Manda un código al correo de la cuenta (`POST /auth/delete-request`) y con él la borra (`POST /auth/delete-confirm`).
+- Los correos no distinguen mayúsculas de minúsculas. Las cuentas antiguas siguen entrando.
+- Registrarse o verificar responde igual haya cuenta o no; si ya la hay, se avisa a su dueño por correo.
+- Los correos dicen para qué es el código: verificar, cambiar la contraseña o borrar la cuenta.
+- `GET /vault` devuelve en `joins` quién entró al grupo en los últimos 7 días. Al borrar una cuenta, su nombre desaparece de los avisos.
+- La imagen de Docker instala las versiones exactas de `package-lock.json`.
+- Las pruebas del backend se ejecutan en GitHub en cada PR, y Dependabot vigila las dependencias.
 
 ## Backend, sin versión de app (23/12/2026)
 - Borrado diferido (una foto, todas o el grupo): repetir la petición ya no cambia quién la hizo ni alarga el plazo. Si lo piden dos personas, nadie puede cancelarlo.

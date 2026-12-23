@@ -1,7 +1,7 @@
-// Prueba del idioma de los correos: pickLang y verificationMessage.
+// Prueba del idioma de los correos: pickLang y codeMessage.
 import assert from "node:assert/strict";
 import { pickLang } from "../src/lang.js";
-import { verificationMessage, BRAND } from "../src/mailer.js";
+import { codeMessage, BRAND } from "../src/mailer.js";
 
 const r = (body, al) => ({ body, headers: al ? { "accept-language": al } : {} });
 assert.equal(pickLang(r({ lang: "en" })), "en");
@@ -13,9 +13,9 @@ assert.equal(pickLang(r({ lang: 5 })), "es");
 assert.equal(pickLang(r(undefined)), "es");
 assert.equal(pickLang({}), "es");
 
-const es = verificationMessage("123456", "es");
+const es = codeMessage("verify", "123456", "es");
 assert.match(es.subject, /Bóveda/); assert.match(es.text, /123456/); assert.match(es.text, /Vence en 15 minutos/);
-const en = verificationMessage("123456", "en");
+const en = codeMessage("verify", "123456", "en");
 assert.match(en.subject, /Our Vault/); assert.match(en.text, /123456/); assert.match(en.text, /expires in 15 minutes/);
 assert.equal(BRAND.es, "Bóveda"); assert.equal(BRAND.en, "Our Vault");
 console.log("lang OK");

@@ -105,7 +105,7 @@ db.exec(`
   -- Quién sacó a quién (o quién salió). Lo ve todo el grupo.
   CREATE TABLE IF NOT EXISTS vault_events (
     vault_id    TEXT NOT NULL,
-    kind        TEXT NOT NULL,                 -- removed | left
+    kind        TEXT NOT NULL,                 -- removed | left | joined
     actor       TEXT NOT NULL,
     target      TEXT NOT NULL,
     target_name TEXT,                          -- nombre visible de quien se fue (ya no está en el grupo)
@@ -135,6 +135,8 @@ ensureColumn("users", "email_verified", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("users", "verify_code", "TEXT");
 ensureColumn("users", "verify_expires", "INTEGER");
 ensureColumn("users", "display_name", "TEXT");
+ensureColumn("users", "delete_code", "TEXT");        // código para borrar la cuenta desde la web
+ensureColumn("users", "delete_expires", "INTEGER");
 ensureColumn("vaults", "name", "TEXT");
 ensureColumn("items", "delete_at", "INTEGER");
 ensureColumn("items", "deleted_by", "TEXT");

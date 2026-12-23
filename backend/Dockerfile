@@ -9,8 +9,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # Instalar dependencias (express + nodemailer).
-COPY package.json ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 # Copiar el codigo y el cliente web (public/ se sirve como estático en /).
 COPY src ./src
