@@ -26,12 +26,7 @@ jobs:
 
       - name: Fotos de ejemplo (Unsplash, a través de picsum.photos)
         run: |
-          mkdir -p /tmp/fotos /tmp/muestra /tmp/salida
-          for i in 1011 1015 1016 1018 1019 1022 1025 1029 1035 1036 1039 1040 1043 1047 1050 1053 1059 1060 1067 1069 1080 1082 106 124 128 137 164 169 188 193 203 225 237 249 274 292 299 306 312 326 338 365 376 401 425 429 431 488 490 494 500 535 540 542 550 564 575 582 619 651 674 690 695 713 755 766 787 824 835 866 881 904 943 960; do
-            curl -sfL --retry 2 "https://picsum.photos/id/$i/300/300" -o /tmp/muestra/$i.jpg || rm -f /tmp/muestra/$i.jpg
-          done
-          sudo apt-get install -y -q imagemagick > /dev/null
-          (cd /tmp/muestra && montage -label '%t' *.jpg -tile 9x -geometry 200x200+4+4 /tmp/salida/muestra.jpg) || true
+          mkdir -p /tmp/fotos /tmp/salida
           n=0; for i in $(cat tools/capturas/fotos.txt); do n=$((n+1))
             curl -sfL --retry 3 "https://picsum.photos/id/$i/1200/1600" -o "/tmp/fotos/$(printf %02d $n)-$i.jpg"
             curl -sfL "https://picsum.photos/id/$i/info" >> /tmp/salida/creditos.jsonl; echo >> /tmp/salida/creditos.jsonl; done
@@ -63,8 +58,8 @@ jobs:
       - name: Backend local con el grupo de ejemplo
         run: |
           (cd backend && npm ci --silent)
-          nohup node --experimental-sqlite tools/capturas/servidor.mjs /tmp/fotos > /tmp/salida/servidor.log 2>&1 &
-          for _ in $(seq 30); do grep -q listo /tmp/salida/servidor.log && break; sleep 1; done; cat /tmp/salida/servidor.log
+          nohup node --experimental-sqlite tools/capturas/servidor.mjs /tmp/fotos > /tmp/salida/servidor.txt 2>&1 &
+          for _ in $(seq 30); do grep -q listo /tmp/salida/servidor.txt && break; sleep 1; done; cat /tmp/salida/servidor.txt
 
       - name: Recorrer la app
         uses: reactivecircus/android-emulator-runner@v2
@@ -75,7 +70,7 @@ jobs:
           profile: pixel_7
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: adb install -r /tmp/app.apk && python3 tools/capturas/capturas.py /tmp/salida 2>&1 | tee /tmp/salida/recorrido.log
+          script: adb install -r /tmp/app.apk && python3 tools/capturas/capturas.py /tmp/salida 2>&1 | tee /tmp/salida/recorrido.txt
 
       - uses: actions/upload-artifact@v6
         if: always()

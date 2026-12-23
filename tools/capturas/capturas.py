@@ -44,6 +44,7 @@ def foto(nombre):
 def demo(cmd): sh("am broadcast -a com.android.systemui.demo -e command " + cmd)
 
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {s} 0")
+sh("settings put global hide_error_dialogs 1"); sh("settings put system time_12_24 24")
 sh("settings put global sysui_demo_allowed 1"); sh("settings put secure autofill_service null")
 sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
 sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(5)
