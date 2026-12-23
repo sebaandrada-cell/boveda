@@ -4,7 +4,7 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
-## Sin publicar
+## 0.22.0 (versionCode 32)
 Las fotos de quien sale del grupo.
 - Al sacar a alguien, las fotos que subió se borran para todos. Antes se quedaban en el grupo y esa persona ya no podía borrarlas.
 - «Salir del grupo» pregunta qué hacer con tus fotos: borrarlas (marcado) o dejarlas.
