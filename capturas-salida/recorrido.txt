@@ -1,6 +1,12 @@
 captura 01-bienvenida
 captura 02-terminos
 captura 03-invitar
-captura error
-['Añadir a alguien', 'Envía este código completo. Sirve hasta que el grupo esté lleno (3 de 5).', 'A7CC AD55 79X8\nGHRX J1HW PN82', 'Copiar código', 'Compartir', 'Anular este código', 'Deja de valer al momento. Úsalo si lo mandaste a quien no era.']
-no aparece: Hacer foto
+captura 04-anular
+captura 04-grupo
+captura 05-dar-acceso
+captura 06-foto
+captura 07-denunciar
+captura 08-ajustes
+captura 09-integrantes
+captura 10-bloquear
+captura 11-salir
