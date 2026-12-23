@@ -1,0 +1,7 @@
+- You can report a photo or a person. The group is not told.
+- You can block someone: they leave the groups you share and their photos are deleted.
+- The app asks you to accept the terms of use.
+- When you leave a group, choose to delete your photos or keep them. If you are removed or delete your account, they are deleted.
+- The recovery code is no longer lost if you close the app.
+- The group is told when someone joins.
+- The app locks after 30 seconds in the background.

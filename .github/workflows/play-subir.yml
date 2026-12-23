@@ -1,0 +1,80 @@
+# Sube a Google Play un .aab ya compilado en main y lo deja como borrador en Alpha.
+# No lo envía a revisión ni lo publica. Solo se lanza a mano.
+#
+# Entra en Google sin claves guardadas (Workload Identity Federation). Necesita dos
+# variables del repositorio, que no son secretas (Settings > Secrets and variables > Actions > Variables):
+#   PLAY_WIF_PROVIDER      projects/NUM/locations/global/workloadIdentityPools/POOL/providers/PROVEEDOR
+#   PLAY_SERVICE_ACCOUNT   correo de la cuenta de servicio
+# Cómo se crean: docs/play-store/SUBIDA-AUTOMATICA.md
+name: Subir a Google Play (borrador)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Número de la compilación de «Android release bundle» en main
+        required: true
+
+permissions: {}
+
+concurrency: play-subir
+
+jobs:
+  subir:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Comprobar que la compilación salió bien y es de main
+        id: run
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id debe ser un número"; exit 1; }
+          datos=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.path, .head_branch, .conclusion, .head_repository.full_name] | join(" ")')
+          [ "$datos" = ".github/workflows/android-release.yml main success $GITHUB_REPOSITORY" ] \
+            || { echo "::error::No es una compilación correcta de main: $datos"; exit 1; }
+          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Descargar el paquete
+        run: gh run download "$RUN_ID" -n boveda-aab -D paquete
+
+      - name: Leer el nombre de versión del código compilado
+        id: version
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          nombre=$(gh api "repos/$GITHUB_REPOSITORY/contents/android/app/build.gradle.kts?ref=$SHA" \
+            -H 'Accept: application/vnd.github.raw' | sed -nE 's/.*versionName = "([0-9.]+)".*/\1/p')
+          [ -n "$nombre" ] || { echo "::error::No encuentro versionName"; exit 1; }
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+
+      # Fijada por commit (v3.1.0): es la acción que recibe el permiso.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: Subir y dejar en borrador
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          NOMBRE: ${{ steps.version.outputs.nombre }}
+        run: |
+          set -- paquete/*.aab
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "::error::Se esperaba un único .aab"; exit 1; }
+          python3 scripts/play_subir.py "$1" alpha docs/play-store/novedades "$NOMBRE"
