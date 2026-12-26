@@ -5,7 +5,8 @@
 - `feature-es.png` y `feature-en.png`: gráfico de funciones (1024×500 px) en español e inglés; sus `.svg` son los originales
   (usan `icon-512.svg`). Se suben en Fichas de Play Store → Editar ficha → Recursos visuales → Gráfico de funciones.
 - `ficha-es-ES.md` y `ficha-en-GB.md`: nombre, descripción breve y completa, dentro de los límites de Play
-  (30, 80 y 4000 caracteres).
+  (30, 80 y 4000 caracteres). Hablan de denunciar y bloquear, que llegan con la 0.23.0: no las subas a Play
+  antes de publicar esa versión.
 
 Dónde se suben: Play Console → Crecimiento → Presencia en la tienda → Ficha principal de la tienda
 (icono de la aplicación, nombre y descripciones). El inglés se añade como idioma adicional en
