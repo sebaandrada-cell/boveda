@@ -4,9 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
-## Backend, sin versión de app (sin desplegar)
+## Backend, sin versión de app (26/12/2026)
 - Registro: si un correo se registra dos veces con contraseñas distintas antes de verificarlo, el registro pendiente se sigue anulando 15 minutos, pero la explicación llega por correo (español o inglés) y `/auth/register` responde como siempre. Desaparece `409 registration_conflict`. Las apps publicadas pasan a la pantalla del código en lugar de enseñar un error genérico.
 - «Reenviar código» repite ese aviso, o el de cuenta existente, cuando no hay código que mandar.
+- Express 5.3 y nodemailer 10.6.8.
 
 ## Textos legales y ficha de Play, sin versión de app (26/12/2026)
 - Política de privacidad (es/en): explica que la app guarda cualquier foto privada y que algunas pueden revelar datos de categoría especial (salud, creencias, vida sexual). Añade el nombre visible, los códigos por correo y el selector de galería. Corrige qué significa confirmar una foto y aclara que la edad la declara cada persona.
