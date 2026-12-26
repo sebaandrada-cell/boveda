@@ -162,6 +162,7 @@ ensureColumn("users", "delete_code", "TEXT");        // código para borrar la c
 ensureColumn("users", "delete_expires", "INTEGER");
 ensureColumn("users", "terms_version", "TEXT");      // términos de uso aceptados (fecha de la versión) y cuándo
 ensureColumn("users", "terms_at", "INTEGER");
+ensureColumn("users", "attempt_hash", "TEXT");       // contraseña del último registro que no creó nada (nunca da acceso)
 ensureColumn("users", "suspended_at", "INTEGER");    // cuenta suspendida por incumplir los términos (src/moderate.js)
 ensureColumn("vaults", "name", "TEXT");
 ensureColumn("items", "delete_at", "INTEGER");

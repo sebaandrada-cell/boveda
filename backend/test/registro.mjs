@@ -7,6 +7,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "registro-"));
 process.env.DB_PATH = path.join(tmp, "t.db"); process.env.BLOB_DIR = path.join(tmp, "b");
 process.env.MASTER_KEY = "77".repeat(32); process.env.JWT_SECRET = "s"; process.env.NODE_ENV = "test";
 process.env.GOOGLE_CLIENT_ID = "cliente-de-prueba";
+// Sin SMTP los correos salen por consola: se guardan aquí para poder comprobarlos.
+const mails = []; const log = console.log; console.log = (...a) => { if (/\[DEV\]/.test(a[0])) mails.push(a[0]); else log(...a); };
 const { app } = await import("../src/server.js");
 const { primeJwksForTests } = await import("../src/sso.js");
 const { db } = await import("../src/db.js");
@@ -59,7 +61,10 @@ try {
   await reg("victima@x.com", "VictimaPass1", "PUB_VICTIMA");
   const c1 = await codeFor("victima@x.com");
   const atk = await reg("victima@x.com", "AtacantePass1", "PUB_ATACANTE");
-  t("re-registro con otra contraseña → 409 registration_conflict", atk.status === 409 && atk.data.error === "registration_conflict");
+  const comoNuevo = (r, email) => r.status === 200 && JSON.stringify(r.data) === JSON.stringify({ needsVerification: true, email });
+  const avisos = (email) => mails.filter(m => m.includes(email) && m.includes("registro anulado")).length;
+  t("re-registro con otra contraseña → la respuesta de siempre", comoNuevo(atk, "victima@x.com"));
+  t("…y el aviso va al buzón", avisos("victima@x.com") === 1);
   const r1 = row("victima@x.com");
   t("el registro pendiente queda anulado: sin contraseña, sin clave pública, sin código",
     !r1.password_hash && !r1.public_key && !r1.verify_code && r1.email_verified === 0);
@@ -67,11 +72,14 @@ try {
   const v1 = await post("/auth/verify", { email: "victima@x.com", code: c1 });
   t("el código anterior ya no verifica la cuenta", v1.status === 400);
   const login = await post("/auth/login", { email: "victima@x.com", password: "AtacantePass1" });
-  t("el atacante no puede entrar", login.status === 401);
+  t("el atacante no puede entrar: ve lo mismo que cualquier registro sin verificar, sin sesión",
+    login.status === 403 && login.data.error === "email_not_verified" && !login.data.token && !login.data.refreshToken);
   const otra = await reg("victima@x.com", "VictimaPass1", "PUB_VICTIMA");
-  t("durante la espera nadie puede volver a registrar ese correo", otra.status === 409);
+  t("durante la espera nadie puede volver a registrar ese correo",
+    comoNuevo(otra, "victima@x.com") && avisos("victima@x.com") === 2 && !row("victima@x.com").password_hash && !row("victima@x.com").verify_code);
   const rs = await post("/auth/resend", { email: "victima@x.com" });
   t("reenviar el código no genera ninguno para la cuenta anulada", rs.status === 200 && !row("victima@x.com").verify_code);
+  t("…pero repite el aviso, para que quien espera un código sepa qué pasa", avisos("victima@x.com") === 3);
   // Pasada la espera, el siguiente registro empieza de cero.
   db.prepare("UPDATE users SET verify_expires = ? WHERE email = ?").run(Date.now() - 1, "victima@x.com");
   const nuevo = await reg("victima@x.com", "VictimaPass1", "PUB_VICTIMA");
@@ -84,7 +92,7 @@ try {
   // Atacante primero: pre-registra el correo; la víctima llega después con su contraseña.
   await reg("pre@x.com", "AtacantePass1", "PUB_ATACANTE");
   const tarde = await reg("pre@x.com", "VictimaPass1", "PUB_VICTIMA");
-  t("pre-registro del atacante: la víctima no hereda sus credenciales (conflicto)", tarde.status === 409 && !row("pre@x.com").password_hash);
+  t("pre-registro del atacante: la víctima no hereda sus credenciales", comoNuevo(tarde, "pre@x.com") && !row("pre@x.com").password_hash);
 
   // El mismo usuario que reintenta (misma contraseña, clave nueva tras reinstalar) sí puede.
   await reg("mismo@x.com", "MiPass1234", "PUB_VIEJA");
@@ -94,8 +102,34 @@ try {
   t("…y verifica", vm.status === 200);
   const tomado = await reg("mismo@x.com", "Otra12345", "PUB_X");
   t("sobre una cuenta ya verificada no cambia nada ni se delata", tomado.status === 200 && row("mismo@x.com").public_key === "PUB_NUEVA");
-  const conflictoEn = await reg("en@x.com", "x".repeat(8), "P").then(() => reg("en@x.com", "y".repeat(8), "Q", { lang: "en" }));
-  t("el aviso de conflicto sale en inglés si se pide", /Wait 15 minutes/.test(conflictoEn.data.hint));
+
+  console.log("\nMisma respuesta sea cual sea el estado del correo\n");
+  await reg("e-pend@x.com", "OtraPass123", "P"); // pendiente de otra persona
+  await reg("e-verif@x.com", "OtraPass123", "P");
+  await post("/auth/verify", { email: "e-verif@x.com", code: await codeFor("e-verif@x.com") });
+  // Lo que ve alguien de fuera: registra con su contraseña, entra, repite con otra y vuelve a entrar.
+  const traza = async (email) => {
+    const out = [];
+    const paso = async (p, body) => { const r = await post(p, { email, ...body }); out.push([p, r.status, r.data]); };
+    const alta = (password) => paso("/auth/register", { password, birthDate: "1990-01-01", publicKey: "Z" });
+    const entrar = (password) => paso("/auth/login", { password });
+    await alta("Sonda12345"); await entrar("Sonda12345"); await entrar("NoRegistrada1");
+    await paso("/auth/resend", {}); await paso("/auth/verify", { code: "000000" });
+    await alta("Sonda12345"); await entrar("Sonda12345");
+    await alta("Sonda67890"); await entrar("Sonda67890"); await entrar("Sonda12345");
+    await alta("Sonda12345"); await entrar("Sonda12345"); await entrar("Sonda67890");
+    return JSON.stringify(out).replaceAll(email, "CORREO");
+  };
+  const libre = await traza("e-libre@x.com");
+  t("un correo con registro pendiente responde como uno libre", await traza("e-pend@x.com") === libre);
+  t("un correo con cuenta responde como uno libre", await traza("e-verif@x.com") === libre);
+  const dueno = await post("/auth/login", { email: "e-verif@x.com", password: "OtraPass123" });
+  t("la cuenta que ya existía sigue igual y su dueño entra", dueno.status === 200 && dueno.data.publicKey === "P");
+  db.prepare("UPDATE users SET verify_expires = ? WHERE email = ?").run(Date.now() - 1, "e-pend@x.com");
+  await reg("e-pend@x.com", "OtraPass123", "P2");
+  await post("/auth/verify", { email: "e-pend@x.com", code: await codeFor("e-pend@x.com") });
+  const sonda = await post("/auth/login", { email: "e-pend@x.com", password: "Sonda12345" });
+  t("una contraseña de un registro anulado nunca da acceso", sonda.status === 401 && !sonda.data.token);
 
   console.log("\nSSO sobre un registro pendiente\n");
   await reg("sso@x.com", "AtacantePass1", "PUB_ATACANTE", { name: "Atacante" });
