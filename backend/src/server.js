@@ -25,7 +25,7 @@ import { randomId } from "./crypto.js";
 import {
   signAccess, verifyAccess, newRefreshToken, hashRefresh, REFRESH_TTL,
 } from "./jwt.js";
-import { sendCode, sendAccountExists, sendReport, smtpConfigured } from "./mailer.js";
+import { sendCode, sendAccountExists, sendSignupCancelled, sendReport, smtpConfigured } from "./mailer.js";
 import { pickLang } from "./lang.js";
 import { verifyIdToken, audienceFor } from "./sso.js";
 import { limit, byEmail, byUser, sameSecret, bodyGuard } from "./ratelimit.js";
@@ -380,35 +380,42 @@ app.post("/auth/register", wrap(async (req, res) => {
   const code = newVerifyCode(), expires = now() + VERIFY_TTL_MS;
   let owner = null;
   const existing = userByEmail(req.body?.email);
+  // Siempre el mismo trabajo (un hash y una comprobación), esté como esté el correo.
+  const newHash = hashPassword(password);
+  const samePassword = verifyPassword(password, existing?.password_hash || DUMMY_HASH);
   if (existing) {
-    // Ya hay cuenta: se responde igual que en un registro nuevo y se avisa al dueño por correo.
+    // Ya hay cuenta: no cambia nada y se avisa al dueño por correo.
     if (existing.email_verified) {
-      verifyPassword(password, DUMMY_HASH);
+      db.prepare("UPDATE users SET attempt_hash=? WHERE id=?").run(newHash, existing.id);
       mailLater(existing, sendAccountExists(existing.email, pickLang(req)));
       return res.json({ needsVerification: true, email });
     }
     // Cuenta sin verificar: solo puede cambiar sus datos quien conoce la contraseña del registro
     // pendiente (el mismo usuario que reinstala o reintenta). Con otra contraseña no se sabe quién es el
     // dueño del correo: se anula el registro pendiente (credenciales y código) y nadie puede registrar
-    // ese correo durante VERIFY_TTL_MS.
-    if (!existing.password_hash && existing.verify_expires && existing.verify_expires > now())
-      return res.status(409).json(registrationConflict(req));
-    if (existing.password_hash && !verifyPassword(password, existing.password_hash)) {
-      db.prepare(`UPDATE users SET password_hash=NULL, public_key=NULL, wrapped_private_key_pw=NULL, pw_salt=NULL,
-                  verify_code=NULL, verify_expires=?, display_name=NULL WHERE id=?`).run(now() + VERIFY_TTL_MS, existing.id);
-      console.warn(`⚠ Registro en conflicto para un correo sin verificar: registro pendiente anulado (id ${existing.id})`);
-      return res.status(409).json(registrationConflict(req));
+    // ese correo durante VERIFY_TTL_MS. La respuesta es la de siempre; lo que ha pasado se cuenta por correo.
+    const waiting = !existing.password_hash && existing.verify_expires > now();
+    if (waiting || (existing.password_hash && !samePassword)) {
+      if (waiting) db.prepare("UPDATE users SET attempt_hash=? WHERE id=?").run(newHash, existing.id);
+      else {
+        db.prepare(`UPDATE users SET password_hash=NULL, public_key=NULL, wrapped_private_key_pw=NULL, pw_salt=NULL,
+                    verify_code=NULL, verify_expires=?, display_name=NULL, attempt_hash=? WHERE id=?`)
+          .run(now() + VERIFY_TTL_MS, newHash, existing.id);
+        console.warn(`⚠ Registro en conflicto para un correo sin verificar: registro pendiente anulado (id ${existing.id})`);
+      }
+      mailLater(existing, sendSignupCancelled(existing.email, pickLang(req)));
+      return res.json({ needsVerification: true, email });
     }
     db.prepare(`UPDATE users SET password_hash=?, public_key=?, wrapped_private_key_pw=?, pw_salt=?,
-                verify_code=?, verify_expires=?, display_name=? WHERE id=?`)
-      .run(hashPassword(password), publicKey || null, null, null, code, expires, displayName, existing.id);
+                verify_code=?, verify_expires=?, display_name=?, attempt_hash=NULL WHERE id=?`)
+      .run(newHash, publicKey || null, null, null, code, expires, displayName, existing.id);
     owner = existing;
   } else {
     const id = randomId();
     db.prepare(`INSERT INTO users (id,email,password_hash,public_key,age_verified,age_method,
                 wrapped_private_key_pw,pw_salt,email_verified,verify_code,verify_expires,created_at,display_name)
                 VALUES (?,?,?,?,1,'self_dob',?,?,0,?,?,?,?)`)
-      .run(id, email, hashPassword(password), publicKey || null, null, null, code, expires, now(), displayName);
+      .run(id, email, newHash, publicKey || null, null, null, code, expires, now(), displayName);
     owner = { id, email };
   }
   mailLater(owner, sendCode("verify", owner.email, code, pickLang(req)));
@@ -416,13 +423,6 @@ app.post("/auth/register", wrap(async (req, res) => {
   // debe bastar para tomar una cuenta ajena (issue #5). Sin SMTP, mailer.js lo imprime en consola.
   res.json({ needsVerification: true, email });
 }));
-
-function registrationConflict(req) {
-  const en = pickLang(req) === "en";
-  return { error: "registration_conflict", retryAfterSeconds: VERIFY_TTL_MS / 1000,
-    hint: en ? "Someone else tried to register this email with a different password, so the pending sign-up was cancelled. Wait 15 minutes and register again."
-             : "Alguien intentó registrar este correo con otra contraseña y se anuló el registro pendiente. Espera 15 minutos y vuelve a registrarte." };
-}
 
 // Verificar el email con el código → marca verificado y emite tokens.
 app.post("/auth/verify", (req, res) => {
@@ -441,8 +441,12 @@ app.post("/auth/verify", (req, res) => {
 // Reenviar el código de verificación.
 app.post("/auth/resend", wrap(async (req, res) => {
   const user = userByEmail(req.body?.email);
-  // Sin contraseña = registro anulado por conflicto: no hay nada que verificar.
-  if (!user || user.email_verified || !user.password_hash) return res.json({ ok: true }); // no revelar si existe
+  if (!user) return res.json({ ok: true }); // no revelar si existe
+  // Sin código que mandar (ya hay cuenta, o el registro se anuló): se repite el aviso que lo explica.
+  if (user.email_verified || !user.password_hash) {
+    mailLater(user, (user.email_verified ? sendAccountExists : sendSignupCancelled)(user.email, pickLang(req)));
+    return res.json({ ok: true });
+  }
   const code = newVerifyCode();
   db.prepare("UPDATE users SET verify_code=?, verify_expires=? WHERE id=?").run(code, now() + VERIFY_TTL_MS, user.id);
   mailLater(user, sendCode("verify", user.email, code, pickLang(req)));
@@ -495,9 +499,12 @@ app.post("/auth/sso", wrap(async (req, res) => {
 app.post("/auth/login", (req, res) => {
   const { email, password } = req.body || {};
   const user = userByEmail(email);
-  if (!verifyPassword(password || "", user?.password_hash || DUMMY_HASH) || !user?.password_hash)
-    return res.status(401).json({ error: "invalid_credentials" });
-  if (!user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verifica tu correo primero" });
+  const good = verifyPassword(password || "", user?.password_hash || DUMMY_HASH) && !!user?.password_hash;
+  // attempt_hash: contraseña de un registro que no llegó a crear nada. Nunca da acceso; solo recibe la misma
+  // respuesta que cualquier registro sin verificar.
+  const attempted = verifyPassword(password || "", user?.attempt_hash || DUMMY_HASH) && !!user?.attempt_hash;
+  if (!good && !attempted) return res.status(401).json({ error: "invalid_credentials" });
+  if (!good || !user.email_verified) return res.status(403).json({ error: "email_not_verified", hint: "verifica tu correo primero" });
   if (user.suspended_at) return res.status(403).json({ error: "account_suspended" });
   res.json({
     userId: user.id,

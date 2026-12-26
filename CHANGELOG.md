@@ -4,6 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Backend, sin versión de app (sin desplegar)
+- Registro: si un correo se registra dos veces con contraseñas distintas antes de verificarlo, el registro pendiente se sigue anulando 15 minutos, pero la explicación llega por correo (español o inglés) y `/auth/register` responde como siempre. Desaparece `409 registration_conflict`. Las apps publicadas pasan a la pantalla del código en lugar de enseñar un error genérico.
+- «Reenviar código» repite ese aviso, o el de cuenta existente, cuando no hay código que mandar.
+
 ## 0.23.0 (versionCode 33)
 Términos de uso, denunciar y bloquear.
 - La app pide aceptar los términos de uso antes de llegar a los grupos: al entrar por primera vez, a quien ya tenía cuenta y cada vez que cambian. Están en `/terminos` y `/terms`.

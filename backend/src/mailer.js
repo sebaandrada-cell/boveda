@@ -54,10 +54,21 @@ export function accountExistsMessage(lang = "es") {
         text: "Alguien ha intentado crear una cuenta con este correo, pero ya tienes una.\n\nSi has sido tú, vuelve atrás e inicia sesión. Si no recuerdas la contraseña, usa «Olvidé mi contraseña». Si no has sido tú, no hace falta que hagas nada: tu cuenta no ha cambiado." };
 }
 
+// Dos registros del mismo correo con contraseñas distintas: el pendiente se anula y hay que esperar.
+export function signupCancelledMessage(lang = "es") {
+  return langOf(lang) === "en"
+    ? { subject: `Your sign-up was cancelled — ${BRAND.en}`,
+        text: "Someone tried to sign up with this email using two different passwords. We can't tell which one is yours, so we cancelled the sign-up and any earlier code no longer works.\n\nIf you were creating an account, wait 15 minutes, sign up again and use the new code. If it wasn't you, there is nothing to do." }
+    : { subject: `Se anuló el registro — ${BRAND.es}`,
+        text: "Alguien ha intentado registrarse con este correo usando dos contraseñas distintas. No podemos saber cuál es la tuya, así que hemos anulado el registro y los códigos anteriores ya no sirven.\n\nSi estabas creando una cuenta, espera 15 minutos, regístrate otra vez y usa el código nuevo. Si no has sido tú, no hace falta que hagas nada." };
+}
+
 export const sendCode = (kind, email, code, lang) =>
   send(email, codeMessage(kind, code, lang), lang, `código (${kind}): ${code}`);
 export const sendAccountExists = (email, lang) =>
   send(email, accountExistsMessage(lang), lang, "aviso de cuenta existente");
+export const sendSignupCancelled = (email, lang) =>
+  send(email, signupCancelledMessage(lang), lang, "aviso de registro anulado");
 
 // Aviso de denuncia para quien lleva Bóveda (REPORT_EMAIL o, si no está, la cuenta que envía los correos).
 // Lleva identificadores, no correos: los datos de las cuentas se miran con src/moderate.js.
