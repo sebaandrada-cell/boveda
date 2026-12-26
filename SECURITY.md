@@ -1,6 +1,6 @@
 # Security policy
 
-Bóveda stores intimate photos, so security reports matter more than anything else in this project.
+Bóveda stores people's private photos, so security reports matter more than anything else in this project.
 
 ## Reporting a vulnerability
 

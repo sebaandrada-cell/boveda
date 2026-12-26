@@ -1,10 +1,10 @@
 # Revisión legal y de cumplimiento (checklist por mercado)
 
-> **Aviso:** esto no es asesoramiento legal. No soy abogado. Es un mapa de los temas y obligaciones típicas para que puedas tomar decisiones informadas y preparar la consulta con un abogado especializado **en cada mercado** antes de lanzar. Una app que maneja imágenes íntimas de adultos es de alto riesgo regulatorio: el cumplimiento es un requisito de primer día, no un agregado.
+> **Aviso:** esto no es asesoramiento legal. No soy abogado. Es un mapa de los temas y obligaciones típicas para que puedas tomar decisiones informadas y preparar la consulta con un abogado especializado **en cada mercado** antes de lanzar. Una app de fotos privadas cifradas, en la que alguien puede guardar también imágenes íntimas, tiene un riesgo regulatorio alto: el cumplimiento es un requisito de primer día, no un agregado.
 
 ## Por qué este producto es sensible
 
-Maneja **datos personales de categoría especial** (vida sexual / imágenes íntimas) y contenido que, mal gestionado, toca leyes de protección de datos, de difusión no consentida de imágenes íntimas (NCII), de verificación de edad y políticas de tiendas de apps. El diseño ayuda (E2EE, minimización, borrado unilateral por crypto-shredding), pero no exime del marco legal.
+Guarda cualquier foto privada, sin saber qué muestra. Algunas pueden contener **datos personales de categoría especial** (salud, creencias, vida sexual), y un mal uso toca leyes de protección de datos, de difusión no consentida de imágenes íntimas (NCII), de verificación de edad y políticas de tiendas de apps. El diseño ayuda (E2EE, minimización, borrado unilateral por crypto-shredding), pero no exime del marco legal.
 
 ## 1. Verificación de edad (18+)
 
@@ -16,7 +16,7 @@ Maneja **datos personales de categoría especial** (vida sexual / imágenes ínt
 
 Marcos a considerar según dónde estén tus usuarios:
 
-- **UE/EEE — GDPR** y **Reino Unido — UK GDPR.** Datos de vida sexual = categoría especial (art. 9): requiere base legal reforzada (normalmente **consentimiento explícito**), **DPIA** (evaluación de impacto) obligatoria por el alto riesgo, posible necesidad de **DPO** y de **representante en la UE**, derechos del titular (acceso, borrado, portabilidad), notificación de brechas (72 h), y reglas de **transferencia internacional** (dónde está el hosting/KMS).
+- **UE/EEE — GDPR** y **Reino Unido — UK GDPR.** Las fotos que revelan salud, creencias o vida sexual son categoría especial (art. 9). Como no se puede saber cuáles son, conviene tratarlas todas con ese nivel: requiere base legal reforzada (normalmente **consentimiento explícito**), **DPIA** (evaluación de impacto) obligatoria por el alto riesgo, posible necesidad de **DPO** y de **representante en la UE**, derechos del titular (acceso, borrado, portabilidad), notificación de brechas (72 h), y reglas de **transferencia internacional** (dónde está el hosting/KMS).
 - **Argentina — Ley 25.326** (y su modernización en curso): datos sensibles, registro/medidas de seguridad, derechos ARCO; tener en cuenta el proyecto/actualización alineada a estándares GDPR.
 - **Brasil — LGPD**, **California — CCPA/CPRA**, y otros estados de EE.UU.: derechos del consumidor, divulgación, opt-out.
 - Buenas prácticas transversales: minimización (el E2EE ya limita lo que el operador ve), retención mínima, cifrado en tránsito y reposo, registro de consentimientos, y **acuerdos de tratamiento (DPA)** con cada encargado: hosting, KMS, proveedor KYC, email/SMTP.
@@ -30,7 +30,7 @@ Marcos a considerar según dónde estén tus usuarios:
 ## 4. Políticas de tiendas de apps
 
 - **Apple App Store:** las guías restringen contenido pornográfico/explícito (1.1.4) y exigen controles para UGC (filtros, denuncia, bloqueo, contacto). Riesgo real de rechazo; posible clasificación 17+/18+, y a veces empujan a distribución fuera de la store. Revisar las guidelines vigentes antes de enviar.
-- **Google Play:** políticas de contenido sexual y de UGC con requisitos de moderación/denuncia. Riesgo de rechazo o de exigir distribución alternativa (APK/web).
+- **Google Play:** no admite apps cuyo fin principal sea el contenido sexual de sus usuarios. En una app de contenido de usuarios acepta que aparezca de forma incidental, si la app da acceso sobre todo a contenido no sexual, no lo promueve, lo oculta por defecto tras un filtro, impide el acceso a menores y contesta con exactitud el cuestionario de clasificación ([norma](https://support.google.com/googleplay/android-developer/answer/9876937)). Con E2EE la app no puede saber qué fotos ocultar: es un punto abierto. Bóveda se presenta como lo que es, un sitio para fotos privadas de cualquier tipo.
 - Acción: diseñar el flujo de **denuncia, bloqueo y baneo** y la clasificación por edad desde el principio; tener un plan B de distribución (web app / sideload) por si las stores rechazan.
 
 ## 5. Documentos y consentimientos a preparar
@@ -46,11 +46,12 @@ Marcos a considerar según dónde estén tus usuarios:
 - [ ] Proveedor KYC integrado con gating en backend (no solo cliente).
 - [ ] DPIA realizada (si hay usuarios UE/UK) y base legal documentada (consentimiento explícito).
 - [ ] DPA firmados con hosting, KMS, KYC y email.
-- [ ] Política de privacidad y ToS publicadas y aceptadas en el registro.
-- [ ] Canal de denuncia/abuso + flujo de bloqueo/baneo operativo.
+- [x] Política de privacidad y términos publicados. La app 0.23.0 pide aceptar los términos.
+- [ ] Consentimiento explícito con una casilla propia para datos sensibles (hoy la política lo apoya en elegir y subir la foto).
+- [x] Denuncia, bloqueo y suspensión de cuentas (0.23.0, ver `docs/MODERACION.md`).
 - [ ] Proceso de respuesta ante CSAM/NCII y, donde aplique, reporte a la autoridad correspondiente.
 - [ ] Clasificación por edad y cumplimiento de políticas de Apple/Google (o plan de distribución alternativo).
-- [ ] Aviso honesto sobre límites de captura de pantalla.
+- [x] Aviso honesto sobre límites de captura de pantalla (política y términos).
 - [ ] Plan de retención/borrado y de respuesta a brechas (incluida notificación en plazo).
 
 ## Cómo ayuda el diseño actual
@@ -58,4 +59,4 @@ Marcos a considerar según dónde estén tus usuarios:
 - **E2EE:** el operador no ve el contenido → menos exposición y mejor postura de minimización (pero ojo con el hallazgo H1 en `docs/SECURITY-REVIEW.md` y el [ADR-002](ADR-002-e2ee-puro.md)).
 - **Crypto-shredding:** el borrado es real e irreversible, alineado con el derecho de supresión y con la protección a la víctima de NCII.
 - **Confirmación de ambos** para compartir: refuerza el consentimiento.
-- **Verificación de edad** ya prevista en datos y flujo, lista para subir de nivel con KYC.
+- **Edad:** hoy es la fecha de nacimiento que declara cada persona. Los datos y el flujo permiten añadir KYC.

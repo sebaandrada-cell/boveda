@@ -4,6 +4,12 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## Textos legales y ficha de Play, sin versión de app (26/12/2026)
+- Política de privacidad (es/en): explica que la app guarda cualquier foto privada y que algunas pueden revelar datos de categoría especial (salud, creencias, vida sexual). Añade el nombre visible, los códigos por correo y el selector de galería. Corrige qué significa confirmar una foto y aclara que la edad la declara cada persona.
+- Política de cookies (es/en): la contraseña no recupera las claves; solo el código de recuperación.
+- Ficha de Play (es/en): «código de recuperación», cómo se comprueba la edad, y denunciar y bloquear.
+- `PRIVACY_POLICY.html`, una copia de julio que ya no era cierta, ahora solo enlaza a la política vigente.
+
 ## 0.23.0 (versionCode 33)
 Términos de uso, denunciar y bloquear.
 - La app pide aceptar los términos de uso antes de llegar a los grupos: al entrar por primera vez, a quien ya tenía cuenta y cada vez que cambian. Están en `/terminos` y `/terms`.
