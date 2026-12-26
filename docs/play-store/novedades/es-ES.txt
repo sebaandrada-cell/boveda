@@ -1,0 +1,7 @@
+- Puedes denunciar una foto o a una persona. El grupo no se entera.
+- Puedes bloquear a alguien: sale de vuestros grupos y sus fotos se borran.
+- La app pide aceptar los términos de uso.
+- Al salir de un grupo eliges si borrar tus fotos o dejarlas. Si te sacan o eliminas tu cuenta, se borran.
+- El código de recuperación ya no se pierde si cierras la app.
+- El grupo ve un aviso cuando entra alguien.
+- La app pide la huella tras 30 segundos en segundo plano.
