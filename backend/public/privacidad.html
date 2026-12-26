@@ -32,7 +32,7 @@
 <main>
   <p class="muted"><a href="/privacy">English version</a></p>
   <h1>Política de Privacidad — Bóveda</h1>
-  <p class="updated">Última actualización: 23 de diciembre de 2026 · Vigente desde: 23 de diciembre de 2026</p>
+  <p class="updated">Última actualización: 26 de diciembre de 2026 · Vigente desde: 26 de diciembre de 2026</p>
 
   <p class="lead">Bóveda es una aplicación para compartir fotos privadas dentro de un grupo cerrado y pequeño de personas (entre 2 y 5). Está diseñada con <strong>cifrado de extremo a extremo (E2EE)</strong> y es <strong>exclusivamente para personas mayores de 18 años</strong>. Esta política explica qué datos tratamos, con qué finalidad, con quién se comparten y qué derechos tenés.</p>
 
@@ -61,8 +61,13 @@
     <tbody>
       <tr>
         <td>Dirección de email</td>
-        <td>Crear tu cuenta, identificarte, iniciar sesión y enviarte el código de verificación</td>
+        <td>Crear tu cuenta, identificarte, iniciar sesión y enviarte códigos (verificar el correo, cambiar la contraseña o borrar la cuenta) y avisos de seguridad</td>
         <td>Es tu identificador de cuenta.</td>
+      </tr>
+      <tr>
+        <td>Nombre visible</td>
+        <td>Que tu grupo sepa quién sos</td>
+        <td>Lo elegís vos y lo ven los integrantes de tus grupos. Se guarda sin cifrar.</td>
       </tr>
       <tr>
         <td>Contraseña</td>
@@ -70,13 +75,13 @@
         <td>Nunca se guarda en claro: se almacena solo un <em>hash</em> (scrypt). No podemos recuperar tu contraseña.</td>
       </tr>
       <tr>
-        <td>Verificación de edad (18+)</td>
+        <td>Comprobación de edad (18+)</td>
         <td>Cumplir el requisito legal de impedir el acceso a menores</td>
-        <td>Actualmente la edad se declara por vos al registrarte. Guardamos solo el <strong>veredicto</strong> (mayor de 18: sí/no) y el método; <strong>no almacenamos tu fecha de nacimiento</strong>.</td>
+        <td>Al registrarte te pedimos la fecha de nacimiento. La declarás vos: no la contrastamos con ningún documento. Guardamos solo el <strong>veredicto</strong> (mayor de 18: sí/no) y el método; <strong>no almacenamos tu fecha de nacimiento</strong>.</td>
       </tr>
       <tr>
-        <td>Código de verificación de email</td>
-        <td>Confirmar que el email es tuyo</td>
+        <td>Códigos enviados por email</td>
+        <td>Confirmar que el email es tuyo, cambiar la contraseña o borrar la cuenta</td>
         <td>Código temporal de un solo uso con expiración.</td>
       </tr>
       <tr>
@@ -92,7 +97,7 @@
       <tr>
         <td>Grupos y membresías</td>
         <td>Gestionar tus grupos (bóvedas), integrantes e invitaciones</td>
-        <td>Nombre del grupo, quiénes lo integran y códigos de invitación. Los códigos de invitación caducan a los 7 días.</td>
+        <td>Nombre del grupo (sin cifrar), quiénes lo integran y códigos de invitación. Los códigos de invitación caducan a los 7 días.</td>
       </tr>
       <tr>
         <td>Fotos / imágenes</td>
@@ -100,9 +105,9 @@
         <td>Se suben <strong>cifradas de extremo a extremo</strong>. El servidor guarda únicamente el contenido cifrado y metadatos técnicos (identificador, tipo de archivo, estado, fechas, quién la subió y quién pidió su borrado). <strong>No vemos la imagen.</strong></td>
       </tr>
       <tr>
-        <td>Confirmaciones de consentimiento</td>
-        <td>Registrar que todos los integrantes marcaron una foto como íntima/privada antes de compartirla</td>
-        <td>Refuerza el consentimiento mutuo.</td>
+        <td>Confirmaciones de cada foto</td>
+        <td>Que una foto no se abra hasta que todos los integrantes hayan aceptado verla</td>
+        <td>Guardamos quién tocó la foto para aceptarla. No sabemos qué muestra.</td>
       </tr>
       <tr>
         <td>Alertas de captura de pantalla</td>
@@ -128,7 +133,8 @@
   </table>
 
   <h3>Datos de categoría especial</h3>
-  <p>Las fotos íntimas son <strong>datos personales de categoría especial</strong> (relativos a la vida sexual). Su tratamiento se basa en tu <strong>consentimiento explícito</strong>, que otorgás al usar la app para compartir ese contenido. Podés retirar el consentimiento en cualquier momento borrando las fotos, saliendo del grupo o eliminando tu cuenta.</p>
+  <p>En Bóveda podés guardar cualquier foto privada que permitan los <a href="/terminos">términos de uso</a>. No te preguntamos qué muestra y, como llega cifrada, no podemos saberlo.</p>
+  <p>Algunas fotos pueden revelar <strong>datos de categoría especial</strong> (artículo 9 del RGPD), por ejemplo sobre la salud, las creencias o la vida sexual, como ocurre con una foto íntima. Si subís una foto así, la tratamos solo para guardarla cifrada y entregarla a tu grupo. Nos basamos en tu <strong>consentimiento explícito</strong>, que das al elegir esa foto y subirla. Podés retirar el consentimiento en cualquier momento borrando las fotos, saliendo del grupo o eliminando tu cuenta.</p>
 
   <h2>3. Inicio de sesión con Google o Apple (SSO)</h2>
   <p>Si elegís "Continuar con Google" o "Continuar con Apple", el proveedor te autentica y nos entrega un <em>token</em> firmado del que obtenemos tu <strong>email verificado</strong> (con el mínimo de datos). No recibimos tu contraseña de Google/Apple. El uso de esos servicios se rige también por las políticas de privacidad de Google y de Apple, respectivamente.</p>
@@ -136,7 +142,8 @@
   <h2>4. Permisos del dispositivo</h2>
   <ul>
     <li><strong>Internet:</strong> para comunicar la app con el servidor.</li>
-    <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería. No accedemos a tu galería completa.</li>
+    <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería.</li>
+    <li><strong>Galería:</strong> si preferís una foto que ya tenés, la elegís con el selector del teléfono. La app recibe solo esa foto, no el resto de tu galería, y la original se queda donde estaba.</li>
     <li><strong>Copia de seguridad de Android:</strong> la app no se incluye en la copia de seguridad del sistema ni en la transferencia a otro móvil. Para entrar en un móvil nuevo usás tu código de recuperación.</li>
   </ul>
   <p class="muted">No solicitamos permisos de ubicación, contactos, micrófono ni acceso a tus archivos personales.</p>
@@ -147,7 +154,7 @@
     <li><strong>Proveedor de alojamiento (hosting):</strong> ejecuta el servidor y almacena los datos (incluido el contenido cifrado que no puede descifrar).</li>
     <li><strong>Google y Apple:</strong> solo si usás el inicio de sesión con esos proveedores.</li>
     <li><strong>Proveedor de almacenamiento de copias de seguridad:</strong> guarda una copia cifrada que no puede abrir.</li>
-    <li><strong>Proveedor de envío de email (SMTP):</strong> para entregarte el código de verificación.</li>
+    <li><strong>Proveedor de envío de email (SMTP):</strong> para entregarte los códigos y los avisos de seguridad.</li>
     <li><strong>Proveedor de verificación de edad/identidad:</strong> si en el futuro se integra uno para reforzar la verificación 18+. En ese caso, conservaríamos solo el veredicto y un identificador de verificación, no tus documentos ni datos biométricos.</li>
     <li><strong>Autoridades competentes:</strong> cuando exista una obligación legal o una orden válida.</li>
   </ul>
@@ -184,7 +191,7 @@
   <p>Por cualquier consulta sobre privacidad o para ejercer tus derechos: <a href="mailto:sebaandrada@gmail.com">sebaandrada@gmail.com</a>.</p>
 
   <footer>
-    Bóveda · Política de Privacidad · 23 de diciembre de 2026
+    Bóveda · Política de Privacidad · 26 de diciembre de 2026
   </footer>
 </main>
 </body>
