@@ -3,6 +3,10 @@
 El flujo «Subir a Google Play (borrador)» toma un `.aab` compilado en `main` y lo deja como borrador
 en la prueba cerrada Alpha. Enviarlo a revisión y publicarlo sigue haciéndose en Play Console.
 
+Ojo: si en «Resumen de publicación» hay otros cambios guardados sin enviar (por ejemplo, Seguridad
+de los datos), el flujo puede mandarlos a revisión al guardar el borrador. Pasó en la 0.23.0.
+Míralo antes de lanzarlo.
+
 No hay ninguna clave guardada: Google se fía de la identidad que GitHub da a este repositorio
 (Workload Identity Federation) y entrega un permiso de 15 minutos.
 
@@ -20,7 +24,8 @@ No hay ninguna clave guardada: Google se fía de la identidad que GitHub da a es
 6. En GitHub, las variables `PLAY_WIF_PROVIDER` y `PLAY_SERVICE_ACCOUNT`.
 
 ## Cada versión
-1. Actualizar `docs/play-store/novedades/es-ES.txt` y `en-US.txt` (500 caracteres como máximo cada uno).
+1. Actualizar `docs/play-store/novedades/es-ES.txt` y `en-GB.txt` (500 caracteres como máximo cada uno).
+   Los nombres son los idiomas de la ficha de Play; con otro código, Play no muestra las notas.
 2. Lanzar el flujo con el número de la compilación de `main`.
 3. Revisar el borrador en Play Console y enviarlo.
 
