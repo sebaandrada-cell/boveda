@@ -4,6 +4,13 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## 0.24.0 (versionCode 34)
+Las fotos salen tapadas.
+- Al abrir un grupo no se ve ninguna foto. Para ver una hay que tocarla y pulsar «Ver foto». Para verlas todas, «Mostrar» y confirmar.
+- Se vuelven a tapar al volver a la lista de grupos o cuando la app se bloquea. Una foto tapada no se descarga ni se descifra.
+- Se tapan todas porque, con cifrado de extremo a extremo, ni la app ni el servidor saben qué muestra cada una. Google Play pide que el contenido sexual que puedan subir los usuarios esté oculto por defecto.
+- No cambia el cifrado ni el servidor.
+
 ## Backend, sin versión de app (26/12/2026)
 - Registro: si un correo se registra dos veces con contraseñas distintas antes de verificarlo, el registro pendiente se sigue anulando 15 minutos, pero la explicación llega por correo (español o inglés) y `/auth/register` responde como siempre. Desaparece `409 registration_conflict`. Las apps publicadas pasan a la pantalla del código en lugar de enseñar un error genérico.
 - «Reenviar código» repite ese aviso, o el de cuenta existente, cuando no hay código que mandar.

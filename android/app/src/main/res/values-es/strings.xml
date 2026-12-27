@@ -158,6 +158,15 @@
     <string name="tile_deleting">Se borra en %1$d s</string>
     <string name="tile_waiting">Esperando (%1$d/%2$d)</string>
     <string name="tile_tap">Toca para ver</string>
+    <string name="tile_covered">Foto tapada</string>
+    <string name="photos_covered">Las fotos están tapadas.</string>
+    <string name="photos_shown">Las fotos están a la vista.</string>
+    <string name="photos_show_all">Mostrar</string>
+    <string name="photos_cover">Tapar</string>
+    <string name="photos_show_title">¿Mostrar todas las fotos?</string>
+    <string name="photos_show_text">Puede haber fotos íntimas. Comprueba que nadie más vea tu pantalla. Se vuelven a tapar al volver a tus grupos o cuando la app se bloquea.</string>
+    <string name="viewer_covered">Esta foto está tapada. Puede ser íntima.</string>
+    <string name="viewer_show">Ver foto</string>
     <string name="member_you">tú</string>
     <string name="member_n">Miembro %1$d</string>
     <string name="photo_deleted">Foto borrada.</string>

@@ -97,6 +97,10 @@ fun VaultScreen(state: AppState) {
     var showSettings by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Api.Item?>(null) }
     var uploading by remember { mutableStateOf(false) }
+    // Las fotos salen tapadas. Destaparlas todas pide confirmación y dura lo que esta pantalla: al volver a
+    // los grupos o bloquearse la app se tapan otra vez.
+    var uncovered by remember { mutableStateOf(false) }
+    var confirmingUncover by remember { mutableStateOf(false) }
     val photoError = stringResource(R.string.photo_err_process)
 
     LaunchedEffect(Unit) {
@@ -208,13 +212,18 @@ fun VaultScreen(state: AppState) {
             if (state.waitingForKey) {
                 WaitingForKey(Modifier.weight(1f))
             } else {
+                if (state.items.any { Labels.kind(it.status, it.confirmedByMe, it.deleteAt) == TileKind.PHOTO }) StatusStrip(
+                    stringResource(if (uncovered) R.string.photos_shown else R.string.photos_covered), cs.surfaceVariant, cs.onSurface,
+                    stringResource(if (uncovered) R.string.photos_cover else R.string.photos_show_all)) {
+                    if (uncovered) uncovered = false else confirmingUncover = true
+                }
                 Box(Modifier.weight(1f)) {
                     if (state.items.isEmpty()) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
                     LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.items) { item ->
-                            Tile(state, item, state.vault?.memberCount ?: 0, now) {
+                            Tile(state, item, state.vault?.memberCount ?: 0, now, covered = !uncovered) {
                                 if (item.status == "shared") viewing = item
                                 else scope.launch {
                                     // «Toca para ver»: tocar confirma y abre la foto si ya quedó compartida.
@@ -244,7 +253,14 @@ fun VaultScreen(state: AppState) {
 
     if (Invite.sheetVisible(state.inviteCode, state.inviteError)) InviteSheet(state)
     if (showSettings) SettingsSheet(state) { showSettings = false }
-    viewing?.let { ViewerDialog(state, it) { viewing = null } }
+    viewing?.let { ViewerDialog(state, it, startCovered = !uncovered) { viewing = null } }
+    if (confirmingUncover) AlertDialog(
+        onDismissRequest = { confirmingUncover = false },
+        title = { Text(stringResource(R.string.photos_show_title)) },
+        text = { Text(stringResource(R.string.photos_show_text)) },
+        confirmButton = { TextButton(onClick = { uncovered = true; confirmingUncover = false }) { Text(stringResource(R.string.photos_show_all)) } },
+        dismissButton = { TextButton(onClick = { confirmingUncover = false }) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 @Composable
@@ -264,9 +280,9 @@ fun DecryptedPhoto(state: AppState, item: Api.Item, modifier: Modifier = Modifie
 }
 
 @Composable
-fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, onClick: () -> Unit) {
+fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, covered: Boolean, onClick: () -> Unit) {
     val label = when (Labels.kind(item.status, item.confirmedByMe, item.deleteAt)) {
-        TileKind.PHOTO -> null
+        TileKind.PHOTO -> if (covered) stringResource(R.string.tile_covered) else null
         TileKind.DELETING -> stringResource(R.string.tile_deleting, Labels.remaining(item.deleteAt ?: 0.0, now))
         TileKind.WAITING -> stringResource(R.string.tile_waiting, item.confirmations, members)
         TileKind.TAP -> stringResource(R.string.tile_tap)
@@ -288,9 +304,12 @@ fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, onClick: () -
     }
 }
 
-/** Foto a pantalla completa con zoom (pellizco), arrastre y doble toque. Ventana sin capturas. */
+/**
+ * Foto a pantalla completa con zoom (pellizco), arrastre y doble toque. Ventana sin capturas. Con [startCovered]
+ * hay que pulsar «Ver foto» para enseñarla; hasta entonces ni se descarga ni se descifra.
+ */
 @Composable
-fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
+fun ViewerDialog(state: AppState, item: Api.Item, startCovered: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -298,7 +317,10 @@ fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
     val errDecode = stringResource(R.string.viewer_err_decode)
     val errContent = stringResource(R.string.viewer_err_content)
 
-    LaunchedEffect(item.id) {
+    var covered by remember(item.id) { mutableStateOf(startCovered) }
+
+    LaunchedEffect(item.id, covered) {
+        if (covered) return@LaunchedEffect
         val bytes = state.content(item.id)
         if (bytes != null) {
             bitmap = try { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } catch (e: Exception) { null }
@@ -322,7 +344,15 @@ fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val bmp = bitmap
-            if (bmp != null) {
+            if (covered) {
+                Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text(stringResource(R.string.viewer_covered), fontSize = 16.sp, lineHeight = 23.sp, color = Color.White, textAlign = TextAlign.Center)
+                    Button(onClick = { covered = false }, shape = RoundedCornerShape(18.dp)) {
+                        Text(stringResource(R.string.viewer_show), fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else if (bmp != null) {
                 Image(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = stringResource(R.string.viewer_photo_desc),
@@ -364,7 +394,7 @@ fun ViewerDialog(state: AppState, item: Api.Item, onClose: () -> Unit) {
                     Text(stringResource(R.string.viewer_delete), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Text(stringResource(R.string.viewer_hint), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center,
+            if (!covered) Text(stringResource(R.string.viewer_hint), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x80000000)).padding(12.dp))
             if (reporting) {
                 val memberTemplate = stringResource(R.string.member_n, 0)
