@@ -1,5 +1,6 @@
 package com.appparejas
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -75,6 +76,15 @@ class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por Bi
     override fun onStop() { updater.stop(); super.onStop() }
     override fun onResume() { super.onResume(); updater.check() }
 
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); takeInvite(intent) }
+
+    /** boveda://invite/CÓDIGO, desde el botón de la página de invitación. La app pregunta antes de entrar en el grupo. */
+    private fun takeInvite(intent: Intent) {
+        val uri = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "boveda" || uri.host != "invite") return
+        InviteKey.find(uri.lastPathSegment ?: "")?.let { InviteLink.pending = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Borde a borde en todas las versiones (Android 15+ lo impone con targetSdk 35+; así se
         // ve igual en las anteriores). La app es siempre oscura: iconos claros en las barras.
@@ -91,6 +101,8 @@ class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por Bi
         )
 
         updater = Updater(this)
+        // Solo la primera vez: ni al recrear la pantalla ni al volver desde «recientes» se repite un enlace ya atendido.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takeInvite(intent)
 
         setContent {
             MaterialTheme(colorScheme = AppColors, shapes = AppShapes) {

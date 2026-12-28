@@ -19,6 +19,7 @@ try{
   await api("POST","/vault/keys?vaultId="+vid,a.tok,{forUserId:a.id,wrappedDek:"sealed-a"});
   const code=(await api("GET","/vaults/"+vid+"/invite",a.tok)).data;
   t("invite sin clave al principio", code.hasInviteKey===false);
+  t("dice cuándo caduca (7 días)", Math.abs(code.expiresAt - Date.now() - 7*24*3600*1000) < 60000);
 
   let r=await api("GET","/pair/invite-key/"+code.inviteCode,b.tok);
   t("código viejo (sin blob) => inviteKey null", r.status===200 && r.data.inviteKey===null);

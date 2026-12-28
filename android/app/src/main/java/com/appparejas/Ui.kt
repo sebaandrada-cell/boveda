@@ -149,6 +149,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     /** Olvida en memoria todo lo de la cuenta que estaba abierta. */
     private fun resetSession() {
         termsOk = Terms.accepted(store.terms); blocked = null
+        joinCode = ""; recoverySnoozed = false
         forgetKeys(); plainCache.clear(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
         needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
@@ -162,11 +163,12 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     fun onForeground() {
         if (loggedIn && Relock.needed(leftAt, android.os.SystemClock.elapsedRealtime(), pickingPhoto)) unlocked = false
         leftAt = null
+        if (recoverySnoozed) recoverySnoozed = RecoverySnooze.active(store.recoverySnoozedUntil, System.currentTimeMillis())
     }
 
     suspend fun createGroup(name: String) {
         try {
-            val (vid, code) = api.createVault(name)
+            val (vid, _) = api.createVault(name)
             val newDek = Crypto.newDEK()
             try {
                 // Con la sesión ya iniciada al abrir la app, myUserId no se sabe hasta entrar en un grupo.
@@ -180,7 +182,6 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             }
             dek = newDek; dekVersion = 0; olderKeys.clear()
             currentVaultId = vid
-            inviteCode = fullInviteCode(vid, code, newDek)
             refresh()
         } catch (e: Exception) { error = s(R.string.err_create_group, networkMessage(ctx, e)) }
     }
@@ -193,7 +194,21 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         return InviteKey.fullCode(id, secret)
     }
 
-    suspend fun joinGroup(raw: String) {
+    /** Lo escrito en «Código de invitación». Si no se puede entrar se queda ahí, para corregirlo o reintentar. */
+    var joinCode by mutableStateOf("")
+    var joining by mutableStateOf(false)
+        private set
+    suspend fun join() {
+        if (joining) return
+        joining = true
+        try { joinGroup(InviteKey.find(joinCode) ?: joinCode) } finally { joining = false }
+        if (currentVaultId != null) joinCode = ""
+    }
+
+    /** Entrar con un enlace, ya confirmado por la persona. */
+    suspend fun joinFromLink(code: String) { leaveToGroups(); joinCode = code; join() }
+
+    private suspend fun joinGroup(raw: String) {
         error = null
         val parsed = InviteKey.parse(raw)
         if (parsed == null) { error = s(R.string.join_err_incomplete); return }
@@ -221,17 +236,23 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
                     .onFailure { dek = null }   // la clave cambió entretanto: la pido de nuevo
             }
             refresh()
-        } catch (e: Exception) { error = s(R.string.join_err_rejected) }
+        } catch (e: Exception) { error = s(if (e is Api.HttpError) R.string.join_err_rejected else R.string.join_err_network) }
     }
     suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
     fun leaveToGroups() { currentVaultId = null; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; vault = null }
     private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear() }
     var inviteError by mutableStateOf<String?>(null)
-    suspend fun showInviteCode() {
-        val vid = currentVaultId ?: return
-        val (code, http) = api.getVaultInviteResult(vid)
-        inviteCode = code?.let { fullInviteCode(vid, it, dek) }
-        inviteError = (Invite.error(http) ?: if (code == null) InviteError.NETWORK else null)?.let { s(it.res()) }
+    var inviteExpiresAt: Long? = null                       // cuándo caduca el último código pedido
+        private set
+    suspend fun showInviteCode() { inviteCode = fetchInviteCode() }
+
+    /** El código completo del grupo abierto. Si no se puede, null y el motivo en [inviteError]. */
+    suspend fun fetchInviteCode(): String? {
+        val vid = currentVaultId ?: return null
+        val r = api.getVaultInviteResult(vid)
+        inviteError = (Invite.error(r.http) ?: if (r.code == null) InviteError.NETWORK else null)?.let { s(it.res()) }
+        inviteExpiresAt = r.expiresAt
+        return r.code?.let { fullInviteCode(vid, it, dek) }
     }
 
     /** Anula el código de invitación (deja de valer al momento) y enseña uno nuevo. */
@@ -440,7 +461,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun undoDeletes() { runCatching { api.cancelClear(currentVaultId) }; notice = s(R.string.deletion_cancelled); refresh() }
 
     // false hasta que syncIdentity termina bien. Mientras tanto, cada refresh() lo reintenta.
-    private var identityChecked = false
+    var identityChecked by mutableStateOf(false)
+        private set
     private val identityLock = Mutex()   // dos a la vez crearían dos códigos y solo valdría uno
 
     /**
@@ -457,7 +479,10 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         val opens = pending != null && rec.wrappedPrivateKey != null && Crypto.opensRecovery(rec.wrappedPrivateKey, pending)
         when (RecoveryCode.next(rec.wrappedPrivateKey != null, opens)) {
             RecoveryStep.CREATE -> if (!createRecoveryCode()) return   // se reintenta en el próximo refresh
-            RecoveryStep.SHOW_PENDING -> recoveryPhraseToShow = store.pendingRecovery
+            RecoveryStep.SHOW_PENDING -> {
+                recoverySnoozed = RecoverySnooze.active(store.recoverySnoozedUntil, System.currentTimeMillis())
+                recoveryPhraseToShow = RecoveryText.encode(pending!!)
+            }
             RecoveryStep.NOTHING -> {}
         }
         identityChecked = true
@@ -466,12 +491,12 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     /** Crea un código, lo guarda en el teléfono y sube la copia. Solo se enseña si el servidor la aceptó. */
     private suspend fun createRecoveryCode(): Boolean {
         val secret = Crypto.newRecoverySecret()
-        val code = Base64.encodeToString(secret, Base64.NO_WRAP)
-        store.pendingRecovery = code
+        store.pendingRecovery = Base64.encodeToString(secret, Base64.NO_WRAP)
         val wrapped = Crypto.wrapPrivateKey(store, secret)
         if (runCatching { api.postRecovery(wrapped) }.isFailure) return false
         cachedWrappedPrivateKey = wrapped
-        recoveryPhraseToShow = code
+        showRecoveryCode()
+        recoveryPhraseToShow = RecoveryText.encode(secret)
         return true
     }
 
@@ -482,10 +507,16 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
 
     /** La persona confirma que guardó el código: se borra del teléfono. */
-    fun recoverySaved() { store.pendingRecovery = null; recoveryPhraseToShow = null }
+    fun recoverySaved() { store.pendingRecovery = null; showRecoveryCode(); recoveryPhraseToShow = null }
 
-    suspend fun restore(phraseBase64: String) {
-        val secret = runCatching { Base64.decode(phraseBase64, Base64.NO_WRAP) }.getOrNull()
+    /** Aplazado con «Recordármelo mañana»: el código sigue en el teléfono y los grupos avisan de que falta. */
+    var recoverySnoozed by mutableStateOf(false)
+        private set
+    fun snoozeRecovery() { store.recoverySnoozedUntil = System.currentTimeMillis() + RecoverySnooze.MS; recoverySnoozed = true }
+    fun showRecoveryCode() { store.recoverySnoozedUntil = 0L; recoverySnoozed = false }
+
+    suspend fun restore(code: String) {
+        val secret = RecoveryText.decode(code)
             ?: run { error = s(R.string.err_recovery_invalid); return }
         if (cachedWrappedPrivateKey == null) cachedWrappedPrivateKey = runCatching { api.getRecovery().wrappedPrivateKey }.getOrNull()
         val wrapped = cachedWrappedPrivateKey ?: run { error = s(R.string.err_recovery_missing); return }
@@ -596,6 +627,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
 
     suspend fun logout() {
+        InviteLink.pending = null
         api.logout()
         resetSession()   // salir desde «Recupera el acceso» no debe dejar la cuenta atascada
     }
@@ -627,7 +659,7 @@ fun AppRoot() {
         !state.unlocked -> BiometricGateScreen(state)
         !state.termsOk -> TermsScreen(state)
         state.needsRecovery -> RestoreScreen(state)
-        state.recoveryPhraseToShow != null -> RecoveryPhraseScreen(state, state.recoveryPhraseToShow!!)
+        state.recoveryPhraseToShow != null && !state.recoverySnoozed -> RecoveryPhraseScreen(state, state.recoveryPhraseToShow!!)
         state.currentVaultId == null -> GroupsScreen(state)
         state.vault == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
@@ -638,9 +670,29 @@ fun AppRoot() {
             }
         }
         state.vault?.status == "pending_destroy" -> PendingDestroyScreen(state)
-        (state.vault?.memberCount ?: 0) < 2 -> InviteScreen(state)
         else -> VaultScreen(state)
     }
+
+    // Un enlace abierto no mete a nadie en un grupo: se pregunta, y solo cuando la cuenta está lista (sesión abierta,
+    // desbloqueada, términos aceptados y la clave de la cuenta comprobada).
+    val invite = InviteLink.pending
+    if (invite != null && state.loggedIn && state.unlocked && state.termsOk && state.identityChecked && !state.needsRecovery &&
+        (state.recoveryPhraseToShow == null || state.recoverySnoozed)) AlertDialog(
+        onDismissRequest = { InviteLink.pending = null },
+        title = { Text(stringResource(R.string.link_join_title)) },
+        text = { Text(stringResource(R.string.link_join_text)) },
+        confirmButton = {
+            TextButton(onClick = { InviteLink.pending = null; state.appScope.launch { state.joinFromLink(invite) } }) {
+                Text(stringResource(R.string.link_join_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = { InviteLink.pending = null }) { Text(stringResource(R.string.link_join_later)) } }
+    )
+}
+
+/** Código de un enlace de invitación que se acaba de abrir. Solo en memoria: lleva la clave del grupo. */
+object InviteLink {
+    var pending by mutableStateOf<String?>(null)
 }
 
 class DateSlashTransformation : VisualTransformation {

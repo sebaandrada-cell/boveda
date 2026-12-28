@@ -181,19 +181,50 @@ fun RestoreScreen(state: AppState) {
     )
 }
 
+/** El código de recuperación, recién creado o sin guardar todavía. */
 @Composable
 fun RecoveryPhraseScreen(state: AppState, phrase: String) {
-    var saved by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val activity = ctx as? FragmentActivity
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val copied = stringResource(R.string.code_copied)
+    val saved = stringResource(R.string.recovery_manager_saved)
+    val entry = stringResource(R.string.recovery_manager_name)
     FormScreen(
         title = stringResource(R.string.recovery_title),
         body = stringResource(R.string.recovery_body),
         logo = true,
-        actions = { PrimaryButton(stringResource(R.string.continue_btn), enabled = saved) { state.recoverySaved() } }
-    ) {
-        MonoBox(phrase, Modifier.padding(top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(saved, { saved = it })
-            Text(stringResource(R.string.recovery_saved_check), fontSize = 15.sp)
+        actions = {
+            PrimaryButton(stringResource(R.string.recovery_manager), enabled = !busy && activity != null) {
+                state.appScope.launch {
+                    busy = true; failed = false
+                    val name = entry + " " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date())
+                    try {
+                        when (RecoverySaver.save(activity!!, name, phrase)) {
+                            RecoverySaver.Result.SAVED -> {
+                                android.widget.Toast.makeText(ctx, saved, android.widget.Toast.LENGTH_LONG).show()
+                                state.recoverySaved()
+                            }
+                            RecoverySaver.Result.CANCELLED -> {}
+                            RecoverySaver.Result.FAILED -> failed = true
+                        }
+                    } finally { busy = false }
+                }
+            }
+            TextButton(onClick = { state.recoverySaved() }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
+                Text(stringResource(R.string.recovery_written), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+            TextButton(onClick = { state.snoozeRecovery() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.recovery_later), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+            }
         }
+    ) {
+        MonoBox(RecoveryText.display(phrase), Modifier.padding(top = 8.dp))
+        FilledTonalButton(onClick = { copySecret(ctx, copied, phrase) }, shape = PillShape,
+            modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally)) {
+            Text(stringResource(R.string.copy_code), fontWeight = FontWeight.Bold)
+        }
+        if (failed) ErrorText(stringResource(R.string.recovery_manager_failed))
     }
 }

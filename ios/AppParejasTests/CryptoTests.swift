@@ -34,6 +34,18 @@ final class CryptoTests: XCTestCase {
         XCTAssertEqual(try E2EE.decryptPhoto(blob, dek: dek), original)
     }
 
+    // Código de recuperación: los mismos vectores que Android y docs/E2EE-SPEC.md.
+    func testRecoveryText() {
+        let seq = hex("000102030405060708090a0b0c0d0e0f")
+        XCTAssertEqual(E2EE.recoveryText(seq), "000G-40R4-0M30-E209-185G-R38E-1W")
+        for typed in ["000G-40R4-0M30-E209-185G-R38E-1W", " 000g40r40m30e209185gr38e1w\n", "AAECAwQFBgcICQoLDA0ODw==", "AAECAwQFBgcICQoLDA0ODw"] {
+            XCTAssertEqual(E2EE.recoverySecret(from: typed), seq, typed)
+        }
+        for bad in ["", "000G-40R4", "000G-40R4-0M30-E209-185G-R38E-1X", "AAECAwQFBgcICQoLDA0O"] {
+            XCTAssertNil(E2EE.recoverySecret(from: bad), bad)
+        }
+    }
+
     // Recuperación: envolver y restaurar la clave privada con el mismo secreto.
     func testRecoveryRoundtrip() throws {
         let secret = E2EE.newRecoverySecret()

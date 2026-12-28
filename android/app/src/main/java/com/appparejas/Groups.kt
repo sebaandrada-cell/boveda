@@ -3,6 +3,7 @@ package com.appparejas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -31,7 +33,6 @@ fun GroupsScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var newName by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmNewCode by remember { mutableStateOf(false) }
@@ -44,6 +45,8 @@ fun GroupsScreen(state: AppState) {
             onBlocked = { state.appScope.launch { state.showBlocked() } },
             onTerms = { runCatching { links.openUri(termsUrl) } }, onDelete = { confirmDelete = true })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+            if (state.recoveryPhraseToShow != null) StatusStrip(stringResource(R.string.recovery_pending), cs.primaryContainer,
+                cs.onPrimaryContainer, stringResource(R.string.recovery_pending_show), Modifier.padding(bottom = 10.dp)) { state.showRecoveryCode() }
             Text(stringResource(R.string.groups_title), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
             Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 15.sp,
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
@@ -61,11 +64,13 @@ fun GroupsScreen(state: AppState) {
         state.error?.let { ErrorText(it) }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(code, { code = it.uppercase() }, label = { Text(stringResource(R.string.invite_code)) },
+            // Lo escrito se queda como está (cambiarlo a cada tecla pierde letras al escribir deprisa), salvo que ya haya un código dentro.
+            OutlinedTextField(state.joinCode, { if (it != state.joinCode) state.error = null; state.joinCode = InviteKey.find(it) ?: it }, label = { Text(stringResource(R.string.invite_code)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 singleLine = true, shape = InputShape, colors = fieldColors(), modifier = Modifier.weight(1f))
             FilledTonalButton(
-                onClick = { val c = code; code = ""; state.appScope.launch { state.joinGroup(c) } },
-                enabled = code.isNotBlank(), shape = InputShape, modifier = Modifier.height(56.dp)
+                onClick = { state.appScope.launch { state.join() } },
+                enabled = state.joinCode.isNotBlank() && !state.joining, shape = InputShape, modifier = Modifier.height(56.dp)
             ) { Text(stringResource(R.string.join), fontWeight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(12.dp))

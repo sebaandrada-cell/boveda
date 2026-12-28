@@ -317,11 +317,6 @@ function dropMember(vaultId, userId, actorId, kind, deletePhotos) {
       db.prepare("UPDATE vaults SET rekey_needed = 1 WHERE id = ?").run(vaultId);
       db.prepare("INSERT INTO vault_events (vault_id,kind,actor,target,target_name,created_at) VALUES (?,?,?,?,?,?)")
         .run(vaultId, kind, actorId, userId, name, now());
-      // Las fotos que solo esperaban a quien se fue ya tienen el sí de todos los que quedan.
-      if (left.length >= 2) db.prepare(`
-        UPDATE items SET status = 'shared'
-        WHERE vault_id = ? AND status = 'pending'
-          AND (SELECT COUNT(*) FROM item_confirmations c WHERE c.item_id = items.id) >= ?`).run(vaultId, left.length);
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -669,12 +664,12 @@ app.get("/vaults/:id/invite", auth, (req, res) => {
   let inv = db.prepare("SELECT * FROM invites WHERE vault_id = ? AND used = 0").get(v.id);
   if (inv && inviteExpired(inv)) { db.prepare("DELETE FROM invites WHERE code = ?").run(inv.code); inv = null; }
   if (!inv) {
-    const code = randomId(4).toUpperCase();
+    inv = { code: randomId(4).toUpperCase(), created_at: now() };
     db.prepare("INSERT INTO invites (code,vault_id,inviter,used,created_at) VALUES (?,?,?,0,?)")
-      .run(code, v.id, req.user.id, now());
-    inv = { code };
+      .run(inv.code, v.id, req.user.id, inv.created_at);
   }
-  res.json({ vaultId: v.id, inviteCode: inv.code, hasInviteKey: !!inv.wrapped_key });
+  res.json({ vaultId: v.id, inviteCode: inv.code, hasInviteKey: !!inv.wrapped_key,
+    expiresAt: inv.created_at + INVITE_TTL_MS });
 });
 
 // Un miembro sube la DEK envuelta con el secreto del codigo, para que quien se una la reciba sin que
@@ -952,9 +947,10 @@ app.get("/vault", auth, (req, res) => {
     .map(it => {
       const confs = db.prepare("SELECT user_id FROM item_confirmations WHERE item_id = ?")
         .all(it.id).map(r => r.user_id);
+      const mine = confs.includes(req.user.id);
       return {
-        id: it.id, status: it.status, uploader: it.uploader, mime: it.mime,
-        confirmedByMe: confs.includes(req.user.id),
+        id: it.id, status: statusFor(mine), uploader: it.uploader, mime: it.mime,
+        confirmedByMe: mine,
         confirmations: confs.length,
         deleteAt: it.delete_at, deletedBy: it.deleted_by,   // borrado diferido en curso
         keyVersion: it.key_version,                          // con qué versión de la DEK se cifró
@@ -1020,12 +1016,15 @@ app.post("/vault/items", auth,
   db.prepare(`INSERT INTO items (id,vault_id,uploader,blob_path,mime,status,key_version,created_at)
               VALUES (?,?,?,?,?, 'pending', ?, ?)`).run(id, v.id, req.user.id, blobPath, mime, v.key_version, now());
   db.prepare("INSERT OR IGNORE INTO item_confirmations (item_id,user_id) VALUES (?,?)").run(id, req.user.id);
-  res.json({ itemId: id, status: "pending" });
+  res.json({ itemId: id, status: statusFor(true) });
 });
 
 // =====================================================================
-// CATALOGAR (confirmar como intima). Pasa a 'shared' cuando ambos confirman.
+// ACEPTAR una foto. Cada integrante la acepta para sí: hasta entonces no la recibe, y no espera a los demás.
+// Quien la sube ya la ha aceptado. El `status` que ven las apps es el de quien pregunta, no el del grupo, así
+// las versiones anteriores (que abren las fotos 'shared') funcionan igual. La columna items.status no se usa.
 // =====================================================================
+function statusFor(acceptedByMe) { return acceptedByMe ? "shared" : "pending"; }
 app.post("/vault/items/:id/confirm", auth, (req, res) => {
   const v = currentVault(req);
   if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
@@ -1033,14 +1032,7 @@ app.post("/vault/items/:id/confirm", auth, (req, res) => {
   if (!item) return res.status(404).json({ error: "item_not_found" });
   db.prepare("INSERT OR IGNORE INTO item_confirmations (item_id,user_id) VALUES (?,?)").run(item.id, req.user.id);
   const confs = db.prepare("SELECT COUNT(*) c FROM item_confirmations WHERE item_id = ?").get(item.id).c;
-  const total = membersOf(v.id).length;
-  let status = item.status;
-  // Consentimiento del grupo: la foto se comparte cuando TODOS los integrantes la confirmaron.
-  if (confs >= total && total >= 2) {
-    db.prepare("UPDATE items SET status = 'shared' WHERE id = ?").run(item.id);
-    status = "shared";
-  }
-  res.json({ itemId: item.id, status, confirmations: confs, members: total });
+  res.json({ itemId: item.id, status: statusFor(true), confirmations: confs, members: membersOf(v.id).length });
 });
 
 // =====================================================================
@@ -1051,7 +1043,8 @@ app.get("/vault/items/:id/content", auth, (req, res) => {
   if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
   const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
   if (!item) return res.status(404).json({ error: "item_not_found" });
-  if (item.status !== "shared") return res.status(403).json({ error: "not_shared_yet" });
+  if (!db.prepare("SELECT 1 FROM item_confirmations WHERE item_id = ? AND user_id = ?").get(item.id, req.user.id))
+    return res.status(403).json({ error: "not_accepted_yet" });
   res.setHeader("Content-Type", "application/octet-stream");
   res.setHeader("Cache-Control", "no-store");
   res.send(getBlob(item.blob_path));                 // ciphertext tal cual

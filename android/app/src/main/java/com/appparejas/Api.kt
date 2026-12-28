@@ -53,7 +53,7 @@ class Api(
     private fun vp(path: String, vid: String?): String =
         if (vid == null) path else path + (if (path.contains("?")) "&" else "?") + "vaultId=" + vid
 
-    private class HttpError(val code: Int, msg: String) : RuntimeException(msg)
+    class HttpError(val code: Int, msg: String) : RuntimeException(msg)
 
     val isLoggedIn: Boolean get() = store?.access != null
 
@@ -340,12 +340,16 @@ class Api(
         Pair(r.getString("vaultId"), r.getString("inviteCode"))
     }
     /** Igual que getVaultInvite pero devuelve también el HTTP para poder explicar el fallo (-1 = red). */
-    suspend fun getVaultInviteResult(vid: String): Pair<String?, Int> = try {
+    /** [expiresAt] (ms) es null con los servidores que aún no lo mandan. */
+    data class InviteResult(val code: String?, val http: Int, val expiresAt: Long? = null)
+    suspend fun getVaultInviteResult(vid: String): InviteResult = try {
         withRefresh {
             val (code, bytes) = rawGetBytes("/vaults/$vid/invite")
-            Pair(if (code !in 200..299) null else JSONObject(String(bytes)).optString("inviteCode", null), code)
+            if (code !in 200..299) return@withRefresh InviteResult(null, code)
+            val o = JSONObject(String(bytes))
+            InviteResult(o.optString("inviteCode", null), code, o.optLong("expiresAt").takeIf { it > 0 })
         }
-    } catch (e: HttpError) { Pair(null, e.code) } catch (e: Exception) { Pair(null, -1) }
+    } catch (e: HttpError) { InviteResult(null, e.code) } catch (e: Exception) { InviteResult(null, -1) }
 
     /** Código de invitación de un grupo (para sumar gente). */
     suspend fun getVaultInvite(vid: String): String? = withRefresh {

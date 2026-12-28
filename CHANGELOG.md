@@ -4,6 +4,18 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.25.0 (versionCode 35)
+Empezar un grupo sin esperar a nadie.
+- Un grupo recién creado se puede usar con una sola persona. La invitación pasa a ser una tarjeta encima de las fotos.
+- Cada persona ve una foto en cuanto la acepta, sin esperar a que la acepten las demás. Quien entra en un grupo tiene que aceptar también las fotos anteriores.
+- Invitar con un enlace o un QR, además del código. El enlace abre una página con dos pasos: instalar la app y entrar. La app pregunta antes de unirse.
+- «Código de invitación» admite el mensaje entero, el enlace o el código. Si no se puede entrar, lo escrito se queda en el campo. La app dice qué día caduca la invitación; antes decía que valía hasta llenar el grupo.
+- El código de recuperación tiene 26 caracteres sin letras que se confundan. Se puede copiar, guardar en el gestor de contraseñas o dejar para mañana. Los códigos anteriores siguen valiendo.
+- Servidor (desplegar antes de publicar la app): `status` es el de quien pregunta, `/content` exige haber aceptado la foto (`403 not_accepted_yet`) y `GET /vaults/:id/invite` añade `expiresAt`. Las apps anteriores siguen funcionando.
+- La página de invitación está en el repositorio `boveda-web`, en `/i/`, y tiene que estar publicada antes que la app.
+- iOS (sin publicar): el mismo formato de código de recuperación.
+- Política de privacidad (es/en): cuándo se ve una foto y qué recibe GitHub al abrir una invitación.
+
 ## iOS, sin versión publicada (28/12/2026)
 - La app iOS se compila y pasa sus pruebas en GitHub Actions (flujo «iOS»), en cada PR que toca `ios/`. No se firma ni se publica.
 - Los textos de permiso de cámara y de Face ID están en `ios/project.yml`. El de cámara se perdía al generar el proyecto con XcodeGen y el de Face ID faltaba.

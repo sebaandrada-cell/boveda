@@ -79,7 +79,7 @@ db.exec(`
     uploader    TEXT NOT NULL,
     blob_path   TEXT NOT NULL,
     mime        TEXT NOT NULL DEFAULT 'image/jpeg',
-    status      TEXT NOT NULL DEFAULT 'pending', -- pending | shared
+    status      TEXT NOT NULL DEFAULT 'pending', -- sin uso: ver statusFor en server.js
     delete_at   INTEGER,                         -- epoch ms del borrado diferido (ventana de gracia); NULL = no programado
     deleted_by  TEXT,                            -- quién pidió el borrado (solo esa persona puede cancelar)
     created_at  INTEGER NOT NULL

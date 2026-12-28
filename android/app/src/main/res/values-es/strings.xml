@@ -40,7 +40,7 @@
     <!-- Grupos -->
     <string name="groups_title">Tus grupos</string>
     <string name="groups_subtitle">Privados y cifrados. Solo los ven quienes están dentro.</string>
-    <string name="groups_empty">Todavía no tienes grupos. Crea uno o únete con un código.</string>
+    <string name="groups_empty">Todavía no tienes grupos. Crea uno o pega la invitación que te hayan mandado.</string>
     <string name="group_default_name">Grupo</string>
     <string name="group_members">%1$d de %2$d miembros</string>
     <string name="invite_code">Código de invitación</string>
@@ -62,7 +62,6 @@
     <string name="back_to_groups">Volver a los grupos</string>
     <string name="undo">Deshacer</string>
     <string name="add">Añadir</string>
-    <string name="share">Compartir</string>
 
     <!-- Verificar el correo -->
     <string name="verify_title">Verifica tu correo</string>
@@ -93,7 +92,7 @@
 
     <!-- Código de recuperación -->
     <string name="restore_title">Recupera el acceso</string>
-    <string name="restore_body">Este teléfono no tiene tu clave. Escribe tu código de recuperación para volver a abrir tus grupos.</string>
+    <string name="restore_body">Este teléfono no tiene tu clave. Escribe o pega tu código de recuperación para volver a abrir tus grupos. Si lo guardaste en tu gestor de contraseñas, búscalo ahí por «Bóveda».</string>
     <string name="field_recovery_code">Código de recuperación</string>
     <string name="btn_restore">Recuperar</string>
     <string name="err_recovery_invalid">Ese código de recuperación no es válido.</string>
@@ -101,19 +100,15 @@
     <string name="err_recovery_mismatch">Ese código de recuperación no corresponde a esta cuenta.</string>
     <string name="recovery_title">Guarda tu código de recuperación</string>
     <string name="recovery_body">Lo necesitarás para recuperar tus fotos si pierdes el teléfono. Nadie más lo tiene, ni siquiera nosotros.</string>
-    <string name="recovery_saved_check">Lo guardé en un lugar seguro</string>
 
     <!-- Invitar -->
     <string name="invite">Invitar</string>
-    <string name="invite_share_hint">Envía este código completo para que se unan (hasta %1$d personas).</string>
-    <string name="invite_waiting">Esperando a que alguien se una…</string>
-    <string name="invite_show_code">Mostrar código de invitación</string>
     <string name="copy_code">Copiar código</string>
     <string name="code_copied">Código copiado</string>
-    <string name="share_code_title">Compartir código</string>
-    <string name="invite_share_text">Únete a mi grupo en Bóveda. Instala la app y escribe este código: %1$s</string>
+    <string name="share_code_title">Enviar la invitación</string>
+    <string name="invite_share_text">Te invito a mi grupo en Bóveda. Instala la app y escribe este código: %1$s.</string>
     <string name="invite_sheet_title">Añadir a alguien</string>
-    <string name="invite_sheet_body">Envía este código completo. Sirve hasta que el grupo esté lleno (%1$d de %2$d).</string>
+    <string name="invite_sheet_body">Que escanee el QR con su cámara, o mándale el enlace por donde habléis.</string>
     <string name="invite_err_full">El grupo está lleno, así que no hay código para compartir.</string>
     <string name="invite_err_session">Tu sesión caducó. Vuelve a iniciar sesión.</string>
     <string name="invite_err_not_found">No se encontró el grupo.</string>
@@ -121,7 +116,7 @@
 
     <!-- Unirse y crear grupo -->
     <string name="join_err_incomplete">Ese código parece incompleto. Revísalo e inténtalo de nuevo.</string>
-    <string name="join_err_unknown">Ese código no existe. Revísalo e inténtalo de nuevo.</string>
+    <string name="join_err_unknown">Ese código no existe o ha caducado. Pide una invitación nueva.</string>
     <string name="join_err_secret">El código no es correcto. Revisa los últimos caracteres e inténtalo de nuevo.</string>
     <string name="join_err_network">No se pudo comprobar el código. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="join_err_rejected">Código no válido, grupo lleno o ya eres miembro.</string>
@@ -257,10 +252,10 @@
     <string name="leave_confirm">Salir</string>
     <string name="leave_failed">No se pudo salir del grupo. Inténtalo otra vez.</string>
     <string name="key_changed_retry">La clave del grupo acaba de cambiar. Vuelve a intentarlo.</string>
-    <string name="invite_revoke">Anular este código</string>
-    <string name="invite_revoke_hint">Deja de valer al momento. Úsalo si lo mandaste a quien no era.</string>
-    <string name="invite_revoked">El código anterior ya no vale. Este es nuevo.</string>
-    <string name="invite_revoke_failed">No se pudo anular el código. Inténtalo otra vez.</string>
+    <string name="invite_revoke">Anular esta invitación</string>
+    <string name="invite_revoke_hint">El enlace, el QR y el código dejan de valer al momento. Úsalo si lo mandaste a quien no era.</string>
+    <string name="invite_revoked">La invitación anterior ya no vale. Esta es nueva.</string>
+    <string name="invite_revoke_failed">No se pudo anular la invitación. Inténtalo otra vez.</string>
 
     <!-- Código de recuperación y sesión (0.22.0) -->
     <string name="delete_failed">No se pudo eliminar la cuenta. Comprueba la conexión e inténtalo de nuevo.</string>
@@ -312,4 +307,31 @@
     <string name="blocked_text">Al desbloquear a alguien, no vuelve a ningún grupo: necesitará un código nuevo.</string>
     <string name="blocked_failed">No se pudo hacer. Comprueba la conexión e inténtalo otra vez.</string>
     <string name="unblock">Desbloquear</string>
+
+    <!-- Grupo de una persona, enlace de invitación y código de recuperación (0.25.0) -->
+    <string name="invite_sheet_body_short">Envía este código completo a quien quieras añadir.</string>
+    <string name="invite_expires">Caduca el %1$s.</string>
+    <string name="invite_expires_unknown">Caduca a los 7 días.</string>
+    <string name="invite_share_link">Te invito a mi grupo en Bóveda. Ábrelo desde tu Android: %1$s</string>
+    <string name="invite_send">Enviar invitación</string>
+    <string name="invite_send_short">Enviar</string>
+    <string name="invite_qr_desc">Código QR de la invitación</string>
+    <string name="solo_title">¿Con quién lo compartes?</string>
+    <string name="solo_body">Mándale un enlace por donde habléis. Caduca a los 7 días y puedes anularlo antes.</string>
+    <string name="solo_show_code">Enseñar QR o código</string>
+    <string name="solo_subtitle">Solo tú, de momento</string>
+    <string name="solo_empty">Ya puedes guardar fotos. Quien entre tendrá que aceptar cada una antes de verla.</string>
+    <string name="link_join_title">¿Entrar en este grupo?</string>
+    <string name="link_join_text">Has abierto una invitación. Quien ya está en el grupo verá tu nombre y que has entrado.</string>
+    <string name="link_join_confirm">Entrar</string>
+    <string name="link_join_later">Ahora no</string>
+    <string name="link_welcome">Tienes una invitación. Crea tu cuenta o inicia sesión y podrás entrar en el grupo.</string>
+    <string name="recovery_manager">Guardar en mi gestor de contraseñas</string>
+    <string name="recovery_manager_name">Bóveda, código de recuperación</string>
+    <string name="recovery_manager_saved">Código guardado en tu gestor de contraseñas</string>
+    <string name="recovery_manager_failed">No se pudo guardar en el gestor de contraseñas. Copia el código o apúntalo.</string>
+    <string name="recovery_written">Ya lo tengo guardado</string>
+    <string name="recovery_later">Recordármelo mañana</string>
+    <string name="recovery_pending">Falta guardar tu código de recuperación</string>
+    <string name="recovery_pending_show">Ver</string>
 </resources>
