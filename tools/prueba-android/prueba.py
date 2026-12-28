@@ -53,7 +53,7 @@ def teclado_fuera():
 def teclea(texto): sh("input text '" + texto.replace(" ", "%s") + "'"); time.sleep(.5)
 def escribe(campo, texto, **k):
     """Escribe en un campo; si ya tenía algo (la app recuerda el correo al volver atrás), lo quita antes."""
-    toca(campo, **k); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*30)); teclea(texto); teclado_fuera()
+    toca(campo, **k); sh("input keyevent " + " ".join(["67"]*30 + ["112"]*30)); teclea(texto); teclado_fuera()
 def reescribe(texto_actual_o_campo, texto):
     toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40)); teclea(texto); teclado_fuera()
 def baja(): sh("input swipe 540 1700 540 700 400"); time.sleep(1)
