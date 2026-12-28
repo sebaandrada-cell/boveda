@@ -47,7 +47,8 @@ def activo(t):
     c = [n for n in c if (b := caja(n)) and b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3]]
     return bool(c) and min(c, key=lambda n: (caja(n)[2]-caja(n)[0])*(caja(n)[3]-caja(n)[1]))["enabled"] == "true"
 def teclado_fuera():
-    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 4"); time.sleep(.8)
+    d = sh("dumpsys input_method")     # si el teclado no se ve de verdad, «atrás» saldría de la pantalla
+    if "mInputShown=true" in d and not re.search(r"mImeWindowVis=(0x)?0\b", d): sh("input keyevent 4"); time.sleep(.8)
 def teclea(texto): sh("input text '" + texto.replace(" ", "%s") + "'"); time.sleep(.5)
 def escribe(campo, texto, **k): toca(campo, **k); teclea(texto); teclado_fuera()
 def reescribe(texto_actual_o_campo, texto):
@@ -113,7 +114,6 @@ def cierre():
 # --- preparación ---
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {s} 0")
 sh("settings put global hide_error_dialogs 1"); sh("settings put secure autofill_service null"); sh("settings put system screen_off_timeout 1800000")
-sh("settings put secure show_ime_with_hard_keyboard 0")
 if API >= 33: sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
 sh("logcat -b all -c")
 
