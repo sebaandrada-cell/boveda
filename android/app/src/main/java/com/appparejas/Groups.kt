@@ -3,6 +3,7 @@ package com.appparejas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -62,7 +64,9 @@ fun GroupsScreen(state: AppState) {
         state.error?.let { ErrorText(it) }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(state.joinCode, { state.joinCode = InviteKey.find(it) ?: it.uppercase() }, label = { Text(stringResource(R.string.invite_code)) },
+            // Lo escrito se queda como está (cambiarlo a cada tecla pierde letras al escribir deprisa), salvo que ya haya un código dentro.
+            OutlinedTextField(state.joinCode, { if (it != state.joinCode) state.error = null; state.joinCode = InviteKey.find(it) ?: it }, label = { Text(stringResource(R.string.invite_code)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 singleLine = true, shape = InputShape, colors = fieldColors(), modifier = Modifier.weight(1f))
             FilledTonalButton(
                 onClick = { state.appScope.launch { state.join() } },
