@@ -19,6 +19,10 @@ targets:
       properties:
         CFBundleDisplayName: Bóveda
         UILaunchScreen: {}
+        # XcodeGen reescribe Info.plist con lo que hay aquí: un permiso que falte en esta lista
+        # desaparece al generar el proyecto y la app se cierra al pedirlo.
+        NSCameraUsageDescription: Para tomar fotos dentro de la app. Se cifran y van directo a tu bóveda; no se guardan en tu galería.
+        NSFaceIDUsageDescription: Para desbloquear Bóveda con Face ID al abrir la app.
         # Permite HTTP solo a localhost para desarrollo con el backend local.
         # En producción (HTTPS) quitar este bloque.
         NSAppTransportSecurity:

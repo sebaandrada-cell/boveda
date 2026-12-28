@@ -15,5 +15,8 @@
     <!-- Justificación del acceso a la cámara (la foto se toma dentro de la app). -->
     <key>NSCameraUsageDescription</key>
     <string>Para tomar fotos dentro de la app. Se cifran y van directo a tu bóveda; no se guardan en tu galería.</string>
+    <!-- Justificación de Face ID (candado al reabrir la app). -->
+    <key>NSFaceIDUsageDescription</key>
+    <string>Para desbloquear Bóveda con Face ID al abrir la app.</string>
 </dict>
 </plist>
