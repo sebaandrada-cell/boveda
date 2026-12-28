@@ -218,6 +218,15 @@ def camara_sola():
         d = next((n for n in nodos() if re.search("shutter", n.get("resource-id", ""), re.I)), None)
         if d: pulsa(d); time.sleep(8)
     return cuantas() > antes
+def camara_intent():
+    """Lo mismo que pide Bóveda (IMAGE_CAPTURE), pero pedido desde fuera de Bóveda."""
+    sh("logcat -c; am start -W -a android.media.action.IMAGE_CAPTURE"); time.sleep(8); foto("diag-intent-1")
+    for i in range(3):
+        d = next((n for n in nodos() if re.search("shutter", n.get("resource-id", ""), re.I)), None)
+        if not d: break
+        print("disparador", d["resource-id"], d["enabled"], d["clickable"], d["bounds"]); pulsa(d); time.sleep(10)
+        print("tras disparar", [(n["resource-id"], n["content-desc"], n["enabled"]) for n in nodos() if n["resource-id"] or n["content-desc"]]); foto(f"diag-intent-{i+2}")
+    print(sh("logcat -d | grep -iE 'camera|CAM_|capture' | grep -v 'EmulatedCamera_' | tail -70"))
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -233,6 +242,7 @@ def camara():
         while not h and time.time() < fin:
             h = next((n for n in nodos() if re.search("done|listo|hecho|confirm", n.get("resource-id", "") + (n.get("content-desc") or ""), re.I)), None)
         if h: break
+    if not h: print(sh("logcat -d | grep -iE 'CAM_|camera2|capture' | tail -60")); camara_intent()
     if not h and not camara_sola(): raise SinProbar("la cámara de este emulador no dispara ni abierta por su cuenta, sin Bóveda")
     exige(h, f"no encuentro «Listo»: {textos()}"); pulsa(h); busca("Hacer foto"); return comprueba_subida(antes)
 
@@ -353,6 +363,7 @@ paso("Código reenviado por correo: entra", codigo_bueno, critico=True)
 paso("Términos: enlace y aceptar", terminos, critico=True)
 paso("Código de recuperación", codigo_recuperacion, critico=True)
 paso("Crear grupo y que entre otra persona", crea_grupo, critico=True)
+if len(sys.argv) > 2 and sys.argv[2] == "camara": paso("Hacer una foto con la cámara", camara); sys.exit(cierre())
 paso("Foto tapada hasta pulsar «Ver foto»", tapada); al_grupo()
 paso("Mostrar todas, taparlas y volver al grupo", mostrar_todas); al_grupo()
 paso("Subir una foto de la galería", galeria); al_grupo()
