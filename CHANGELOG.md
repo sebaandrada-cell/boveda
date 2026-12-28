@@ -1,8 +1,8 @@
 # Changelog
 
 Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versionCode`
-del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
-publica en la raíz como `AppParejas-vX.Y.Z.apk`.
+del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
+publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
 ## 0.24.0 (versionCode 34)
 Las fotos salen tapadas.
