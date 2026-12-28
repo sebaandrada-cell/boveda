@@ -1,4 +1,4 @@
-"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA (con adb y la app instalada).
+"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar] (con adb y la app instalada).
 
 Las fotos de prueba son de un solo color: así se puede saber, mirando los píxeles, si una foto se ve o está tapada.
 Un paso que falla no corta el resto. Deja SALIDA/resultado.json y una captura por paso."""
@@ -289,6 +289,43 @@ def borrar_cuenta():
     return f"borradas la cuenta y sus {antes['fotosSuyas']} fotos, también los archivos; lo de la otra persona sigue"
 def ingles():
     sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales en-GB"); abre(); busca("Continue with Google", espera=40); foto("24-ingles")
+
+# --- actualizar desde la 0.20.1 (la del APK publicado en GitHub) sin perder nada ---
+def version(): return re.search(r"versionName=(\S+)", sh(f"dumpsys package {PKG}")).group(1)
+def guarda_codigo():
+    """La pantalla del código de recuperación, si sale."""
+    for _ in range(6):
+        if hay("Guarda tu código de recuperación"): break
+        if hay("Nuevo grupo") or hay("Escapadas"): time.sleep(2)
+    if not hay("Guarda tu código de recuperación"): return False
+    recuperacion["codigo"] = codigo_en_pantalla(B64); x = caja(busca("Lo guardé en un lugar seguro"))
+    sh(f"input tap {x[0]-50} {(x[1]+x[3])//2}"); time.sleep(.5); toca("Continuar"); return True
+def vieja_entra():
+    escribe("Código", ctl("correo", para=MAIL)["codigo"]); toca("Verificar"); s = guarda_codigo(); busca("Nuevo grupo")
+    return f"versión {version()}; enseña el código de recuperación: {'sí' if s else 'no'}; copia en el servidor: {'sí' if ctl('estado', email=MAIL)['copia'] else 'no'}"
+def vieja_foto():
+    crea_grupo(); toca("Toca para ver"); espera_color(MAGENTA, 40); foto("a1-antes"); toca("Cerrar")
+def instala_encima():
+    s = subprocess.run(["adb", "install", "-r", "/tmp/apks/prueba.apk"], capture_output=True, text=True, timeout=180)
+    exige("Success" in s.stdout, s.stdout + s.stderr); abre(); return "queda la " + version()
+def conserva():
+    exige(not hay("Crear cuenta con correo"), "la sesión se pierde"); toca("Acepto"); s = guarda_codigo(); toca("Escapadas")
+    toca("Foto tapada"); toca("Ver foto"); v = espera_color(MAGENTA, 40); foto("a2-despues"); toca("Cerrar")
+    exige(ctl("estado", email=MAIL)["copia"], "sigue sin copia de recuperación en el servidor")
+    return f"sesión, clave y foto siguen ({v} % de la pantalla); pide guardar un código nuevo: {'sí' if s else 'no'}"
+def recupera_tras_actualizar():
+    sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); abre(); entra(CLAVE); toca("Acepto")
+    busca("Recupera el acceso"); escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas")
+    toca("Foto tapada"); toca("Ver foto"); espera_color(MAGENTA, 40)
+if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
+    paso("0.20.1: bienvenida", bienvenida, critico=True)
+    paso("0.20.1: registro", registro, critico=True)
+    paso("0.20.1: código por correo", vieja_entra, critico=True)
+    paso("0.20.1: grupo con una foto", vieja_foto, critico=True)
+    paso("Instalar la nueva encima", instala_encima, critico=True)
+    paso("Conserva sesión, clave y foto", conserva)
+    paso("Recuperar la cuenta después en otro móvil", recupera_tras_actualizar)
+    sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).
 paso("Abre y sale la bienvenida", bienvenida, critico=True)

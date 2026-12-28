@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # hace falta la etiqueta de la versión anterior
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "25" }
       - uses: gradle/actions/setup-gradle@v6
@@ -30,8 +31,7 @@ jobs:
       - name: Compilar sin bloqueo de capturas y contra el backend local
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          cd android
-          python3 - <<'PY'
+          cat > /tmp/adapta.py <<'PY'
           import re, pathlib
           src = pathlib.Path("app/src/main/java/com/appparejas")
           def cambia(f, a, b):
@@ -41,8 +41,12 @@ jobs:
           cambia(src/"VaultScreens.kt", "SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff")
           cambia(pathlib.Path("app/build.gradle.kts"), "https://parejas.duckdns.org", "http://10.0.2.2:3000")
           PY
-          ./gradlew :app:assembleRelease --no-daemon -q
-          mkdir -p /tmp/apks && cp app/build/outputs/apk/release/*.apk /tmp/apks/prueba.apk
+          mkdir -p /tmp/apks; git worktree add -q /tmp/anterior v0.20.1
+          for d in "$PWD" /tmp/anterior; do   # las dos con la misma clave de depuración, para poder instalar una sobre otra
+            (cd "$d/android" && python3 /tmp/adapta.py && ./gradlew :app:assembleRelease --no-daemon -q)
+          done
+          cp android/app/build/outputs/apk/release/*.apk /tmp/apks/prueba.apk
+          cp /tmp/anterior/android/app/build/outputs/apk/release/*.apk /tmp/apks/anterior.apk
       - name: Versión publicada, medir el DEX y pasarla a APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,6 +70,8 @@ jobs:
       fail-fast: false
       matrix:
         api: [26, 34, 36]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
+        modo: [completa]
+        include: [{ api: 34, modo: actualizar }]   # instalar encima de la 0.20.1, la del APK de GitHub
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -93,10 +99,10 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
-          script: bash tools/prueba-android/recorrido.sh
+          script: bash tools/prueba-android/recorrido.sh ${{ matrix.modo }}
       - name: Resultado y capturas en el registro
         if: always()
         run: python3 tools/prueba-android/registro.py /tmp/salida
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "prueba-api-${{ matrix.api }}", path: /tmp/salida, retention-days: 14 }
+        with: { name: "prueba-api-${{ matrix.api }}-${{ matrix.modo }}", path: /tmp/salida, retention-days: 14 }
