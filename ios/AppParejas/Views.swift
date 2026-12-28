@@ -130,7 +130,7 @@ struct RestoreView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             TextField("Código de recuperación", text: $phrase, axis: .vertical)
                 .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never)
-            Button("Restaurar") { Task { await session.restore(phraseBase64: phrase.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+            Button("Restaurar") { Task { await session.restore(code: phrase) } }
                 .buttonStyle(.borderedProminent).disabled(phrase.isEmpty)
             Spacer()
         }.padding()

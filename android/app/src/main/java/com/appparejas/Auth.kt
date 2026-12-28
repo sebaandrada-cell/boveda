@@ -5,8 +5,11 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.CreateCredentialCancellationException
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -64,6 +67,20 @@ object GoogleSignInHelper {
 
 private fun failure(activity: FragmentActivity, detail: String): String =
     activity.getString(R.string.google_failed) + " " + activity.getString(R.string.google_detail, detail.take(160))
+
+/** Guarda el código de recuperación en el gestor de contraseñas del teléfono (Google, 1Password, Bitwarden…). */
+object RecoverySaver {
+    enum class Result { SAVED, CANCELLED, FAILED }
+    /** [name] es el usuario con el que queda guardado: lleva la fecha, para no pisar el de otra cuenta ni uno anterior. */
+    suspend fun save(activity: FragmentActivity, name: String, code: String): Result = try {
+        CredentialManager.create(activity).createCredential(activity, CreatePasswordRequest(name, code))
+        Result.SAVED
+    } catch (e: CreateCredentialCancellationException) { Result.CANCELLED
+    } catch (e: CreateCredentialException) {
+        Log.e("RecoverySaver", "no se guardó: ${e.type}")   // sin gestor de contraseñas, o uno que no admite apps
+        Result.FAILED
+    }
+}
 
 /** Desbloqueo biométrico (Face/huella). Llama onResult(true) si autentica o si el equipo no tiene biometría. */
 object Biometric {

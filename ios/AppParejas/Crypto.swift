@@ -84,8 +84,43 @@ enum E2EE {
     static let recoverySalt = Data("AppParejas-recovery-v1".utf8)
 
     /// Genera un secreto de recuperación de 16 bytes.
-    /// (UX producción: codificarlo como 12 palabras BIP39 con una librería; ver E2EE-SPEC.md.)
+    /// Se enseña con `recoveryText`.
     static func newRecoverySecret() -> Data { Data((0..<16).map { _ in UInt8.random(in: 0...255) }) }
+
+    private static let crockford = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    /// 16 bytes → 26 caracteres Crockford en grupos de cuatro. Igual que RecoveryText en Android.
+    static func recoveryText(_ secret: Data) -> String {
+        var out: [Character] = [], acc = 0, bits = 0
+        for b in secret {
+            acc = (acc << 8) | Int(b); bits += 8
+            while bits >= 5 { out.append(crockford[(acc >> (bits - 5)) & 31]); bits -= 5 }
+            acc &= (1 << bits) - 1
+        }
+        if bits > 0 { out.append(crockford[(acc << (5 - bits)) & 31]) }
+        return stride(from: 0, to: out.count, by: 4).map { String(out[$0..<min($0 + 4, out.count)]) }.joined(separator: "-")
+    }
+
+    /// Acepta el código nuevo (con o sin guiones, en minúsculas) y el Base64 de antes. nil si no es ninguno.
+    static func recoverySecret(from text: String) -> Data? {
+        let plain = text.filter { !$0.isWhitespace }
+        let norm = plain.uppercased().filter { $0 != "-" }.map { (c: Character) -> Character in
+            switch c { case "O": return "0"; case "I", "L": return "1"; default: return c }
+        }
+        if norm.count == 26 {
+            var out = Data(), acc = 0, bits = 0
+            for c in norm {
+                guard let v = crockford.firstIndex(of: c) else { return nil }
+                acc = (acc << 5) | v; bits += 5
+                if bits >= 8 { out.append(UInt8((acc >> (bits - 8)) & 0xFF)); bits -= 8; acc &= (1 << bits) - 1 }
+            }
+            return out.count == 16 && acc == 0 ? out : nil
+        }
+        var old = plain
+        while old.hasSuffix("=") { old.removeLast() }
+        guard old.count == 22, let secret = Data(base64Encoded: old + "=="), secret.count == 16 else { return nil }
+        return secret
+    }
 
     private static func recoveryKey(_ secret: Data) -> SymmetricKey {
         let prk = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret),

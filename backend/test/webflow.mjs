@@ -116,8 +116,7 @@ try {
   let v = await B.api("GET", "/vault");
   const itemId = v.data.items[0].id;
   await B.api("POST", `/vault/items/${itemId}/confirm`);
-  await A.api("POST", `/vault/items/${itemId}/confirm`);
-  ok("ambos confirman la foto como íntima");
+  ok("B acepta la foto");
 
   const got = await B.content(itemId);
   assert.ok(got && Buffer.from(got).equals(Buffer.from(photo))); ok("B descifra y ve la foto (E2EE de punta a punta)");

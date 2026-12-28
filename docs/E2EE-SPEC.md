@@ -73,17 +73,27 @@ sealed_b64          = m0N5TTSqnnyVYA+ofMezQkuT+DnKWV72jUxnKZf1kCgAAAAAAAAAAAAAAA
 ```
 `open(sealed_b64, recipiente_priv)` debe devolver la DEK del vector de foto. (El sellado no es determinista por la clave efímera; este blob fue generado una vez con la implementación de referencia.)
 
-## Recuperación de cuenta (frase de recuperación)
+## Recuperación de cuenta (código de recuperación)
 
-Para no perder el acceso si se pierde el dispositivo, el cliente puede subir su **clave privada envuelta** con una frase de recuperación. El servidor la guarda pero no puede abrirla.
+Para no perder el acceso si se pierde el dispositivo, el cliente puede subir su **clave privada envuelta** con un código de recuperación. El servidor la guarda pero no puede abrirla.
 
 ```
-secreto   = 16 bytes aleatorios         // se muestra al usuario como 12 palabras BIP39
+secreto   = 16 bytes aleatorios         // se enseña como texto, ver «Cómo se escribe»
 wrapKey   = HKDF-SHA256(ikm = secreto, salt = "AppParejas-recovery-v1", info = "", len = 32)
 wrappedPriv = iv(12) | tag(16) | AES-256-GCM(wrapKey, iv, privadaX25519_32)
 ```
 
-`wrappedPriv` (Base64) se sube con `POST /auth/recovery`. En un dispositivo nuevo: el usuario inicia sesión, baja `wrappedPriv` con `GET /auth/recovery`, ingresa la frase → deriva `wrapKey` → desenvuelve la clave privada → recupera el acceso a todas las DEK existentes. La codificación de los 16 bytes a 12 palabras es estándar BIP39 (capa de UX; usar una librería BIP39 en cada plataforma).
+`wrappedPriv` (Base64) se sube con `POST /auth/recovery`. En un dispositivo nuevo: el usuario inicia sesión, baja `wrappedPriv` con `GET /auth/recovery`, escribe el código → deriva `wrapKey` → desenvuelve la clave privada → recupera el acceso a todas las DEK existentes.
+
+**Cómo se escribe.** Android (desde la 0.25.0) e iOS enseñan los 16 bytes en base32 de Crockford (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), del bit más alto al más bajo y con dos bits a cero al final: 26 caracteres en grupos de cuatro separados por guiones. Al leerlo se ignoran espacios, guiones y mayúsculas, `O` vale `0`, `I` y `L` valen `1`, y si los dos últimos bits no son cero el código no es válido. También se acepta el formato anterior, Base64 (22 caracteres, con o sin `==`). El cliente web de referencia, que no se sirve en producción, usa 12 palabras BIP39 para los mismos 16 bytes. Solo cambia la escritura: la derivación de `wrapKey` es la misma.
+
+```
+secreto = 000102030405060708090a0b0c0d0e0f
+código  = 000G-40R4-0M30-E209-185G-R38E-1W
+Base64  = AAECAwQFBgcICQoLDA0ODw==            // formato anterior
+```
+
+En Android el código sin guardar queda en el teléfono, cifrado con el Keystore, hasta que la persona dice que lo guardó. Puede copiarlo (marcado como contenido sensible) o guardarlo en su gestor de contraseñas con Credential Manager; en ese caso queda donde ese gestor lo sincronice.
 
 ## Sacar a un integrante: rotación de la DEK
 
@@ -117,6 +127,24 @@ DEK v0      = ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100
 wrappedPrev = AAAAAAAAAAAAAAAAhQMHwLJqsZ49NxOD2yiIbjQc72Jjt3qJ5jDcei/a4qnt3TEJPOC9UUfFEu+h2qLJ
 ```
 `decryptPhoto(DEK v1, base64decode(wrappedPrev))` debe dar la DEK v0.
+
+## Enlace de invitación y QR
+
+El código completo son 24 caracteres: 8 que conoce el servidor (`id`) y 16 con el secreto que abre la clave del grupo. Desde la 0.25.0 se manda como enlace, y el QR lleva ese mismo enlace:
+
+```
+https://sebaandrada-cell.github.io/boveda-web/i/#<id>-<secreto>
+```
+
+- El código va en el fragmento (detrás de `#`), que el navegador no envía. GitHub Pages, que aloja la página, y el servidor de Bóveda no lo reciben. La página no carga nada de fuera ni guarda nada.
+- La página no está en el servidor de Bóveda a propósito: si lo estuviera, quien lo controlase podría cambiarla para leer el secreto. Quien controle la página sí podría leer los enlaces que se abran desde entonces; el código escrito a mano o dictado no pasa por ella.
+- Su botón abre `boveda://invite/<código>` con el paquete de la app fijado, para que no lo reciba otra app con el mismo esquema. No se usa el «referrer» de Play: Google vería el secreto.
+- La app no entra sola en el grupo: pregunta, y solo con la sesión abierta, desbloqueada y la clave de la cuenta comprobada.
+- Quien tenga el enlace puede entrar mientras valga (7 días como mucho, `expiresAt` en `GET /vaults/:id/invite`) o hasta que se anule.
+
+## Ver una foto
+
+Cada integrante acepta cada foto para sí (`POST /vault/items/:id/confirm`). Hasta entonces `GET /vault/items/:id/content` le contesta `403 not_accepted_yet`. No espera a los demás. Quien sube la foto ya la ha aceptado. `status` en `GET /vault` es el de quien pregunta: `shared` si la aceptó, `pending` si no. Es una regla del servidor, no criptográfica: todos los integrantes tienen la DEK.
 
 ## Anular un código de invitación
 

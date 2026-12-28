@@ -4,6 +4,7 @@ Las fotos de prueba son de un solo color: así se puede saber, mirando los píxe
 Un paso que falla no corta el resto. Deja SALIDA/resultado.json y una captura por paso."""
 import io, json, os, re, subprocess, sys, time, traceback, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+import cv2, numpy
 from PIL import Image
 
 OUT, PKG, MAIL = sys.argv[1], "com.boveda.app.apk", "marta@example.com"
@@ -99,7 +100,7 @@ def paso(nombre, f, critico=False):
     if critico and not r["ok"]: raise SystemExit(cierre())
 def al_grupo():
     """Vuelve a la pantalla del grupo desde donde haya quedado un paso."""
-    if PKG in delante() and hay("Hacer foto"): return
+    if PKG in delante() and hay("Hacer foto") and hay("Escapadas"): return
     sh(f"am force-stop {PKG}"); abre()
     try: toca("Escapadas"); busca("Hacer foto")
     except Fallo as e: print("aviso: no vuelve al grupo ·", e, flush=True)
@@ -155,30 +156,74 @@ def terminos():
     toca("Acepto"); busca("Guarda tu código de recuperación")
     exige(ctl("estado", email=MAIL)["terminos"], "el servidor no guarda que se aceptaron")
 recuperacion = {}
-B64 = r"[A-Za-z0-9+/]{22}=="
+B64, NUEVO = r"[A-Za-z0-9+/]{22}==", r"[0-9A-Z]{26}"      # hasta la 0.24.0 y desde la 0.25.0
 def codigo_recuperacion():
-    exige(not activo("Continuar"), "deja seguir sin marcar que se guardó"); foto("04b-recuperacion")
-    a = codigo_en_pantalla(B64); sh(f"am force-stop {PKG}"); abre()
-    busca("Guarda tu código de recuperación"); b = codigo_en_pantalla(B64)
+    foto("04b-recuperacion"); a = codigo_en_pantalla(NUEVO); sh(f"am force-stop {PKG}"); abre()
+    busca("Guarda tu código de recuperación"); b = codigo_en_pantalla(NUEVO)
     exige(a == b, "al reabrir enseña otro código")
     exige(ctl("estado", email=MAIL)["copia"], "la copia de la clave no está en el servidor")
-    recuperacion["codigo"] = b; x = caja(busca("Lo guardé en un lugar seguro"))
-    sh(f"input tap {x[0]-50} {(x[1]+x[3])//2}"); time.sleep(.5); toca("Continuar"); busca("Nuevo grupo"); foto("05-grupos")
-    return "cerrar la app antes de guardarlo no lo pierde"
-def crea_grupo():
+    recuperacion["codigo"] = b; toca("Copiar código"); foto("04c-copiado")
+    toca("Guardar en mi gestor de contraseñas"); time.sleep(6); foto("04d-gestor")
+    aviso = hay("No se pudo guardar en el gestor", exacto=False)     # el emulador no tiene cuenta: lo normal es esto
+    for _ in range(3):
+        if hay("Recordármelo mañana") or hay("Nuevo grupo"): break
+        sh("input keyevent 4"); time.sleep(2)
+    exige(hay("Recordármelo mañana"), f"sin guardarlo pierde el código: {textos()}")
+    toca("Recordármelo mañana"); busca("Nuevo grupo"); busca("Falta guardar tu código de recuperación"); foto("05-grupos")
+    sh(f"am force-stop {PKG}"); abre(); busca("Falta guardar tu código de recuperación"); toca("Ver")
+    exige(codigo_en_pantalla(NUEVO) == b, "al volver enseña otro código"); toca("Ya lo tengo guardado"); busca("Nuevo grupo")
+    exige(not hay("Falta guardar tu código de recuperación"), "sigue avisando después de guardarlo")
+    return "cerrar la app o dejarlo para mañana no lo pierde; sin gestor de contraseñas lo dice: " + ("sí" if aviso else "no salió el aviso, ver 04d")
+def nuevo_grupo():
     toca("Nuevo grupo"); escribe("Nombre del grupo (pareja, familia, equipo…)", "Escapadas"); toca("Crear grupo")
-    busca("Esperando a que alguien se una…"); foto("06-invitar")
+def grupo_solo():
+    nuevo_grupo(); busca("¿Con quién lo compartes?"); foto("06-grupo-solo"); elige_de_galeria()
+    fin = time.time() + 40
+    while ctl("estado", email=MAIL)["fotosSuyas"] < 1:
+        if time.time() > fin: raise Fallo(f"la foto no llega al servidor. En pantalla: {textos()}")
+        time.sleep(1)
+    toca("Foto tapada"); toca("Ver foto"); v = espera_color(VERDE, 40); toca("Cerrar"); busca("¿Con quién lo compartes?"); foto("06b-solo-con-foto")
+    return f"sin nadie más la foto se guarda y se ve ({v} % de la pantalla)"
+def invita():
+    toca("Enviar invitación"); time.sleep(4); foto("06c-compartir"); exige(PKG not in delante(), "no se abre el menú de compartir")
+    for _ in range(3):
+        if PKG in delante(): break
+        sh("input keyevent 4"); time.sleep(1.5)
+    exige(not hay("Añadir a alguien"), "al compartir se abre también la hoja del código")
+    toca("Enseñar QR o código"); busca("Añadir a alguien"); time.sleep(1); foto("06d-invitar")
+    exige(hay("Caduca el", exacto=False), "no dice cuándo caduca")
     codigo = codigo_en_pantalla(r"[0-9A-Z]{24}")
-    toca("Grupos", exacto=False); busca("Tus grupos"); foto("06b-lista"); toca("Escapadas"); busca("Mostrar código de invitación"); foto("06c-grupo-solo")
-    ctl("entra", codigo=codigo); time.sleep(6)
+    qr = cv2.QRCodeDetector().detectAndDecode(numpy.array(imagen())[:, :, ::-1])[0]
+    exige(qr == enlace_de(codigo), f"el QR no lleva el enlace: {qr!r}")
+    sh("input keyevent 4"); ctl("entra", codigo=codigo); al_grupo(); busca("Toca para ver"); exige(not hay("¿Con quién lo compartes?"), "la tarjeta sigue con dos personas")
+    foto("06e-grupo-dos"); return "el QR se lee y la otra persona entra con el código"
+def enlace_de(codigo): return f"https://sebaandrada-cell.github.io/boveda-web/i/#{codigo[:8]}-{codigo[8:]}"
+def crea_grupo_viejo():
+    nuevo_grupo(); busca("Esperando a que alguien se una…"); ctl("entra", codigo=codigo_en_pantalla(r"[0-9A-Z]{24}")); time.sleep(6)
     if not hay("Hacer foto"): sh("input keyevent 4")
     al_grupo(); busca("Hacer foto")
+
+# --- entrar en otro grupo ---
+def pega_mensaje():
+    sh("input keyevent 4"); busca("Nuevo grupo"); c = otro["codigo"] = ctl("grupo", nombre="Cena")["codigo"]
+    malo = c[:-1] + ("A" if c[-1] != "A" else "B")
+    escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
+    exige(hay(malo), f"al fallar borra lo escrito: {textos()}")
+    reescribe(malo, "Te invito a mi grupo: " + enlace_de(c)); exige(hay(c), f"no saca el código del mensaje: {textos()}"); foto("18c-mensaje-pegado")
+    return "el código equivocado se queda para corregirlo y del mensaje entero saca el código"
+otro = {}
+def abre_enlace(): sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'boveda://invite/{otro['codigo']}' {PKG}")
+def entra_con_enlace():
+    abre_enlace(); busca("¿Entrar en este grupo?"); foto("18d-enlace"); toca("Ahora no"); time.sleep(6)
+    exige(hay("Nuevo grupo") and not hay("Cena"), "«Ahora no» entra en el grupo")
+    sh(f"am force-stop {PKG}"); abre_enlace(); toca("Entrar", espera=40); busca("Hacer foto"); busca("Cena"); foto("18e-dentro")
+    sh("input keyevent 4"); busca("Nuevo grupo"); busca("Escapadas"); return "pregunta antes; con la app abierta y con la app cerrada"
 
 # --- fotos tapadas ---
 def pedidas(): return sum("/content" in p for p in ctl("peticiones")["lista"])
 def tapada():
-    toca("Toca para ver"); busca("Ver foto"); busca("Esta foto está tapada. Puede ser íntima."); foto("07-tapada")
-    exige(color(MAGENTA) == 0, "la foto se ve antes de pulsar «Ver foto»"); exige(pedidas() == 0, "la foto se descarga estando tapada")
+    antes = pedidas(); toca("Toca para ver"); busca("Ver foto"); busca("Esta foto está tapada. Puede ser íntima."); foto("07-tapada")
+    exige(color(MAGENTA) == 0, "la foto se ve antes de pulsar «Ver foto»"); exige(pedidas() == antes, "la foto se descarga estando tapada")
     toca("Ver foto"); v = espera_color(MAGENTA, 40); foto("08-ver-foto"); toca("Cerrar"); time.sleep(1)
     busca("Foto tapada"); exige(color(MAGENTA) == 0, "en el grupo se ve la foto"); foto("09-grupo-tapado")
     return f"tapada 0 % y sin descargar; tras «Ver foto», {v} % de la pantalla"
@@ -197,18 +242,20 @@ def comprueba_subida(antes):
     while ctl("estado", email=MAIL)["fotosSuyas"] <= antes:
         if time.time() > fin: raise Fallo(f"la foto no llega al servidor. En pantalla: {textos()}")
         time.sleep(1)
-    if hay("Hacer foto"): foto("12b-esperando")   # la foto propia, antes de que la otra persona la acepte
+    if hay("Hacer foto"): foto("12b-subida")   # la foto propia, antes de que la otra persona la acepte
+    exige(not hay("Esperando (", exacto=False), "quien sube la foto tiene que esperar a la otra persona")
     f = ctl("confirma")["fotos"][-1]
     exige(f["jpg"], "la otra persona no puede abrir la foto"); exige(not f["enClaro"], "la foto llega al servidor sin cifrar")
     return f"cifrada en el servidor y la otra persona la abre ({f['bytes']//1024} KB)"
-def galeria():
-    antes = ctl("estado", email=MAIL)["fotosSuyas"]
+def elige_de_galeria():
     toca("Galería"); time.sleep(5); foto("12-galeria")
     c = [n for n in nodos() if re.search(r"(Photo|Foto) (taken|tomada|hecha|capturada)|verde|Media item", (n.get("content-desc") or "") + (n.get("text") or ""), re.I)]
     exige(c, f"no encuentro la foto en el selector: {textos()}"); pulsa(c[0]); time.sleep(3)
     if PKG not in delante() or not hay("Hacer foto"):
         for t in ("Done", "Listo", "Add (1)", "Añadir (1)", "Hecho"):
             if hay(t): toca(t); break
+def galeria():
+    antes = ctl("estado", email=MAIL)["fotosSuyas"]; elige_de_galeria()
     busca("Hacer foto"); r = comprueba_subida(antes)
     time.sleep(4); toca("Foto tapada", n=0)
     if not hay("Ver foto"): busca("Ver foto")
@@ -313,13 +360,14 @@ def guarda_codigo():
         if hay("Guarda tu código de recuperación"): break
         if hay("Nuevo grupo") or hay("Escapadas"): time.sleep(2)
     if not hay("Guarda tu código de recuperación"): return False
+    if hay("Ya lo tengo guardado"): recuperacion["codigo"] = codigo_en_pantalla(NUEVO); toca("Ya lo tengo guardado"); return True
     recuperacion["codigo"] = codigo_en_pantalla(B64); x = caja(busca("Lo guardé en un lugar seguro"))
     sh(f"input tap {x[0]-50} {(x[1]+x[3])//2}"); time.sleep(.5); toca("Continuar"); return True
 def vieja_entra():
     escribe("Código", ctl("correo", para=MAIL)["codigo"]); toca("Verificar"); s = guarda_codigo(); busca("Nuevo grupo")
     return f"versión {version()}; enseña el código de recuperación: {'sí' if s else 'no'}; copia en el servidor: {'sí' if ctl('estado', email=MAIL)['copia'] else 'no'}"
 def vieja_foto():
-    crea_grupo(); toca("Toca para ver"); espera_color(MAGENTA, 40); foto("a1-antes"); toca("Cerrar")
+    crea_grupo_viejo(); toca("Toca para ver"); espera_color(MAGENTA, 40); foto("a1-antes"); toca("Cerrar")
 def instala_encima():
     s = subprocess.run(["adb", "install", "-r", "/tmp/apks/prueba.apk"], capture_output=True, text=True, timeout=180)
     exige("Success" in s.stdout, s.stdout + s.stderr); abre(); return "queda la " + version()
@@ -349,7 +397,8 @@ paso("Código equivocado: lo rechaza", codigo_malo)
 paso("Código reenviado por correo: entra", codigo_bueno, critico=True)
 paso("Términos: enlace y aceptar", terminos, critico=True)
 paso("Código de recuperación", codigo_recuperacion, critico=True)
-paso("Crear grupo y que entre otra persona", crea_grupo, critico=True)
+paso("Crear un grupo y guardar una foto sin nadie más", grupo_solo); al_grupo()
+paso("Invitar con enlace, QR y código", invita, critico=True)
 paso("Foto tapada hasta pulsar «Ver foto»", tapada); al_grupo()
 paso("Mostrar todas, taparlas y volver al grupo", mostrar_todas); al_grupo()
 paso("Subir una foto de la galería", galeria); al_grupo()
@@ -357,6 +406,8 @@ paso("Hacer una foto con la cámara", camara); al_grupo()
 paso("Denunciar una foto", denunciar); al_grupo()
 paso("Borrar una foto y deshacer", deshacer); al_grupo()
 paso("Quedarse sin conexión y volver", sin_servidor); al_grupo()
+paso("Código equivocado y mensaje entero pegado", pega_mensaje)
+paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)

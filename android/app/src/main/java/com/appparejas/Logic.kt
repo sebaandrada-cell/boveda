@@ -234,6 +234,36 @@ object RecoveryCode {
     }
 }
 
+/**
+ * Cómo se escribe el código de recuperación (16 bytes): 26 caracteres sin letras que se confundan, en grupos de
+ * cuatro. Hasta la 0.24.0 era Base64 (acababa en «==»); esos códigos se siguen aceptando.
+ */
+object RecoveryText {
+    private const val BYTES = 16
+    private const val CHARS = 26
+    private const val OLD_CHARS = 22   // Base64 de 16 bytes, sin los «=» del final
+
+    fun encode(secret: ByteArray): String = InviteKey.encode(secret).chunked(4).joinToString("-")
+
+    /** Para mostrarlo: en dos líneas, partido siempre por el mismo sitio. */
+    fun display(code: String): String = code.split("-").chunked(4).joinToString("\n") { it.joinToString("-") }
+
+    fun decode(raw: String): ByteArray? {
+        val n = InviteKey.normalize(raw)
+        if (n.length == CHARS) return InviteKey.decode(n, BYTES)
+        val old = raw.filterNot { it.isWhitespace() }.trimEnd('=')
+        if (old.length != OLD_CHARS) return null
+        return try { java.util.Base64.getDecoder().decode("$old==").takeIf { it.size == BYTES } } catch (e: IllegalArgumentException) { null }
+    }
+}
+
+/** «Recordármelo mañana»: la pantalla del código de recuperación deja de salir durante un día. */
+object RecoverySnooze {
+    const val MS = 24L * 60 * 60 * 1000
+    /** [until] = 0 si no se aplazó. Un reloj que se atrasa no lo alarga más de un día. */
+    fun active(until: Long, now: Long): Boolean = now < until && until - now <= MS
+}
+
 /** Cuándo volver a pedir la huella al regresar a la app. */
 object Relock {
     private const val AWAY_MS = 30_000L

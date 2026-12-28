@@ -79,6 +79,24 @@ class InviteKeyTest {
         assertArrayEquals(dek, InviteKey.unwrap(w2, s, "AB12CD34"))
     }
 
+    @Test fun findsTheCodeInsideAnyText() {
+        val code = fullFor(); val link = InviteKey.link(code)!!
+        val spaced = code.chunked(4).joinToString(" ")
+        for (text in listOf(code, code.lowercase(), spaced, link, "Te invito a mi grupo en Bóveda. Ábrelo desde tu Android: $link Caduca el 4 de enero.",
+            "escribe este código: $spaced. Caduca pronto", "Para este caso usa esta: $spaced\nVale", "($code)")) assertEquals(text, code, InviteKey.find(text))
+    }
+
+    @Test fun findsNothingInOrdinaryTextOrPartialCodes() {
+        for (text in listOf("", "hola", fullFor().dropLast(1), fullFor() + "A", "AB12CD34", "esta casa azul como otra cosa",
+            "https://sebaandrada-cell.github.io/boveda-web/")) assertNull(text, InviteKey.find(text))
+    }
+
+    @Test fun linkKeepsTheCodeBehindTheHash() {
+        val code = fullFor()
+        assertEquals("https://sebaandrada-cell.github.io/boveda-web/i/#AB12CD34-" + code.drop(8), InviteKey.link(code))
+        assertNull(InviteKey.link("AB12CD34"))   // código corto: sin clave no hay enlace
+    }
+
     @Test fun displaySplitsLongCodeInTwoLines() {
         assertEquals("AB12 CD34", Invite.display("AB12CD34"))
         assertEquals("AB12 CD34 EFGH\nJKMN PQRS TVWX", Invite.display("AB12CD34EFGHJKMNPQRSTVWX"))

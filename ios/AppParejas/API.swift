@@ -207,14 +207,14 @@ final class Session: ObservableObject {
             let secret = E2EE.newRecoverySecret()
             if let wrapped = try? E2EE.wrapPrivateKey(with: secret) {
                 _ = try? await authed { try await $0.post("/auth/recovery", body: ["wrappedPrivateKey": wrapped]) }
-                recoveryPhraseToShow = secret.base64EncodedString()   // UX prod: 12 palabras BIP39
+                recoveryPhraseToShow = E2EE.recoveryText(secret)
             }
         }
     }
 
     /// Restaura la clave privada en un dispositivo nuevo a partir de la frase de recuperación.
-    func restore(phraseBase64: String) async {
-        guard let secret = Data(base64Encoded: phraseBase64) else { errorMessage = "Frase inválida"; return }
+    func restore(code: String) async {
+        guard let secret = E2EE.recoverySecret(from: code) else { errorMessage = "Ese código de recuperación no es válido"; return }
         if cachedWrappedPrivateKey == nil {
             if let data = try? await authed({ try await $0.getRaw("/auth/recovery") }),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {

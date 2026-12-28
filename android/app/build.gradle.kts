@@ -22,8 +22,8 @@ android {
         applicationId = "com.boveda.app.apk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.24.0"
+        versionCode = 35
+        versionName = "0.25.0"
     }
 
     buildFeatures { compose = true; buildConfig = true }
@@ -97,6 +97,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.google.zxing:core:3.5.3")                    // dibujar el QR de la invitación
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

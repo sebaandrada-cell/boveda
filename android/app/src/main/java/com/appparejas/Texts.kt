@@ -35,6 +35,17 @@ fun UpdateStage.actionRes(): Int? = when (this) {
     else -> null
 }
 
+/** «Caduca el 4 de enero.» Si el servidor no dice la fecha, el plazo. */
+fun inviteExpiry(ctx: Context, expiresAt: Long?): String =
+    if (expiresAt == null) ctx.getString(R.string.invite_expires_unknown)
+    else ctx.getString(R.string.invite_expires, android.text.format.DateUtils.formatDateTime(ctx, expiresAt,
+        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR))
+
+/** Mensaje que se manda al invitar: con enlace o, si el código es corto (sin clave), con el código. */
+fun inviteMessage(ctx: Context, code: String, expiresAt: Long?): String =
+    (InviteKey.link(code)?.let { ctx.getString(R.string.invite_share_link, it) } ?: ctx.getString(R.string.invite_share_text, code)) +
+        " " + inviteExpiry(ctx, expiresAt)
+
 /**
  * Fallo de red explicado para la persona. Los casos conocidos llevan un texto claro; el resto
  * añade el nombre técnico del error, corto, para poder diagnosticarlo desde una captura.

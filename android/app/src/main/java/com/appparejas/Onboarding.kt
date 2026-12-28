@@ -88,6 +88,7 @@ private fun ColumnScope.WelcomeStep(state: AppState, onEmail: () -> Unit, onLogi
         Text(stringResource(R.string.welcome_tagline), color = cs.onSurfaceVariant, fontSize = 16.sp, lineHeight = 24.sp,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 12.dp, end = 12.dp))
     }
+    if (InviteLink.pending != null) InfoText(stringResource(R.string.link_welcome))
     state.error?.let { ErrorText(it) }
     GoogleButton(state)
     OutlinedButton(onClick = onEmail, shape = ButtonShape, border = outlinedBorder(),

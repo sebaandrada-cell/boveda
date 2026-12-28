@@ -45,6 +45,11 @@ class TokenStore(context: Context) {
         get() = prefs.getString("pending_recovery", null)
         set(v) { prefs.edit().apply { if (v == null) remove("pending_recovery") else putString("pending_recovery", v) }.commit() }
 
+    /** Hasta cuándo no se vuelve a enseñar el código pendiente (0 = no se aplazó). Ver [RecoverySnooze]. */
+    var recoverySnoozedUntil: Long
+        get() = prefs.getLong("recovery_snoozed_until", 0L)
+        set(v) = prefs.edit().putLong("recovery_snoozed_until", v).apply()
+
     /** Versión de los términos que aceptó quien tiene la sesión abierta. Se olvida al cerrarla (ver [clear]). */
     var terms: String?
         get() = prefs.getString("terms", null)
@@ -53,5 +58,5 @@ class TokenStore(context: Context) {
     val grace = GraceSetting({ k, d -> prefs.getBoolean(k, d) }, { k, v -> prefs.edit().putBoolean(k, v).apply() })
 
     /** Borra solo los tokens de sesión; conserva la clave privada X25519. */
-    fun clear() { prefs.edit().remove("access").remove("refresh").remove("terms").apply() }
+    fun clear() { prefs.edit().remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
 }

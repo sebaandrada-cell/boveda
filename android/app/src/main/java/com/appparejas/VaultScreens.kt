@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,8 +46,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * VaultScreens.kt — Dentro de un grupo: invitar (cuando todavía estás solo), la cuadrícula de
- * fotos, el visor a pantalla completa, los ajustes y la cuenta atrás del borrado del grupo.
+ * VaultScreens.kt — Dentro de un grupo: la cuadrícula de fotos (con la invitación arriba
+ * mientras no hay nadie más), el visor a pantalla completa, los ajustes y la cuenta atrás del borrado del grupo.
  */
 
 /** «‹ Grupos»: vuelve a la lista de grupos. */
@@ -55,36 +56,26 @@ private fun GroupsBack(state: AppState) {
     TextButton(onClick = { state.leaveToGroups() }) { Text("‹ " + stringResource(R.string.groups_back), fontSize = 15.sp) }
 }
 
-/** Grupo recién creado, sin nadie más: lo único que se puede hacer es invitar. */
+/** Mientras no hay nadie más en el grupo: cómo invitar. Las fotos se pueden ir guardando igual. */
 @Composable
-fun InviteScreen(state: AppState) {
-    val scope = rememberCoroutineScope()
+private fun SoloCard(state: AppState) {
     val cs = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { while (true) { delay(3000); state.refresh() } }
-    BackHandler { state.leaveToGroups() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
-        GroupsBack(state)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(state.vault?.name ?: stringResource(R.string.group_default_name), fontSize = 30.sp, lineHeight = 36.sp,
-                fontWeight = FontWeight.ExtraBold)
-            val code = state.inviteCode
-            if (code != null) {
-                Text(stringResource(R.string.invite_share_hint, state.vault?.maxMembers ?: 5), color = cs.onSurfaceVariant,
-                    fontSize = 15.sp, lineHeight = 22.sp)
-                InviteCodeBox(code, cs.surface)
-                InviteActions(code)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = cs.onSurfaceVariant)
-                    Text(stringResource(R.string.invite_waiting), fontSize = 13.5.sp, color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 10.dp))
+    val ctx = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(24.dp), color = cs.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text(stringResource(R.string.solo_title), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.solo_body), color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
+                modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+            PrimaryButton(stringResource(R.string.invite_send), enabled = !busy) {
+                state.appScope.launch {
+                    busy = true
+                    try { state.fetchInviteCode()?.let { shareInvite(ctx, it, state.inviteExpiresAt) } } finally { busy = false }
                 }
-            } else {
-                state.inviteError?.let { ErrorText(it) }
             }
-        }
-        if (state.inviteCode == null) {
-            PrimaryButton(stringResource(R.string.invite_show_code)) { scope.launch { state.showInviteCode() } }
-            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { state.appScope.launch { state.showInviteCode() } }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
+                Text(stringResource(R.string.solo_show_code), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
         }
     }
 }
@@ -155,6 +146,8 @@ fun VaultScreen(state: AppState) {
 
     val cs = MaterialTheme.colorScheme
     val deleting = state.items.filter { it.deleteAt != null && it.deletedBy == state.myUserId }
+    // Con el grupo ya cargado y la clave en mano. Sin clave se ve «Esperando la clave».
+    val solo = (state.vault?.memberCount ?: 0) < 2 && !state.waitingForKey
     val needsName = state.members.isNotEmpty() && state.myName.isNullOrBlank()
     val you = stringResource(R.string.member_you)
     val memberTemplate = stringResource(R.string.member_n, 0)   // «Member 0»: solo para saber dónde va el número
@@ -166,13 +159,14 @@ fun VaultScreen(state: AppState) {
                 Column {
                     Text(state.vault?.name ?: stringResource(R.string.group_default_name), fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (state.members.isNotEmpty()) Text(Names.header(state.members, state.myUserId, you, memberLabel),
+                    if (solo) Text(stringResource(R.string.solo_subtitle), fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    else if (state.members.isNotEmpty()) Text(Names.header(state.members, state.myUserId, you, memberLabel),
                         fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             navigationIcon = { GroupsBack(state) },
             actions = {
-                FilledTonalButton(onClick = { scope.launch { state.showInviteCode() } }, shape = RoundedCornerShape(16.dp)) {
+                if (!solo) FilledTonalButton(onClick = { scope.launch { state.showInviteCode() } }, shape = RoundedCornerShape(16.dp)) {
                     Text(stringResource(R.string.invite), fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = { showSettings = true }) { Text(stringResource(R.string.settings)) }
@@ -218,15 +212,20 @@ fun VaultScreen(state: AppState) {
                     if (uncovered) uncovered = false else confirmingUncover = true
                 }
                 Box(Modifier.weight(1f)) {
-                    if (state.items.isEmpty()) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
+                    if (state.items.isEmpty() && !solo) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
                     LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (solo) item(span = { GridItemSpan(maxLineSpan) }) { SoloCard(state) }
+                        if (solo && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(stringResource(R.string.solo_empty), color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
+                                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp))
+                        }
                         items(state.items) { item ->
                             Tile(state, item, state.vault?.memberCount ?: 0, now, covered = !uncovered) {
                                 if (item.status == "shared") viewing = item
                                 else scope.launch {
-                                    // «Toca para ver»: tocar confirma y abre la foto si ya quedó compartida.
+                                    // «Toca para ver»: tocar confirma y abre la foto (los servidores anteriores esperan a todo el grupo).
                                     state.confirm(item.id)
                                     state.items.firstOrNull { it.id == item.id && it.status == "shared" }?.let { viewing = it }
                                 }

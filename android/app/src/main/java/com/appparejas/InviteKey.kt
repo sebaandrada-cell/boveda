@@ -22,6 +22,7 @@ object InviteKey {
     private const val SECRET_BYTES = 10                       // 80 bits -> 16 caracteres base32
     private const val SECRET_CHARS = 16
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"   // Crockford: sin I, L, O, U
+    private const val PAGE = "https://sebaandrada-cell.github.io/boveda-web/i/#"
     private val rng = SecureRandom()
 
     class Parsed(val id: String, val secret: ByteArray?)
@@ -32,6 +33,24 @@ object InviteKey {
         .map { when (it) { 'O' -> '0'; 'I', 'L' -> '1'; else -> it } }
         .joinToString("")
 
+    // Seis grupos de cuatro, juntos o separados por un espacio o un guion. El «lookahead» deja que las coincidencias
+    // se solapen: unas palabras de cuatro letras justo delante no tapan el código.
+    private val FULL = Regex("(?<![0-9A-Za-z])(?=((?:[0-9A-Za-z]{4}[\\s-]?){5}[0-9A-Za-z]{4})(?![0-9A-Za-z]))")
+
+    /** El código completo que haya dentro de un texto: el mensaje entero, el enlace o el código suelto. */
+    fun find(raw: String): String? = FULL.findAll(raw).map { normalize(it.groupValues[1]) }
+        .firstOrNull { c -> c.take(ID_LEN).all { it in '0'..'9' || it in 'A'..'F' } && parse(c)?.secret != null }
+
+    /**
+     * Enlace de invitación, o null si el código es corto (no lleva clave). El código va detrás de #, así que el
+     * navegador no lo envía: ni GitHub, que aloja la página, ni el servidor de Bóveda lo reciben.
+     */
+    fun link(code: String): String? {
+        if (parse(code)?.secret == null) return null
+        val c = normalize(code)
+        return PAGE + c.take(ID_LEN) + "-" + c.drop(ID_LEN)
+    }
+
     /** 8 caracteres = código corto de siempre (sin clave). 24 = id + secreto. Otra cosa = inválido. */
     fun parse(raw: String): Parsed? {
         val n = normalize(raw)
@@ -39,7 +58,7 @@ object InviteKey {
         return when (n.length) {
             ID_LEN -> Parsed(n, null)
             ID_LEN + SECRET_CHARS -> {
-                val secret = decode(n.substring(ID_LEN)) ?: return null
+                val secret = decode(n.substring(ID_LEN), SECRET_BYTES) ?: return null
                 Parsed(n.substring(0, ID_LEN), secret)
             }
             else -> null
@@ -92,7 +111,7 @@ object InviteKey {
         val mac = Mac.getInstance("HmacSHA256"); mac.init(SecretKeySpec(key, "HmacSHA256")); return mac.doFinal(data)
     }
 
-    private fun encode(b: ByteArray): String {
+    internal fun encode(b: ByteArray): String {
         val sb = StringBuilder(); var acc = 0; var bits = 0
         for (x in b) {
             acc = (acc shl 8) or (x.toInt() and 0xFF); bits += 8
@@ -103,14 +122,15 @@ object InviteKey {
         return sb.toString()
     }
 
-    private fun decode(s: String): ByteArray? {
-        val out = ByteArray(SECRET_BYTES); var acc = 0; var bits = 0; var i = 0
+    /** null si hay un carácter de otro alfabeto, no salen [size] bytes o sobran bits que no son cero. */
+    internal fun decode(s: String, size: Int): ByteArray? {
+        val out = ByteArray(size); var acc = 0; var bits = 0; var i = 0
         for (ch in s) {
             val v = ALPHABET.indexOf(ch); if (v < 0) return null
             acc = (acc shl 5) or v; bits += 5
-            if (bits >= 8) { if (i >= SECRET_BYTES) return null; out[i++] = ((acc shr (bits - 8)) and 0xFF).toByte(); bits -= 8; acc = acc and ((1 shl bits) - 1) }
+            if (bits >= 8) { if (i >= size) return null; out[i++] = ((acc shr (bits - 8)) and 0xFF).toByte(); bits -= 8; acc = acc and ((1 shl bits) - 1) }
         }
-        return if (i == SECRET_BYTES) out else null
+        return if (i == size && acc == 0) out else null
     }
 }
 

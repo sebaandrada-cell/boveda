@@ -41,7 +41,7 @@
     <!-- Grupos -->
     <string name="groups_title">Your groups</string>
     <string name="groups_subtitle">Private and encrypted. Only the people inside can see them.</string>
-    <string name="groups_empty">You don\'t have any groups yet. Create one or join with a code.</string>
+    <string name="groups_empty">You don\'t have any groups yet. Create one or paste the invitation you were sent.</string>
     <string name="group_default_name">Group</string>
     <string name="group_members">%1$d of %2$d members</string>
     <string name="invite_code">Invitation code</string>
@@ -63,7 +63,6 @@
     <string name="back_to_groups">Back to groups</string>
     <string name="undo">Undo</string>
     <string name="add">Add</string>
-    <string name="share">Share</string>
 
     <!-- Verificar el correo -->
     <string name="verify_title">Verify your email</string>
@@ -94,7 +93,7 @@
 
     <!-- Código de recuperación -->
     <string name="restore_title">Restore access</string>
-    <string name="restore_body">This phone doesn\'t have your key. Enter your recovery code to open your groups again.</string>
+    <string name="restore_body">This phone doesn\'t have your key. Type or paste your recovery code to open your groups again. If you saved it in your password manager, look for “Our Vault” there.</string>
     <string name="field_recovery_code">Recovery code</string>
     <string name="btn_restore">Restore</string>
     <string name="err_recovery_invalid">That recovery code is not valid.</string>
@@ -102,19 +101,15 @@
     <string name="err_recovery_mismatch">That recovery code doesn\'t match this account.</string>
     <string name="recovery_title">Save your recovery code</string>
     <string name="recovery_body">You will need it to get your photos back if you lose your phone. Nobody else has it, not even us.</string>
-    <string name="recovery_saved_check">I saved it in a safe place</string>
 
     <!-- Invitar -->
     <string name="invite">Invite</string>
-    <string name="invite_share_hint">Send this whole code so others can join (up to %1$d people).</string>
-    <string name="invite_waiting">Waiting for someone to join…</string>
-    <string name="invite_show_code">Show invitation code</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Code copied</string>
-    <string name="share_code_title">Share code</string>
-    <string name="invite_share_text">Join my group on Our Vault. Install the app and enter this code: %1$s</string>
+    <string name="share_code_title">Send the invitation</string>
+    <string name="invite_share_text">I\'m inviting you to my group on Our Vault. Install the app and enter this code: %1$s.</string>
     <string name="invite_sheet_title">Add someone</string>
-    <string name="invite_sheet_body">Send this whole code. It works until the group is full (%1$d of %2$d).</string>
+    <string name="invite_sheet_body">They can scan the QR with their camera, or you can send them the link.</string>
     <string name="invite_err_full">The group is full, so there is no code to share.</string>
     <string name="invite_err_session">Your session expired. Sign in again.</string>
     <string name="invite_err_not_found">Group not found.</string>
@@ -122,7 +117,7 @@
 
     <!-- Unirse y crear grupo -->
     <string name="join_err_incomplete">That code looks incomplete. Check it and try again.</string>
-    <string name="join_err_unknown">That code doesn\'t exist. Check it and try again.</string>
+    <string name="join_err_unknown">That code doesn\'t exist or has expired. Ask for a new invitation.</string>
     <string name="join_err_secret">The code is not right. Check the last characters and try again.</string>
     <string name="join_err_network">Couldn\'t check the code. Check your connection and try again.</string>
     <string name="join_err_rejected">Invalid code, group full, or you are already a member.</string>
@@ -257,10 +252,10 @@
     <string name="leave_confirm">Leave</string>
     <string name="leave_failed">Couldn\'t leave the group. Try again.</string>
     <string name="key_changed_retry">The group key just changed. Try again.</string>
-    <string name="invite_revoke">Cancel this code</string>
-    <string name="invite_revoke_hint">It stops working right away. Use it if you sent it to the wrong person.</string>
-    <string name="invite_revoked">The old code no longer works. This one is new.</string>
-    <string name="invite_revoke_failed">Couldn\'t cancel the code. Try again.</string>
+    <string name="invite_revoke">Cancel this invitation</string>
+    <string name="invite_revoke_hint">The link, the QR and the code stop working right away. Use it if you sent it to the wrong person.</string>
+    <string name="invite_revoked">The previous invitation no longer works. This is a new one.</string>
+    <string name="invite_revoke_failed">Couldn\'t cancel the invitation. Try again.</string>
 
     <!-- Código de recuperación y sesión (0.22.0) -->
     <string name="delete_failed">Your account could not be deleted. Check your connection and try again.</string>
@@ -312,4 +307,31 @@
     <string name="blocked_text">Unblocking someone does not put them back in any group: they will need a new code.</string>
     <string name="blocked_failed">It could not be done. Check your connection and try again.</string>
     <string name="unblock">Unblock</string>
+
+    <!-- Grupo de una persona, enlace de invitación y código de recuperación (0.25.0) -->
+    <string name="invite_sheet_body_short">Send this whole code to the person you want to add.</string>
+    <string name="invite_expires">Expires on %1$s.</string>
+    <string name="invite_expires_unknown">Expires after 7 days.</string>
+    <string name="invite_share_link">I\'m inviting you to my group on Our Vault. Open this on your Android phone: %1$s</string>
+    <string name="invite_send">Send invitation</string>
+    <string name="invite_send_short">Send</string>
+    <string name="invite_qr_desc">Invitation QR code</string>
+    <string name="solo_title">Who are you sharing it with?</string>
+    <string name="solo_body">Send them a link in whatever app you use to talk. It expires after 7 days and you can cancel it sooner.</string>
+    <string name="solo_show_code">Show QR or code</string>
+    <string name="solo_subtitle">Just you for now</string>
+    <string name="solo_empty">You can start saving photos. Anyone who joins will have to accept each one before seeing it.</string>
+    <string name="link_join_title">Join this group?</string>
+    <string name="link_join_text">You opened an invitation. The people already in the group will see your name and that you joined.</string>
+    <string name="link_join_confirm">Join</string>
+    <string name="link_join_later">Not now</string>
+    <string name="link_welcome">You have an invitation. Create your account or sign in and you can join the group.</string>
+    <string name="recovery_manager">Save in my password manager</string>
+    <string name="recovery_manager_name">Our Vault recovery code</string>
+    <string name="recovery_manager_saved">Code saved in your password manager</string>
+    <string name="recovery_manager_failed">Couldn\'t save it in the password manager. Copy the code or write it down.</string>
+    <string name="recovery_written">I already saved it</string>
+    <string name="recovery_later">Remind me tomorrow</string>
+    <string name="recovery_pending">Your recovery code isn\'t saved yet</string>
+    <string name="recovery_pending_show">Show</string>
 </resources>

@@ -84,7 +84,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Backend local y fotos de prueba
         run: |
-          pip install --quiet --break-system-packages pillow
+          pip install --quiet --break-system-packages pillow opencv-python-headless
           mkdir -p /tmp/salida
           python3 -c "from PIL import Image; [Image.new('RGB', (1200, 1600), c).save(f'/tmp/{n}.jpg') for n, c in (('magenta', (255, 0, 255)), ('verde', (0, 255, 0)))]"
           (cd backend && npm ci --silent)

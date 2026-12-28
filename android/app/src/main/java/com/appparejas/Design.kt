@@ -14,10 +14,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 
 /** Piezas visuales reutilizables del rediseño 0.16.0 (sin lógica de negocio). */
 
@@ -57,9 +63,9 @@ fun GroupCard(name: String, subtitle: String, onClick: () -> Unit) {
 /** Una franja de estado, redondeada, con acción opcional. */
 @Composable
 fun StatusStrip(text: String, container: Color, content: Color,
-                actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    Surface(color = container, shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                actionLabel: String? = null, modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                onAction: (() -> Unit)? = null) {
+    Surface(color = container, shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 2.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, color = content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(vertical = 10.dp))
@@ -98,24 +104,25 @@ fun WaitingForKey(modifier: Modifier = Modifier) {
     }
 }
 
-/** Hoja inferior con el código de invitación (o el motivo por el que no hay código). */
+/** Hoja inferior para invitar: QR, enlace y código (o el motivo por el que no hay código). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InviteSheet(state: AppState) {
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = { state.inviteCode = null; state.inviteError = null },
-        containerColor = cs.surface
+        containerColor = cs.surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.invite_sheet_title), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             val code = state.inviteCode
             if (code != null) {
-                val v = state.vault
-                Text(stringResource(R.string.invite_sheet_body, v?.memberCount ?: 0, v?.maxMembers ?: 5),
-                    color = cs.onSurfaceVariant, fontSize = 14.5.sp)
+                val link = InviteKey.link(code)
+                Text(stringResource(if (link != null) R.string.invite_sheet_body else R.string.invite_sheet_body_short) + " " +
+                    inviteExpiry(LocalContext.current, state.inviteExpiresAt), color = cs.onSurfaceVariant, fontSize = 14.5.sp, lineHeight = 21.sp)
+                if (link != null) QrCode(link, Modifier.align(Alignment.CenterHorizontally))
+                InviteActions(code, state.inviteExpiresAt)
                 InviteCodeBox(code, cs.background)
-                InviteActions(code)
                 // Anular: el código deja de valer al momento (por si se mandó a quien no era).
                 TextButton(onClick = { state.appScope.launch { state.revokeInvite() } }) {
                     Text(stringResource(R.string.invite_revoke), color = cs.error, fontWeight = FontWeight.SemiBold)
@@ -229,32 +236,49 @@ fun InviteCodeBox(code: String, container: Color) {
     Surface(shape = RoundedCornerShape(22.dp), color = container, modifier = Modifier.fillMaxWidth()) {
         Text(Invite.display(code), fontSize = if (long) 26.sp else 38.sp, lineHeight = if (long) 36.sp else 44.sp,
             fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 26.dp))
+            modifier = Modifier.padding(vertical = 16.dp))
     }
 }
 
-/** Botones Copiar / Compartir para el código de invitación. */
+/** Abre el menú de compartir de Android con la invitación. */
+fun shareInvite(ctx: android.content.Context, code: String, expiresAt: Long?) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, inviteMessage(ctx, code, expiresAt))
+    }
+    ctx.startActivity(android.content.Intent.createChooser(send, ctx.getString(R.string.share_code_title)))
+}
+
+/** Copia un código que da acceso a algo: Android 13+ no lo enseña en el aviso de «copiado». */
+fun copySecret(ctx: android.content.Context, label: String, text: String) {
+    val clip = android.content.ClipData.newPlainText(label, text)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+    android.widget.Toast.makeText(ctx, label, android.widget.Toast.LENGTH_SHORT).show()
+}
+
+/** QR negro sobre blanco, con su margen: así lo leen bien las cámaras aunque la app sea oscura. */
 @Composable
-fun InviteActions(code: String) {
+fun QrCode(text: String, modifier: Modifier = Modifier) {
+    val image = remember(text) {
+        val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 4))
+        val px = IntArray(m.width * m.height) { if (m.get(it % m.width, it / m.width)) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+        android.graphics.Bitmap.createBitmap(px, m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    Image(image, contentDescription = stringResource(R.string.invite_qr_desc), filterQuality = FilterQuality.None,
+        modifier = modifier.size(216.dp).clip(RoundedCornerShape(12.dp)))
+}
+
+/** Botones Enviar / Copiar de la invitación. */
+@Composable
+fun InviteActions(code: String, expiresAt: Long?) {
     val ctx = LocalContext.current
     val copied = stringResource(R.string.code_copied)
-    val shareText = stringResource(R.string.invite_share_text, code)
-    val chooser = stringResource(R.string.share_code_title)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(onClick = {
-            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-            cm?.setPrimaryClip(android.content.ClipData.newPlainText(copied, code))
-            android.widget.Toast.makeText(ctx, copied, android.widget.Toast.LENGTH_SHORT).show()
-        }, shape = PillShape, modifier = Modifier.weight(1f).height(56.dp)) {
-            Text(stringResource(R.string.copy_code), fontWeight = FontWeight.ExtraBold)
+        Button(onClick = { shareInvite(ctx, code, expiresAt) }, shape = PillShape, modifier = Modifier.weight(1f).height(56.dp)) {
+            Text(stringResource(R.string.invite_send_short), fontWeight = FontWeight.ExtraBold)
         }
-        FilledTonalButton(onClick = {
-            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-            }
-            ctx.startActivity(android.content.Intent.createChooser(send, chooser))
-        }, shape = PillShape, modifier = Modifier.weight(1f).height(56.dp)) {
-            Text(stringResource(R.string.share), fontWeight = FontWeight.Bold)
+        FilledTonalButton(onClick = { copySecret(ctx, copied, code) }, shape = PillShape, modifier = Modifier.weight(1f).height(56.dp)) {
+            Text(stringResource(R.string.copy_code), fontWeight = FontWeight.Bold)
         }
     }
 }

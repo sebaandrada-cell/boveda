@@ -54,7 +54,7 @@ try {
   const old = (await up(a, dek0, "foto-vieja")).data.itemId;
   for (const u of [b, c]) await api("POST", `/vault/items/${old}/confirm` + q, u.tok);
   const pend = (await up(a, dek0, "pendiente-de-beto", 0)).data.itemId;
-  await api("POST", `/vault/items/${pend}/confirm` + q, c.tok);   // falta solo Beto
+  await api("POST", `/vault/items/${pend}/confirm` + q, c.tok);   // Beto no la acepta
   const deB = (await up(b, dek0, "foto-de-beto", 0)).data.itemId;
   const blobs = () => fs.readdirSync(process.env.BLOB_DIR).length;
   const antesDeSacar = blobs();
@@ -72,7 +72,8 @@ try {
   let V = (await api("GET", "/vault" + q, a.tok)).data;
   t("el grupo ve quién sacó a quién", V.events[0].kind === "removed" && V.events[0].by === c.id && V.events[0].userId === b.id && V.events[0].name === "Beto");
   t("el grupo queda pendiente de rotar", V.vault.rekeyNeeded === true && V.vault.keyVersion === 0);
-  t("la foto que solo esperaba a B pasa a compartida", V.items.find(i => i.id === pend).status === "shared");
+  t("la foto que B nunca aceptó la sigue viendo quien sí", V.items.find(i => i.id === pend).status === "shared" &&
+    (await api("GET", `/vault/items/${pend}/content` + q, c.tok)).status === 200);
   t("las fotos que subió B se borran para todos", !V.items.some(i => i.uploader === b.id) &&
     (await api("GET", `/vault/items/${deB}/content` + q, a.tok)).status !== 200);
   t("y su archivo cifrado también desaparece, solo el suyo", blobs() === antesDeSacar - 1);

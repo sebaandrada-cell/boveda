@@ -31,7 +31,6 @@ fun GroupsScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var newName by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmNewCode by remember { mutableStateOf(false) }
@@ -44,6 +43,8 @@ fun GroupsScreen(state: AppState) {
             onBlocked = { state.appScope.launch { state.showBlocked() } },
             onTerms = { runCatching { links.openUri(termsUrl) } }, onDelete = { confirmDelete = true })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+            if (state.recoveryPhraseToShow != null) StatusStrip(stringResource(R.string.recovery_pending), cs.primaryContainer,
+                cs.onPrimaryContainer, stringResource(R.string.recovery_pending_show), Modifier.padding(bottom = 10.dp)) { state.showRecoveryCode() }
             Text(stringResource(R.string.groups_title), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
             Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 15.sp,
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
@@ -61,11 +62,11 @@ fun GroupsScreen(state: AppState) {
         state.error?.let { ErrorText(it) }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(code, { code = it.uppercase() }, label = { Text(stringResource(R.string.invite_code)) },
+            OutlinedTextField(state.joinCode, { state.joinCode = InviteKey.find(it) ?: it.uppercase() }, label = { Text(stringResource(R.string.invite_code)) },
                 singleLine = true, shape = InputShape, colors = fieldColors(), modifier = Modifier.weight(1f))
             FilledTonalButton(
-                onClick = { val c = code; code = ""; state.appScope.launch { state.joinGroup(c) } },
-                enabled = code.isNotBlank(), shape = InputShape, modifier = Modifier.height(56.dp)
+                onClick = { state.appScope.launch { state.join() } },
+                enabled = state.joinCode.isNotBlank() && !state.joining, shape = InputShape, modifier = Modifier.height(56.dp)
             ) { Text(stringResource(R.string.join), fontWeight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(12.dp))

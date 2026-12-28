@@ -25,7 +25,7 @@ Marcos a considerar según dónde estén tus usuarios:
 
 - **Difusión no consentida (NCII):** existe legislación creciente (EE.UU. estatal y federal, UK Online Safety Act con delitos de imagen íntima, movimientos tipo "Ley Olimpia" en LATAM). El **borrado unilateral** del producto es un punto a favor para la víctima; documentarlo como característica de seguridad. Prever además un canal de **denuncia/abuso** y respuesta.
 - **CSAM (material de abuso infantil): tolerancia cero y obligaciones legales.** La verificación de edad 18+ es la primera barrera. En EE.UU., obligación de reporte a **NCMEC** ante conocimiento. Importante: el **E2EE impide escanear contenido**, así que la estrategia de prevención se apoya en verificación de edad estricta, controles a nivel de cuenta, denuncia y baneo, y cooperación legal — no en moderación del contenido cifrado. Conviene asesoría específica sobre el balance E2EE vs. obligaciones de detección por jurisdicción.
-- **Consentimiento entre integrantes:** que "compartir" requiera confirmación de ambos (ya implementado) refuerza el consentimiento; conviene registrar ese consentimiento.
+- **Consentimiento entre integrantes:** cada persona acepta cada foto antes de verla, sin esperar al resto (desde la 0.25.0; antes hacía falta que aceptaran todos). El servidor guarda quién la aceptó. Eso protege a quien recibe. El consentimiento de quien aparece en la foto lo exigen los términos de uso, y cualquiera puede borrarla para todos.
 
 ## 4. Políticas de tiendas de apps
 
@@ -58,5 +58,5 @@ Marcos a considerar según dónde estén tus usuarios:
 
 - **E2EE:** el operador no ve el contenido → menos exposición y mejor postura de minimización (pero ojo con el hallazgo H1 en `docs/SECURITY-REVIEW.md` y el [ADR-002](ADR-002-e2ee-puro.md)).
 - **Crypto-shredding:** el borrado es real e irreversible, alineado con el derecho de supresión y con la protección a la víctima de NCII.
-- **Confirmación de ambos** para compartir: refuerza el consentimiento.
+- **Aceptar cada foto antes de verla:** nadie recibe una foto sin haberla pedido.
 - **Edad:** hoy es la fecha de nacimiento que declara cada persona. Los datos y el flujo permiten añadir KYC.

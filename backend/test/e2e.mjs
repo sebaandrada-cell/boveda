@@ -131,7 +131,7 @@ try {
   const photo = Buffer.from("PIXELES-DE-UNA-FOTO-INTIMA-DEMO-1234567890");
   const ciphertext = cc.encryptPhoto(dek, photo);
   const up = await api("POST", "/vault/items", { token: me.token, raw: ciphertext });
-  assert.equal(up.data.status, "pending"); ok("subida de ciphertext (el servidor no cifra nada)");
+  assert.equal(up.data.status, "shared"); ok("subida de ciphertext (el servidor no cifra nada)");
   const itemId = up.data.itemId;
 
   // --- el blob en disco es EXACTAMENTE el ciphertext del cliente y no contiene el plano ---
@@ -139,10 +139,11 @@ try {
   assert.ok(onDisk.equals(ciphertext)); ok("el servidor guarda el ciphertext tal cual");
   assert.ok(!onDisk.includes(photo)); ok("el contenido en disco no revela el plano");
 
-  // --- confirmacion de ambos -> shared ---
-  assert.equal((await api("GET", `/vault/items/${itemId}/content`, { token: me.token })).status, 403); ok("no visible hasta confirmacion de ambos");
+  // --- cada uno acepta la foto para sí ---
+  assert.equal((await api("GET", `/vault/items/${itemId}/content`, { token: me.token })).status, 200); ok("quien la sube la ve sin esperar a nadie");
+  assert.equal((await api("GET", `/vault/items/${itemId}/content`, { token: ex.token })).status, 403); ok("quien no la ha aceptado no la recibe");
   const c = await api("POST", `/vault/items/${itemId}/confirm`, { token: ex.token });
-  assert.equal(c.data.status, "shared"); ok("pasa a 'shared' cuando ambos confirman");
+  assert.equal(c.data.status, "shared"); ok("al aceptarla, pasa a 'shared' para esa persona");
 
   // --- 'ex' baja el ciphertext y lo descifra con su DEK -> obtiene la foto ---
   const got = await api("GET", `/vault/items/${itemId}/content`, { token: ex.token });
@@ -222,7 +223,7 @@ try {
   // Solo quien lo inició puede cancelar.
   assert.equal((await api("POST", "/vault/destroy/cancel", { token: m2.token })).data.status, "active"); ok("solo el iniciador cancela, dentro de la ventana");
 
-  // --- GRUPO de 3 personas: se comparte cuando TODOS confirman ---
+  // --- GRUPO de 3 personas: cada uno ve la foto cuando la acepta ---
   const ks = [0,1,2].map(() => cc.generateKeypair());
   const us = [];
   for (let i = 0; i < 3; i++) us.push(await reg({ email: `g${i}@x.com`, password: "grupo12345", birthDate: "1990-01-01", publicKey: ks[i].publicKeyB64 }));
@@ -236,15 +237,31 @@ try {
   await api("POST", "/vault/keys", { token: us[0].token, json: { forUserId: us[0].userId, wrappedDek: cc.seal(gdek, ks[0].publicKeyB64) } });
   const gmembers = (await api("GET", "/vault/members", { token: us[0].token })).data.members;
   for (const m of gmembers) if (m.userId !== us[0].userId) await api("POST", "/vault/keys", { token: us[0].token, json: { forUserId: m.userId, wrappedDek: cc.seal(gdek, m.publicKey) } });
-  // c0 sube una foto; debe pasar a 'shared' SOLO cuando los 3 confirmen
+  // c0 sube una foto; c1 la acepta y la ve aunque c2 no haya entrado
   const gup = await api("POST", "/vault/items", { token: us[0].token, raw: cc.encryptPhoto(gdek, Buffer.from("foto-grupo")) });
   const gid = gup.data.itemId;
   let st = (await api("POST", `/vault/items/${gid}/confirm`, { token: us[1].token })).data;
-  assert.equal(st.status, "pending"); ok("con 2 de 3 confirmaciones sigue pendiente");
+  assert.equal(st.status, "shared"); assert.equal(st.confirmations, 2);
+  assert.equal((await api("GET", `/vault/items/${gid}/content`, { token: us[1].token })).status, 200); ok("con 2 de 3, quien aceptó ya la ve");
+  assert.equal((await api("GET", `/vault/items/${gid}/content`, { token: us[2].token })).status, 403);
+  const seenBy2 = (await api("GET", "/vault", { token: us[2].token })).data.items.find(i => i.id === gid);
+  assert.ok(seenBy2.status === "pending" && !seenBy2.confirmedByMe); ok("quien no aceptó la sigue viendo pendiente");
   st = (await api("POST", `/vault/items/${gid}/confirm`, { token: us[2].token })).data;
-  assert.equal(st.status, "shared"); ok("se comparte cuando los 3 confirman");
+  assert.equal(st.status, "shared"); ok("la tercera persona la acepta cuando quiere");
   const gcontent = await api("GET", `/vault/items/${gid}/content`, { token: us[2].token });
   assert.ok(cc.decryptPhoto(gdek, gcontent.data).equals(Buffer.from("foto-grupo"))); ok("cualquier integrante del grupo descifra la foto");
+
+  // --- un grupo de una sola persona se puede usar: su foto se guarda y se abre; quien entra después la acepta ---
+  const solo = (await api("POST", "/vaults", { token: us[2].token, json: { name: "Solo" } })).data;
+  const sq = "?vaultId=" + solo.vaultId, sdek = cc.newDEK();
+  await api("POST", "/vault/keys" + sq, { token: us[2].token, json: { forUserId: us[2].userId, wrappedDek: cc.seal(sdek, ks[2].publicKeyB64) } });
+  const sid = (await api("POST", "/vault/items" + sq, { token: us[2].token, raw: cc.encryptPhoto(sdek, Buffer.from("foto-solo")) })).data.itemId;
+  const sgot = await api("GET", `/vault/items/${sid}/content` + sq, { token: us[2].token });
+  assert.equal(sgot.status, 200); assert.ok(cc.decryptPhoto(sdek, sgot.data).equals(Buffer.from("foto-solo"))); ok("estando solo, tu foto se guarda y se abre");
+  await api("POST", "/pair/accept", { token: us[1].token, json: { code: solo.inviteCode } });
+  assert.equal((await api("GET", `/vault/items/${sid}/content` + sq, { token: us[1].token })).status, 403);
+  await api("POST", `/vault/items/${sid}/confirm` + sq, { token: us[1].token });
+  assert.equal((await api("GET", `/vault/items/${sid}/content` + sq, { token: us[1].token })).status, 200); ok("quien entra después ve las fotos anteriores al aceptarlas");
 
   // --- varios grupos por usuario ---
   await api("POST", "/vaults", { token: us[0].token, json: { name: "Otro grupo" } });

@@ -75,14 +75,15 @@ async function correo(para, desde = 0) {
   }
   throw new Error(`no llega el correo ${desde} de ${para}`);
 }
-// Abre la clave del grupo con el código largo, igual que InviteKey.kt.
+// La clave del grupo y el código largo, igual que InviteKey.kt.
 const hmac = (k, d) => crypto.createHmac("sha256", k).update(d).digest();
+const A = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const claveDe = (secret, id) => hmac(hmac("AppParejas-invite-wrap-v1", secret), Buffer.concat([Buffer.from(id), Buffer.from([1])]));
 function abrir(blob, code) {
-  const id = code.slice(0, 8), A = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const id = code.slice(0, 8);
   const bits = [...code.slice(8)].map(c => A.indexOf(c).toString(2).padStart(5, "0")).join("");
   const secret = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
-  const key = hmac(hmac("AppParejas-invite-wrap-v1", secret), Buffer.concat([Buffer.from(id), Buffer.from([1])]));
-  return cc.decryptPhoto(key, (b => Buffer.concat([b.subarray(0, 12), b.subarray(-16), b.subarray(12, -16)]))(Buffer.from(blob, "base64")));
+  return cc.decryptPhoto(claveDe(secret, id), (b => Buffer.concat([b.subarray(0, 12), b.subarray(-16), b.subarray(12, -16)]))(Buffer.from(blob, "base64")));
 }
 
 const S = {}, items = () => db.prepare("SELECT * FROM items ORDER BY created_at").all();
@@ -93,11 +94,22 @@ const acciones = {
     const email = "lucia@example.com", kp = cc.generateKeypair();
     await api("POST", "/auth/register", null, { email, password: "ejemplo-1234", birthDate: "1990-01-01", publicKey: kp.publicKeyB64, name: "Lucía" });
     const v = await api("POST", "/auth/verify", null, { email, code: (await correo(email)).codigo });
-    Object.assign(S, { tok: v.token, id: v.userId });
+    Object.assign(S, { tok: v.token, id: v.userId, pub: kp.publicKeyB64 });
     S.dek = abrir((await api("GET", "/pair/invite-key/" + codigo.slice(0, 8), S.tok)).inviteKey, codigo);
     S.vid = (await api("POST", "/pair/accept", S.tok, { code: codigo.slice(0, 8) })).vaultId;
     await api("POST", "/vault/keys?vaultId=" + S.vid, S.tok, { forUserId: S.id, wrappedDek: cc.seal(S.dek, kp.publicKeyB64), keyVersion: 0 });
     return api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO));
+  },
+  // Otro grupo, creado por Lucía. Devuelve su código largo.
+  async grupo({ nombre }) {
+    const { vaultId, inviteCode: id } = await api("POST", "/vaults", S.tok, { name: nombre }), dek = cc.newDEK();
+    await api("POST", "/vault/keys?vaultId=" + vaultId, S.tok, { forUserId: S.id, wrappedDek: cc.seal(dek, S.pub), keyVersion: 0 });
+    const secret = hmac(dek, "AppParejas-invite-secret-v1|" + id).subarray(0, 10);
+    const b = cc.encryptPhoto(claveDe(secret, id), dek);   // iv|tag|ct; la invitación va como iv|ct|tag
+    await api("POST", `/vaults/${vaultId}/invite/key`, S.tok, { code: id, keyVersion: 0,
+      wrappedKey: Buffer.concat([b.subarray(0, 12), b.subarray(28), b.subarray(12, 28)]).toString("base64") });
+    const bits = [...secret].map(x => x.toString(2).padStart(8, "0")).join("");
+    return { codigo: id + bits.match(/.{5}/g).map(x => A[parseInt(x, 2)]).join("") };
   },
   // Lucía da por buenas las fotos del grupo y comprueba que las que subió el móvil se abren con la clave del grupo.
   async confirma() {
@@ -115,7 +127,7 @@ const acciones = {
     return { existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
       cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
       archivos: fs.existsSync(BLOB_DIR) ? fs.readdirSync(BLOB_DIR, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0,
-      integrantes: db.prepare("SELECT COUNT(*) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };
+      integrantes: db.prepare("SELECT COUNT(DISTINCT user_id) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };
   },
   async peticiones() { return { lista: peticiones }; },
 };
