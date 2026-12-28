@@ -4,6 +4,10 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado de cada release se
 publica en la raíz como `AppParejas-vX.Y.Z.apk`.
 
+## iOS, sin versión publicada (28/12/2026)
+- La app iOS se compila y pasa sus pruebas en GitHub Actions (flujo «iOS»), en cada PR que toca `ios/`. No se firma ni se publica.
+- Los textos de permiso de cámara y de Face ID están en `ios/project.yml`. El de cámara se perdía al generar el proyecto con XcodeGen y el de Face ID faltaba.
+
 ## 0.24.0 (versionCode 34)
 Las fotos salen tapadas.
 - Al abrir un grupo no se ve ninguna foto. Para ver una hay que tocarla y pulsar «Ver foto». Para verlas todas, «Mostrar» y confirmar.
