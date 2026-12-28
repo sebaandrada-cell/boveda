@@ -127,6 +127,7 @@ def bienvenida():
 def registro():
     toca("Crear cuenta con correo")
     escribe("Tu nombre", "Marta"); escribe("Correo", MAIL); escribe("Contraseña", CLAVE)
+    foto("01b-registro")
     exige(not activo("Crear cuenta"), "deja crear la cuenta sin fecha de nacimiento")
     y = caja(busca("Solo para mayores de 18 años."))[1]
     d = float(re.findall(r"\d+", sh("wm density"))[-1]) / 160
@@ -156,7 +157,7 @@ def terminos():
 recuperacion = {}
 B64 = r"[A-Za-z0-9+/]{22}=="
 def codigo_recuperacion():
-    exige(not activo("Continuar"), "deja seguir sin marcar que se guardó")
+    exige(not activo("Continuar"), "deja seguir sin marcar que se guardó"); foto("04b-recuperacion")
     a = codigo_en_pantalla(B64); sh(f"am force-stop {PKG}"); abre()
     busca("Guarda tu código de recuperación"); b = codigo_en_pantalla(B64)
     exige(a == b, "al reabrir enseña otro código")
@@ -167,7 +168,9 @@ def codigo_recuperacion():
 def crea_grupo():
     toca("Nuevo grupo"); escribe("Nombre del grupo (pareja, familia, equipo…)", "Escapadas"); toca("Crear grupo")
     busca("Esperando a que alguien se una…"); foto("06-invitar")
-    ctl("entra", codigo=codigo_en_pantalla(r"[0-9A-Z]{24}")); time.sleep(6)
+    codigo = codigo_en_pantalla(r"[0-9A-Z]{24}")
+    toca("Grupos", exacto=False); busca("Tus grupos"); foto("06b-lista"); toca("Escapadas"); busca("Mostrar código de invitación"); foto("06c-grupo-solo")
+    ctl("entra", codigo=codigo); time.sleep(6)
     if not hay("Hacer foto"): sh("input keyevent 4")
     al_grupo(); busca("Hacer foto")
 
@@ -194,6 +197,7 @@ def comprueba_subida(antes):
     while ctl("estado", email=MAIL)["fotosSuyas"] <= antes:
         if time.time() > fin: raise Fallo(f"la foto no llega al servidor. En pantalla: {textos()}")
         time.sleep(1)
+    if hay("Hacer foto"): foto("12b-esperando")   # la foto propia, antes de que la otra persona la acepte
     f = ctl("confirma")["fotos"][-1]
     exige(f["jpg"], "la otra persona no puede abrir la foto"); exige(not f["enClaro"], "la foto llega al servidor sin cifrar")
     return f"cifrada en el servidor y la otra persona la abre ({f['bytes']//1024} KB)"
