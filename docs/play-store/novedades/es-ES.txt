@@ -1,3 +1,4 @@
-- Las fotos salen tapadas al abrir un grupo.
-- Para ver una, tócala y pulsa «Ver foto». Para verlas todas, pulsa «Mostrar» y confirma.
-- Se vuelven a tapar al volver a tus grupos o cuando la app se bloquea.
+- Ya puedes guardar fotos en un grupo aunque estés solo.
+- Ves cada foto en cuanto la aceptas, sin esperar a los demás.
+- Invita con un enlace o un QR. También puedes pegar el mensaje entero donde se pide el código.
+- El código de recuperación es más fácil de copiar y se puede guardar en tu gestor de contraseñas. El que ya tenías sigue valiendo.

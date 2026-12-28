@@ -1,3 +1,4 @@
-- Photos are hidden when you open a group.
-- To see one, tap it and choose "View photo". To see them all, tap "Show" and confirm.
-- They are hidden again when you go back to your groups or the app locks.
+- You can now save photos in a group even if you are on your own.
+- You see each photo as soon as you accept it, without waiting for the others.
+- Invite with a link or a QR code. You can also paste the whole message where the code goes.
+- The recovery code is easier to copy and can be saved in your password manager. Your old one still works.
