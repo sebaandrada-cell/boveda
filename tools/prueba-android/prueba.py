@@ -42,15 +42,17 @@ def pulsa(n):
     x1, y1, x2, y2 = caja(n); sh(f"input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1.2)
 def toca(t, **k): pulsa(busca(t, **k))
 def activo(t):
-    """Compose pone el estado en el botón, no en su texto: se mira el nodo pulsable que lo contiene."""
-    a = caja(busca(t)); c = [n for n in nodos() if n["class"].endswith("Button") or n["clickable"] == "true" or n["focusable"] == "true"]
-    c = [n for n in c if (b := caja(n)) and b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3]]
-    return bool(c) and min(c, key=lambda n: (caja(n)[2]-caja(n)[0])*(caja(n)[3]-caja(n)[1]))["enabled"] == "true"
+    """Compose pone el estado en el botón, no en su texto: se miran los nodos más pequeños que lo envuelven."""
+    a = caja(busca(t)); area = lambda b: (b[2]-b[0]) * (b[3]-b[1])
+    c = [n for n in nodos() if (b := caja(n)) and b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3]]
+    return all(n["enabled"] == "true" for n in sorted(c, key=lambda n: area(caja(n)))[:3])
 def teclado_fuera():
     d = sh("dumpsys input_method")     # si el teclado no se ve de verdad, «atrás» saldría de la pantalla
     if "mInputShown=true" in d and not re.search(r"mImeWindowVis=(0x)?0\b", d): sh("input keyevent 4"); time.sleep(.8)
 def teclea(texto): sh("input text '" + texto.replace(" ", "%s") + "'"); time.sleep(.5)
-def escribe(campo, texto, **k): toca(campo, **k); teclea(texto); teclado_fuera()
+def escribe(campo, texto, **k):
+    """Escribe en un campo; si ya tenía algo (la app recuerda el correo al volver atrás), lo quita antes."""
+    toca(campo, **k); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*30)); teclea(texto); teclado_fuera()
 def reescribe(texto_actual_o_campo, texto):
     toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40)); teclea(texto); teclado_fuera()
 def baja(): sh("input swipe 540 1700 540 700 400"); time.sleep(1)
@@ -60,7 +62,9 @@ def color(c, img=None):
     p = list((img or imagen()).resize((108, 240), Image.NEAREST).getdata())
     return round(100 * sum(all(abs(a-b) < 40 for a, b in zip(x, c)) for x in p) / len(p), 1)
 def foto(nombre):
-    time.sleep(1); imagen().save(f"{OUT}/{nombre}.png")
+    time.sleep(1)
+    try: imagen().save(f"{OUT}/{nombre}.png")
+    except OSError: print("sin captura:", nombre, "(la pantalla del sistema no la deja)", flush=True)
 def espera_color(c, minimo, espera=20):
     fin = time.time() + espera
     while (v := color(c)) < minimo:
@@ -95,14 +99,10 @@ def paso(nombre, f, critico=False):
     if critico and not r["ok"]: raise SystemExit(cierre())
 def al_grupo():
     """Vuelve a la pantalla del grupo desde donde haya quedado un paso."""
-    if PKG not in delante(): abre()
-    for _ in range(5):
-        ns = nodos()
-        if hay("Hacer foto", ns=ns): return
-        if hay("Escapadas", ns=ns) and hay("Nuevo grupo", ns=ns): toca("Escapadas"); continue
-        if hay("Desbloquear", ns=ns): sh("input keyevent 4"); toca("Desbloquear"); time.sleep(2); continue
-        sh("input keyevent 4"); time.sleep(1.5)
-        if PKG not in delante(): abre()
+    if PKG in delante() and hay("Hacer foto"): return
+    sh(f"am force-stop {PKG}"); abre()
+    try: toca("Escapadas"); busca("Hacer foto")
+    except Fallo as e: print("aviso: no vuelve al grupo ·", e, flush=True)
 def cierre():
     c = sh("logcat -d -b crash"); a = sh("logcat -d -s ActivityManager:E | grep -i 'ANR in " + PKG + "'")
     json.dump({"api": API, "pasos": resultados}, open(f"{OUT}/resultado.json", "w"), ensure_ascii=False, indent=1)
@@ -217,8 +217,12 @@ def camara():
         pulsa(b); time.sleep(1.5)
     foto("13-camara")
     d = next((n for n in nodos() if re.search("shutter", n.get("resource-id", "") + (n.get("content-desc") or ""), re.I)), None)
-    exige(d, f"no encuentro el disparador: {textos()}"); pulsa(d); time.sleep(5)
-    h = next((n for n in nodos() if re.search("done|listo|hecho|btn_done|confirm", n.get("resource-id", "") + (n.get("content-desc") or ""), re.I)), None)
+    exige(d, f"no encuentro el disparador: {textos()}")
+    for _ in range(3):                                     # la cámara simulada tarda, sobre todo en Android 8
+        pulsa(d); h = None; fin = time.time() + 12
+        while not h and time.time() < fin:
+            h = next((n for n in nodos() if re.search("done|listo|hecho|confirm", n.get("resource-id", "") + (n.get("content-desc") or ""), re.I)), None)
+        if h: break
     exige(h, f"no encuentro «Listo»: {textos()}"); pulsa(h); busca("Hacer foto"); return comprueba_subida(antes)
 
 # --- denunciar ---
@@ -241,7 +245,10 @@ def bloqueo():
     try:
         sh("locksettings set-pin 1234"); sh("input keyevent 3"); time.sleep(33); abre(); time.sleep(2); foto("16-bloqueo")
         exige(not hay("Hacer foto"), "a los 30 s en segundo plano no pide desbloqueo")
-        sh("input keyevent 4"); time.sleep(2); exige(hay("Desbloquear") and not hay("Hacer foto"), f"cancelar el PIN deja entrar: {textos()}")
+        for _ in range(4):                      # el primer «atrás» puede cerrar solo el teclado del PIN
+            if hay("Desbloquear"): break
+            sh("input keyevent 4"); time.sleep(2)
+        exige(hay("Desbloquear") and not hay("Hacer foto"), f"cancelar el PIN deja entrar: {textos()}")
         foto("17-bloqueada"); toca("Desbloquear"); time.sleep(2); teclea("1234"); sh("input keyevent 66"); busca("Hacer foto"); busca("Foto tapada")
         exige(color(MAGENTA) == 0 and color(VERDE) == 0, "al desbloquear las fotos salen a la vista")
         return "con PIN; al volver las fotos siguen tapadas"
