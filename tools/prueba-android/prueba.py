@@ -13,7 +13,6 @@ os.makedirs(OUT, exist_ok=True)
 resultados = []
 
 class Fallo(Exception): pass
-class SinProbar(Exception): """El emulador no da para probarlo. Se dice, y no cuenta ni como bien ni como fallo."""
 
 def adb(*a, check=True, t=120): return subprocess.run(["adb", *a], check=check, capture_output=True, timeout=t).stdout
 def sh(c, **k): return adb("shell", c, check=False, **k).decode(errors="replace").strip()
@@ -90,13 +89,12 @@ def cierra_sesion():
 def paso(nombre, f, critico=False):
     t = time.time(); r = {"paso": nombre, "ok": True, "detalle": ""}
     try: r["detalle"] = str(f() or "")
-    except SinProbar as e: r.update(ok=None, detalle=str(e))
     except Exception as e:
         r.update(ok=False, detalle=str(e) if isinstance(e, Fallo) else traceback.format_exc()[-900:])
         try: foto("fallo-" + f.__name__)
         except Exception: pass
     r["s"] = round(time.time() - t); resultados.append(r)
-    print({True: "OK    ", False: "FALLO ", None: "SIN PROBAR"}[r["ok"]], nombre, "·", r["detalle"], flush=True)
+    print(("OK    " if r["ok"] else "FALLO "), nombre, "·", r["detalle"], flush=True)
     json.dump({"api": API, "pasos": resultados}, open(f"{OUT}/resultado.json", "w"), ensure_ascii=False, indent=1)
     if critico and not r["ok"]: raise SystemExit(cierre())
 def al_grupo():
@@ -108,8 +106,8 @@ def al_grupo():
 def cierre():
     c = sh("logcat -d -b crash"); a = sh("logcat -d -s ActivityManager:E | grep -i 'ANR in " + PKG + "'")
     json.dump({"api": API, "pasos": resultados}, open(f"{OUT}/resultado.json", "w"), ensure_ascii=False, indent=1)
-    mal = [r["paso"] for r in resultados if r["ok"] is False]
-    print(f"\nAndroid API {API}: {sum(r['ok'] is True for r in resultados)} de {len(resultados)} pasos bien. Fallan: {mal}")
+    mal = [r["paso"] for r in resultados if not r["ok"]]
+    print(f"\nAndroid API {API}: {len(resultados)-len(mal)} de {len(resultados)} pasos bien. Fallan: {mal}")
     print("caídas de la app:", c if PKG in c else "ninguna", "| bloqueos (ANR):", a or "ninguno")
     return 1 if mal or PKG in c or a else 0
 
@@ -117,6 +115,10 @@ def cierre():
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {s} 0")
 sh("settings put global hide_error_dialogs 1"); sh("settings put secure autofill_service null"); sh("settings put system screen_off_timeout 1800000")
 if API >= 33: sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
+# La cámara de Android, la primera vez, pide sus permisos y después abre el modo normal en vez del que pidió la app:
+# la foto se queda en la galería y no vuelve. Con los permisos ya dados (como en un móvil en uso) no pasa.
+for x in ("CAMERA", "RECORD_AUDIO", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"):
+    sh(f"pm grant com.android.camera2 android.permission.{x}")
 sh("logcat -b all -c")
 
 # --- registro y código por correo ---
@@ -210,23 +212,6 @@ def galeria():
     v, m = color(VERDE), color(MAGENTA); toca("Cerrar")
     exige(v > 40 or m > 40, "la foto subida no se ve"); exige(not (v > 40) or propia, "ofrece denunciar una foto propia")
     return r
-def camara_sola():
-    """¿Hace fotos la cámara del emulador fuera de la app? Distingue un fallo de Bóveda de uno del emulador."""
-    cuantas = lambda: int(sh("find /sdcard/DCIM -name '*.jpg' | wc -l") or 0)
-    antes = cuantas(); sh("am start -W -a android.media.action.STILL_IMAGE_CAMERA"); time.sleep(6)
-    for _ in range(2):
-        d = next((n for n in nodos() if re.search("shutter", n.get("resource-id", ""), re.I)), None)
-        if d: pulsa(d); time.sleep(8)
-    return cuantas() > antes
-def camara_intent():
-    """Lo mismo que pide Bóveda (IMAGE_CAPTURE), pero pedido desde fuera de Bóveda."""
-    sh("logcat -c; am start -W -a android.media.action.IMAGE_CAPTURE"); time.sleep(8); foto("diag-intent-1")
-    for i in range(3):
-        d = next((n for n in nodos() if re.search("shutter", n.get("resource-id", ""), re.I)), None)
-        if not d: break
-        print("disparador", d["resource-id"], d["enabled"], d["clickable"], d["bounds"]); pulsa(d); time.sleep(10)
-        print("tras disparar", [(n["resource-id"], n["content-desc"], n["enabled"]) for n in nodos() if n["resource-id"] or n["content-desc"]]); foto(f"diag-intent-{i+2}")
-    print(sh("logcat -d | grep -iE 'camera|CAM_|capture' | grep -v 'EmulatedCamera_' | tail -70"))
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -242,8 +227,6 @@ def camara():
         while not h and time.time() < fin:
             h = next((n for n in nodos() if re.search("done|listo|hecho|confirm", n.get("resource-id", "") + (n.get("content-desc") or ""), re.I)), None)
         if h: break
-    if not h: print(sh("logcat -d | grep -iE 'CAM_|camera2|capture' | tail -60")); camara_intent()
-    if not h and not camara_sola(): raise SinProbar("la cámara de este emulador no dispara ni abierta por su cuenta, sin Bóveda")
     exige(h, f"no encuentro «Listo»: {textos()}"); pulsa(h); busca("Hacer foto"); return comprueba_subida(antes)
 
 # --- denunciar ---
@@ -363,7 +346,6 @@ paso("Código reenviado por correo: entra", codigo_bueno, critico=True)
 paso("Términos: enlace y aceptar", terminos, critico=True)
 paso("Código de recuperación", codigo_recuperacion, critico=True)
 paso("Crear grupo y que entre otra persona", crea_grupo, critico=True)
-if len(sys.argv) > 2 and sys.argv[2] == "camara": paso("Hacer una foto con la cámara", camara); sys.exit(cierre())
 paso("Foto tapada hasta pulsar «Ver foto»", tapada); al_grupo()
 paso("Mostrar todas, taparlas y volver al grupo", mostrar_todas); al_grupo()
 paso("Subir una foto de la galería", galeria); al_grupo()

@@ -69,8 +69,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
-        modo: [camara]
+        api: [26, 34, 36]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
+        modo: [completa]
+        include: [{ api: 34, modo: actualizar }]   # instalar encima de la 0.20.1, la del APK de GitHub
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
