@@ -1,0 +1,108 @@
+# Prueba de la app Android de punta a punta: la compila como la de Play (release, con R8), la abre en un emulador
+# contra un backend local y recorre registro, recuperación, fotos tapadas, denuncia y borrado de cuenta.
+# Ni usa secretos ni toca el servidor de producción. La app bloquea las capturas (FLAG_SECURE): se quita solo en
+# la copia que se compila aquí, para poder mirar la pantalla. Qué comprueba: tools/prueba-android/prueba.py
+name: Prueba en Android virtual
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Compilación «Android release bundle» de la versión publicada, para medirla y abrirla (opcional)"
+        required: false
+  pull_request:
+    paths: ["tools/prueba-android/**", ".github/workflows/prueba-android.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # hace falta la etiqueta de la versión anterior
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "25" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - name: Compilar sin bloqueo de capturas y contra el backend local
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          cat > /tmp/adapta.py <<'PY'
+          import re, pathlib
+          src = pathlib.Path("app/src/main/java/com/appparejas")
+          def cambia(f, a, b):
+              t = f.read_text(); assert a in t, (f, a); f.write_text(t.replace(a, b))
+          t, k = re.subn(r"window\.setFlags\([^)]*\)", "", (src/"MainActivity.kt").read_text()); assert k == 1
+          (src/"MainActivity.kt").write_text(t)
+          cambia(src/"VaultScreens.kt", "SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff")
+          cambia(pathlib.Path("app/build.gradle.kts"), "https://parejas.duckdns.org", "http://10.0.2.2:3000")
+          PY
+          mkdir -p /tmp/apks; git worktree add -q /tmp/anterior v0.20.1
+          for d in "$PWD" /tmp/anterior; do   # las dos con la misma clave de depuración, para poder instalar una sobre otra
+            (cd "$d/android" && python3 /tmp/adapta.py && ./gradlew :app:assembleRelease --no-daemon -q)
+          done
+          cp android/app/build/outputs/apk/release/*.apk /tmp/apks/prueba.apk
+          cp /tmp/anterior/android/app/build/outputs/apk/release/*.apk /tmp/apks/anterior.apk
+      - name: Versión publicada, medir el DEX y pasarla a APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id || '52118131865' }}
+        run: |
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n boveda-aab -D /tmp/aab
+          AAB=$(ls /tmp/aab/*.aab | head -1); sha256sum "$AAB"
+          python3 tools/prueba-android/publicada.py "$AAB"
+          gh release download 1.18.1 -R google/bundletool -p 'bundletool-all-*.jar' -O /tmp/bundletool.jar
+          keytool -genkeypair -keystore /tmp/p.jks -storepass prueba1 -keypass prueba1 -alias p -keyalg RSA -dname CN=prueba -validity 30
+          java -jar /tmp/bundletool.jar build-apks --mode=universal --bundle="$AAB" --output=/tmp/p.apks --ks=/tmp/p.jks --ks-pass=pass:prueba1 --ks-key-alias=p
+          unzip -p /tmp/p.apks universal.apk > /tmp/apks/publicada.apk; cp "$AAB" /tmp/apks/publicada.aab; ls -l /tmp/apks
+      - uses: actions/upload-artifact@v7
+        with: { name: apks-prueba, path: /tmp/apks, retention-days: 3 }
+
+  probar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 34, 36]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
+        modo: [completa]
+        include: [{ api: 34, modo: actualizar }]   # instalar encima de la 0.20.1, la del APK de GitHub
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v7
+        with: { name: apks-prueba, path: /tmp/apks }
+      - name: Acceso a KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Backend local y fotos de prueba
+        run: |
+          pip install --quiet --break-system-packages pillow
+          mkdir -p /tmp/salida
+          python3 -c "from PIL import Image; [Image.new('RGB', (1200, 1600), c).save(f'/tmp/{n}.jpg') for n, c in (('magenta', (255, 0, 255)), ('verde', (0, 255, 0)))]"
+          (cd backend && npm ci --silent)
+          nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/magenta.jpg > /tmp/salida/servidor.txt 2>&1 &
+          for _ in $(seq 40); do grep -q listo /tmp/salida/servidor.txt && break; sleep 1; done; tail -3 /tmp/salida/servidor.txt
+      - name: Recorrer la app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: bash tools/prueba-android/recorrido.sh ${{ matrix.modo }}
+      - name: Resultado y capturas en el registro
+        if: always()
+        run: python3 tools/prueba-android/registro.py /tmp/salida
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "prueba-api-${{ matrix.api }}-${{ matrix.modo }}", path: /tmp/salida, retention-days: 14 }
