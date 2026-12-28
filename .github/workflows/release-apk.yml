@@ -1,13 +1,12 @@
-# Publica una versión en GitHub Releases con el APK firmado, para quien quiera instalar
-# Bóveda sin Google Play (a mano o con Obtainium).
-# Se lanza al subir una etiqueta vX.Y.Z que coincida con versionName:
-#   git tag v0.20.1 && git push origin v0.20.1
+# Prepara en GitHub Releases el APK firmado, para quien quiera instalar Bóveda sin Google Play
+# (a mano o con Obtainium). Se lanza a mano: Actions > Release APK > Run workflow.
+# Deja la versión en BORRADOR: nadie la ve hasta pulsar «Publish release» en GitHub, y es al
+# publicarla cuando se crea la etiqueta vX.Y.Z (la de versionName) en el commit compilado.
 # Usa los mismos 4 secretos de firma que «Android release bundle».
 name: Release APK
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,6 +15,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # Huella SHA-256 del certificado con el que se firmó la 0.20.1. Android solo deja actualizar
+      # encima si no cambia; desinstalar sin código de recuperación hace perder las fotos.
+      CERT_SHA256: c54461a313d0c41de7dc0f7b61258881b5c5f0d040d93d9b9a2204cecca7d75e
     steps:
       - uses: actions/checkout@v7
 
@@ -31,12 +34,15 @@ jobs:
       - name: Aceptar licencias del SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Comprobar que la etiqueta coincide con versionName
+      - name: Leer la versión y comprobar que no está publicada
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VN=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
-          if [ "v$VN" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::La etiqueta $GITHUB_REF_NAME no coincide con versionName $VN"; exit 1
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VN" > /dev/null 2>&1; then
+            echo "::error::La versión v$VN ya está publicada"; exit 1
           fi
+          echo "TAG=v$VN" >> "$GITHUB_ENV"
 
       - name: Preparar la firma de release
         env:
@@ -63,25 +69,32 @@ jobs:
       - name: Preparar el archivo y su suma SHA-256
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          OUT="Boveda-${GITHUB_REF_NAME}.apk"
-          cp "$APK" "$OUT"
-          sha256sum "$OUT" > "$OUT.sha256"
-          keytool -printcert -jarfile "$OUT" | grep -E "Owner|SHA256" | tee cert.txt
+          cp "$APK" "Boveda-$TAG.apk"
+          sha256sum "Boveda-$TAG.apk" | tee "Boveda-$TAG.apk.sha256"
 
-      - name: Crear la versión en GitHub
+      - name: Comprobar la firma y que se instala encima de la anterior
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "Boveda-$TAG.apk" | tee cert.txt
+          "$BT/aapt2" dump badging "Boveda-$TAG.apk" | grep -E "^package|dkVersion"
+          if ! grep -q "certificate SHA-256 digest: $CERT_SHA256" cert.txt; then
+            echo "::error::El APK no está firmado con la misma clave que los anteriores"; exit 1
+          fi
+
+      - name: Dejar la versión en borrador
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES=$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' CHANGELOG.md)
           {
-            echo "$NOTES"
+            awk -v v="${TAG#v}" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' CHANGELOG.md
             echo
-            echo "APK firmado con la clave de subida de Bóveda. Certificado:"
-            echo '```'; cat cert.txt; echo '```'
-            echo "Si ya tienes la app de Google Play, no instales este APK encima: la firma es distinta."
+            echo "APK firmado con la misma clave que los anteriores de GitHub: se instala encima, sin desinstalar."
+            echo "Huella SHA-256 del certificado:"
+            echo '```'; echo "$CERT_SHA256"; echo '```'
+            echo "Si tienes la app de Google Play, no instales este APK: la firma es distinta y no se puede poner encima."
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" "Boveda-${GITHUB_REF_NAME}.apk" "Boveda-${GITHUB_REF_NAME}.apk.sha256" \
-            --title "Bóveda ${GITHUB_REF_NAME}" --notes-file notes.md
+          gh release create "$TAG" "Boveda-$TAG.apk" "Boveda-$TAG.apk.sha256" \
+            --draft --target "$GITHUB_SHA" --title "Bóveda $TAG" --notes-file notes.md
 
       - name: Limpiar secretos
         if: always()
