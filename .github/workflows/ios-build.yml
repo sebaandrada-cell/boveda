@@ -1,0 +1,66 @@
+# Compila la app iOS y pasa sus pruebas en el simulador. No firma ni publica nada.
+# Se lanza en los PR que tocan ios/, al fusionarlos en main y a mano (Actions > "iOS").
+name: iOS
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Generar el proyecto de Xcode
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+
+      # Release usa la dirección de producción y el compilador optimizado: es lo que iría a un iPhone.
+      - name: Compilar en Release para iPhone, sin firma
+        run: |
+          set -o pipefail
+          xcodebuild build -project AppParejas.xcodeproj -scheme AppParejas \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO | tee release.log
+
+      # Sin CODE_SIGNING_ALLOWED=NO: el simulador necesita la firma local para poder usar el llavero.
+      - name: Pruebas en el simulador
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          por_sistema = json.load(sys.stdin)["devices"]
+          ios = [(tuple(map(int, s.split("iOS-")[1].split("-"))), d["udid"])
+                 for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
+                 for d in ds if d["name"].startswith("iPhone")]
+          print(max(ios)[1])')
+          xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath DerivedData | tee test.log
+
+      - name: Resumen de errores y avisos
+        if: always()
+        run: |
+          grep -hE '(error|warning): ' release.log test.log | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true
