@@ -352,7 +352,7 @@ def avisos():
     espera_sin_aviso()
     toca("Escapadas"); busca("Hacer foto"); time.sleep(5); sh("input keyevent 4"); busca("Nuevo grupo"); time.sleep(6); exige(not hay("Novedades"), "el grupo sigue marcado tras abrirlo")
     # con la app cerrada del todo por el sistema también llega
-    ctl("novedad"); sh("input keyevent 3"); time.sleep(3); sh(f"am kill {PKG}"); time.sleep(2); sh(TAREA); exige(espera_aviso(), "con la app cerrada no llega")
+    sh("input keyevent 3"); time.sleep(3); ctl("novedad"); sh(f"am kill {PKG}"); time.sleep(2); sh(TAREA); exige(espera_aviso(), "con la app cerrada no llega")
     abre(); busca("Nuevo grupo"); espera_sin_aviso()
     toca("Más opciones"); toca("Avisos"); toca("Desactivar"); time.sleep(4)
     exige(ctl("estado", email=MAIL)["llaves"] == 0, "la llave sigue en el servidor al desactivarlos")
