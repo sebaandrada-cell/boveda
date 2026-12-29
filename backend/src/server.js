@@ -1227,6 +1227,24 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, backup: at === undefined ? undefined : now() - at < 36 * HOUR ? "ok" : "old" });
 });
 
+// Última versión publicada del APK, para quien no instaló desde Google Play. Se la pregunta el servidor a GitHub y la
+// guarda unas horas: así el móvil no habla con GitHub hasta que la persona decide descargarla.
+const APK_LATEST_URL = process.env.APK_LATEST_URL || "https://api.github.com/repos/sebaandrada-cell/boveda/releases/latest";
+const APK_LATEST_TTL_MS = Number(process.env.APK_LATEST_TTL_MS || 6 * HOUR);
+const apk = { version: null, until: 0, asking: null };
+async function askApk() {
+  try {
+    const r = await fetch(APK_LATEST_URL, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(5000) });
+    const v = r.ok && /^v?(\d{1,4}\.\d{1,4}\.\d{1,4})$/.exec(String((await r.json())?.tag_name));
+    if (!v) throw new Error("sin versión");
+    apk.version = v[1]; apk.until = now() + APK_LATEST_TTL_MS;
+  } catch { apk.until = now() + Math.min(30 * MIN, APK_LATEST_TTL_MS); }   // se queda la última conocida
+}
+app.get("/app/latest", async (_req, res) => {
+  if (now() >= apk.until) await (apk.asking ??= askApk().finally(() => { apk.asking = null; }));
+  res.json({ version: apk.version });
+});
+
 // --- Admin: borrar TODOS los usuarios y sus datos (reset de pruebas). ---
 // Protegido por ADMIN_TOKEN (definilo en el .env). Llamada:
 //   curl -X POST https://parejas.duckdns.org/admin/wipe-users -H "X-Admin-Token: TU_TOKEN"

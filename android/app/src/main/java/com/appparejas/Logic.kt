@@ -364,5 +364,17 @@ object Session {
     fun rejected(http: Int): Boolean = http == 400 || http == 401
 }
 
-/** Fase del aviso de versión nueva. Sus textos están en strings.xml (ver Texts.kt). */
-enum class UpdateStage { NONE, AVAILABLE, DOWNLOADING, READY }
+/** Fase del aviso de versión nueva. DOWNLOAD es la del APK, que se baja a mano. Los textos, en strings.xml (ver Texts.kt). */
+enum class UpdateStage { NONE, AVAILABLE, DOWNLOADING, READY, DOWNLOAD }
+
+object AppVersion {
+    /** ¿Es [latest] posterior a [mine]? Con algo que no sea una versión, no. */
+    fun newer(latest: String?, mine: String): Boolean {
+        val a = parts(latest) ?: return false
+        val b = parts(mine) ?: return false
+        return a.zip(b).firstOrNull { (x, y) -> x != y }?.let { (x, y) -> x > y } ?: false
+    }
+
+    private fun parts(v: String?): List<Int>? =
+        v?.split(".")?.map { it.toIntOrNull() ?: return null }?.takeIf { it.size == 3 }
+}

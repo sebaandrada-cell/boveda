@@ -435,6 +435,14 @@ class Api(
         JSONObject(text).getLong("latest")
     }
 
+    /** Última versión del APK publicada, o null si el servidor no la sabe. Se pregunta sin sesión: ver [Updater]. */
+    suspend fun appLatest(): String? = withContext(Dispatchers.IO) {
+        val c = open("/app/latest", "GET")
+        val text = String(readBody(c))
+        if (c.responseCode !in 200..299) throw HttpError(c.responseCode, text)
+        JSONObject(text).let { if (it.isNull("version")) null else it.getString("version") }
+    }
+
     /** Solicita un código de reset, que llega por correo. */
     suspend fun passwordResetRequest(email: String) {
         runCatching { rawPostJson("/auth/password/reset-request", JSONObject().put("email", email)) }

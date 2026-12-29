@@ -41,10 +41,15 @@ net.createServer(s => {
   });
 }).listen(2525, "127.0.0.1");
 
+// --- en lugar de GitHub: la última versión publicada del APK. De entrada, una más vieja que la que se prueba ---
+let publicada = "0.1.0";
+http.createServer((_q, r) => r.end(JSON.stringify({ tag_name: "v" + publicada }))).listen(3003, "127.0.0.1");
+
 // --- backend en modo producción, detrás de un pase que apunta cada petición ---
 const back = spawn(process.execPath, ["--experimental-sqlite", "src/server.js"], { cwd: new URL("../../backend/", import.meta.url), stdio: "inherit",
   env: { ...process.env, NODE_ENV: "production", PORT: "3002", HOST: "127.0.0.1", DB_PATH, BLOB_DIR, SMTP_HOST: "127.0.0.1", SMTP_PORT: "2525",
-    MASTER_KEY: crypto.randomBytes(32).toString("hex"), JWT_SECRET: crypto.randomBytes(32).toString("hex"), REPORT_EMAIL } });
+    MASTER_KEY: crypto.randomBytes(32).toString("hex"), JWT_SECRET: crypto.randomBytes(32).toString("hex"), REPORT_EMAIL,
+    APK_LATEST_URL: "http://127.0.0.1:3003/", APK_LATEST_TTL_MS: "1" } });
 back.on("exit", c => { console.log("el backend se ha parado", c); process.exit(1); });
 const peticiones = [];
 http.createServer((q, r) => {
@@ -88,6 +93,7 @@ function abrir(blob, code) {
 
 const S = {}, items = () => db.prepare("SELECT * FROM items ORDER BY created_at").all();
 const acciones = {
+  async publica({ version }) { publicada = version; return {}; },
   async correo({ para, n }) { return correo(para, Number(n || 0)); },
   // Lucía se registra, entra con el código largo y sube una foto que ella ya da por buena.
   async entra({ codigo }) {

@@ -226,6 +226,7 @@
     <string name="update_ready">Update downloaded</string>
     <string name="update_action">Update</string>
     <string name="update_restart">Restart</string>
+    <string name="update_download">Download</string>
 
     <string name="upload_progress">Uploading %1$d of %2$d</string>
     <string name="upload_retry">Retry</string>

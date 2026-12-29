@@ -350,6 +350,17 @@ def avisos():
     exige(ctl("estado", email=MAIL)["llaves"] == 0, "la llave sigue en el servidor al desactivarlos")
     ctl("novedad"); sh("input keyevent 3"); time.sleep(3); r = sh(TAREA + " 2>&1"); time.sleep(8); exige(not aviso(), f"avisa después de desactivarlos ({r})")
     abre(); return "llega con la app en segundo plano y cerrada, no dice nada más, y al desactivarlos se acaba"
+def version_nueva():
+    aviso_v = "Hay una versión nueva de Bóveda"; exige(not hay(aviso_v), "avisa de una versión más vieja")
+    ctl("publica", version="9.9.9"); sh(f"am force-stop {PKG}"); abre()
+    try:
+        busca(aviso_v, espera=40); foto("24d-version-nueva"); toca("Descargar"); time.sleep(6)
+        d = delante(); exige(PKG not in d, f"no abre el navegador: {d}")
+        exige("github.com" in sh("dumpsys activity activities"), "no abre la página de descarga")
+        sh("input keyevent 3"); time.sleep(2); abre(); busca(aviso_v)
+    finally: ctl("publica", version="0.1.0")
+    sh(f"am force-stop {PKG}"); abre(); busca("Nuevo grupo", espera=40); time.sleep(6)
+    exige(not hay(aviso_v), "el aviso sigue ahí sin versión nueva"); return "solo avisa si es más nueva, y el botón abre la página de descarga"
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -510,6 +521,7 @@ paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
 paso("Avisos sin contenido", avisos); al_grupo()
+paso("Aviso de versión nueva sin Google Play", version_nueva); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)
