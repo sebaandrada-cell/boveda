@@ -49,7 +49,8 @@ class Api(
     /** Mi DEK sellada (null si aún no me la dieron) y la versión vigente de la clave del grupo. */
     data class MyKey(val wrappedDek: String?, val keyVersion: Int, val rekeyNeeded: Boolean)
     data class MemberKey(val userId: String, val publicKey: String?, val hasKey: Boolean)
-    data class VaultSummary(val id: String, val name: String?, val status: String, val memberCount: Int, val maxMembers: Int)
+    /** [latestAt]: cuándo hizo algo otra persona por última vez (0 = nunca, o un servidor anterior). */
+    data class VaultSummary(val id: String, val name: String?, val status: String, val memberCount: Int, val maxMembers: Int, val latestAt: Long = 0L)
 
     // Agrega ?vaultId= a una ruta de grupo.
     private fun vp(path: String, vid: String?): String =
@@ -333,7 +334,7 @@ class Api(
         (0 until a.length()).map { i ->
             val it = a.getJSONObject(i)
             VaultSummary(it.getString("id"), if (it.isNull("name")) null else it.getString("name"),
-                it.getString("status"), it.getInt("memberCount"), it.getInt("maxMembers"))
+                it.getString("status"), it.getInt("memberCount"), it.getInt("maxMembers"), it.optLong("latestAt"))
         }
     }
     /** Crea un grupo y devuelve (vaultId, inviteCode). */
@@ -417,9 +418,21 @@ class Api(
 
     suspend fun logout() {
         store?.refresh?.let { rt ->
-            try { rawPostJson("/auth/logout", JSONObject().put("refreshToken", rt)) } catch (_: Exception) {}
+            try { rawPostJson("/auth/logout", JSONObject().put("refreshToken", rt).put("newsToken", store.newsToken)) } catch (_: Exception) {}
         }
         store?.clear()
+    }
+
+    /** Llave que solo sirve para preguntar si hay algo nuevo. [old]: la que tenía este móvil, que deja de valer. */
+    suspend fun newsToken(old: String?): String = withRefresh { rawPostJson("/me/news-token", JSONObject().put("old", old)).getString("token") }
+    suspend fun newsOff(token: String) { rawPostJson("/news/off", JSONObject().put("token", token)) }
+    /** Cuándo pasó lo último que hizo otra persona en alguno de mis grupos. No usa la sesión. */
+    suspend fun news(token: String): Long = withContext(Dispatchers.IO) {
+        val c = open("/news", "GET")
+        c.setRequestProperty("Authorization", "Bearer $token")
+        val text = String(readBody(c))
+        if (c.responseCode !in 200..299) throw HttpError(c.responseCode, text)
+        JSONObject(text).getLong("latest")
     }
 
     /** Solicita un código de reset, que llega por correo. */

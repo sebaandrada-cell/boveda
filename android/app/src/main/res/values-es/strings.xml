@@ -354,4 +354,14 @@
     <string name="recovery_later">Recordármelo mañana</string>
     <string name="recovery_pending">Falta guardar tu código de recuperación</string>
     <string name="recovery_pending_show">Ver</string>
+    <!-- Avisos sin contenido -->
+    <string name="news_title">Avisos</string>
+    <string name="news_text">Recibe un aviso cuando alguien suba una foto o entre en un grupo. Solo dice «Hay novedades»: ni quién, ni qué, ni en qué grupo.\n\nEl móvil lo mira cada media hora, más o menos, sin pasar por Google. Si lleva un rato quieto, el aviso puede tardar más.</string>
+    <string name="news_on">Activar</string>
+    <string name="news_off">Desactivar</string>
+    <string name="news_blocked">Android tiene bloqueados los avisos de esta app. Permite las notificaciones en sus ajustes y después activa los avisos aquí.</string>
+    <string name="news_settings">Abrir ajustes</string>
+    <string name="news_failed">No se han podido activar los avisos. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="news_notice">Hay novedades</string>
+    <string name="group_news">Novedades</string>
 </resources>

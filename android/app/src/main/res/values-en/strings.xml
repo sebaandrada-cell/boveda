@@ -351,4 +351,14 @@
     <string name="recovery_later">Remind me tomorrow</string>
     <string name="recovery_pending">Your recovery code isn\'t saved yet</string>
     <string name="recovery_pending_show">Show</string>
+    <!-- Avisos sin contenido -->
+    <string name="news_title">Alerts</string>
+    <string name="news_text">Get an alert when someone uploads a photo or joins a group. It only says \"Something new\": not who, what or in which group.\n\nYour phone checks roughly every half hour, without going through Google. If it has been idle for a while, the alert may take longer.</string>
+    <string name="news_on">Turn on</string>
+    <string name="news_off">Turn off</string>
+    <string name="news_blocked">Android is blocking alerts from this app. Allow notifications in its settings, then turn alerts on here.</string>
+    <string name="news_settings">Open settings</string>
+    <string name="news_failed">Alerts couldn\'t be turned on. Check your connection and try again.</string>
+    <string name="news_notice">Something new</string>
+    <string name="group_news">New</string>
 </resources>

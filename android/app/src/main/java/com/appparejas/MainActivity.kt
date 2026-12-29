@@ -76,8 +76,8 @@ private val AppShapes = Shapes(
 class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por BiometricPrompt
     private lateinit var updater: Updater
 
-    override fun onStart() { super.onStart(); updater.start() }
-    override fun onStop() { updater.stop(); super.onStop() }
+    override fun onStart() { super.onStart(); NewsAlerts.visible = true; NewsAlerts.clear(this); updater.start() }
+    override fun onStop() { NewsAlerts.visible = false; updater.stop(); super.onStop() }
     override fun onResume() { super.onResume(); updater.check() }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); takeInvite(intent) }

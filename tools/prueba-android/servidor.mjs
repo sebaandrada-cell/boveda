@@ -108,6 +108,8 @@ const acciones = {
     await api("POST", `/vault/items/${itemId}/thumb?vaultId=${S.vid}`, S.tok, cc.encryptPhoto(S.dek, MINI));
     return { id: itemId };
   },
+  // Lucía sube una foto más, sin tocar nada de lo anterior.
+  async novedad() { return api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO)); },
   // Otro grupo, creado por Lucía. Devuelve su código largo.
   async grupo({ nombre }) {
     const { vaultId, inviteCode: id } = await api("POST", "/vaults", S.tok, { name: nombre }), dek = cc.newDEK();
@@ -134,7 +136,7 @@ const acciones = {
   },
   async estado({ email }) {
     const u = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    return { existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
+    return { llaves: u ? db.prepare("SELECT COUNT(*) c FROM news_tokens WHERE user_id=?").get(u.id).c : 0, existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
       cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, miniaturas: items().filter(i => i.thumb_path).length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
       archivos: fs.existsSync(BLOB_DIR) ? fs.readdirSync(BLOB_DIR, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0,
       integrantes: db.prepare("SELECT COUNT(DISTINCT user_id) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };

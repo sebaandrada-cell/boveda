@@ -338,6 +338,26 @@ object Relock {
         leftAt != null && now - leftAt >= (if (picking) PICKING_MS else AWAY_MS)
 }
 
+/** Avisos sin contenido (lógica pura; lo demás, en News.kt). Las horas son siempre las del servidor. */
+object News {
+    const val EVERY_MS = 30 * 60_000L
+    private const val RENEW_MS = 7L * 24 * 60 * 60 * 1000   // la llave dura 30 días en el servidor
+
+    /** [told]: lo último de lo que ya se avisó o que ya se pudo ver con la app abierta. */
+    fun tell(latest: Long, told: Long, visible: Boolean): Boolean = !visible && latest > told
+
+    fun renew(token: String?, since: Long, now: Long): Boolean = token == null || now - since !in 0..RENEW_MS
+
+    /**
+     * Lo último visto en cada grupo. Un grupo del que no se sabía nada empieza al día, para que no salgan todos con
+     * novedades la primera vez; los que ya no están se olvidan. [open] es el que está abierto en pantalla.
+     */
+    fun seen(before: Map<String, Long>, now: List<Api.VaultSummary>, open: String?): Map<String, Long> =
+        now.associate { v -> v.id to (if (v.id == open) v.latestAt else before[v.id] ?: v.latestAt) }
+
+    fun fresh(v: Api.VaultSummary, seen: Map<String, Long>): Boolean = v.latestAt > (seen[v.id] ?: v.latestAt)
+}
+
 /** Renovación de la sesión. */
 object Session {
     /** Solo un rechazo del servidor cierra la sesión; un corte, un 429 o un 5xx no. */

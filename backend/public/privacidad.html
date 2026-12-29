@@ -115,6 +115,11 @@
         <td>Se registra el evento (grupo, usuario y momento), no el contenido.</td>
       </tr>
       <tr>
+        <td>Avisos de novedades (opcionales, apagados de entrada)</td>
+        <td>Avisarte de que hay algo nuevo sin tener la app abierta</td>
+        <td>Si los activás, el móvil pregunta a nuestro servidor cada media hora, más o menos, si hay algo nuevo. Lo hace con una llave que solo sirve para eso y de la que guardamos solo su hash. El aviso dice «Hay novedades»: ni quién, ni qué, ni en qué grupo. No pasa por los servicios de notificaciones de Google ni de Apple.</td>
+      </tr>
+      <tr>
         <td>Denuncias y bloqueos</td>
         <td>Atender lo que denunciás y evitar que vuelvas a coincidir con quien bloqueaste</td>
         <td>De una denuncia guardamos quién la hace, contra quién, el grupo, el identificador de la foto, el motivo y tu comentario. <strong>Nunca la foto.</strong> De un bloqueo, a quién bloqueaste y su nombre visible.</td>
@@ -144,6 +149,7 @@
     <li><strong>Internet:</strong> para comunicar la app con el servidor.</li>
     <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería.</li>
     <li><strong>Galería:</strong> si preferís fotos que ya tenés, las elegís con el selector del teléfono. La app recibe solo las que elijas, no el resto de tu galería, y las originales se quedan donde estaban.</li>
+    <li><strong>Notificaciones:</strong> solo si activás los avisos. Los apagás en la app o en los ajustes de Android.</li>
     <li><strong>Copia de seguridad de Android:</strong> la app no se incluye en la copia de seguridad del sistema ni en la transferencia a otro móvil. Para entrar en un móvil nuevo usás tu código de recuperación.</li>
   </ul>
   <p class="muted">No solicitamos permisos de ubicación, contactos, micrófono ni acceso a tus archivos personales.</p>

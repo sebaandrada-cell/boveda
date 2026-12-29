@@ -4,6 +4,17 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.28.0 (versionCode 38)
+Avisos sin contenido.
+- Avisos opcionales, apagados de entrada (⋮ > «Avisos»). Cuando alguien sube una foto o entra en un grupo, el móvil dice «Hay novedades» y nada más: ni quién, ni qué, ni en qué grupo.
+- No pasan por Google: el móvil pregunta al servidor cada media hora, más o menos. Android lo retrasa si el móvil lleva un rato quieto o ahorra batería.
+- La lista de grupos marca con «Novedades» los que tienen algo nuevo desde la última vez que se abrieron.
+- El móvil pregunta con una llave que solo sirve para eso y que caduca al mes sin abrir la app. No usa ni renueva la sesión. Deja de valer al desactivar los avisos, cerrar sesión, cambiar la contraseña o borrar la cuenta.
+- Permisos nuevos: notificaciones (Android lo pregunta al activar los avisos), estado de la red y arranque del móvil.
+- Servidor (desplegar antes de publicar la app): `POST /me/news-token`, `GET /news` y `POST /news/off`; `GET /vaults` añade `latestAt`. Las apps anteriores siguen funcionando.
+- Política de privacidad (es/en): qué hacen los avisos.
+- iOS: no los tiene.
+
 ## 0.27.0 (versionCode 37)
 Subir varias fotos de una vez.
 - «Galería» deja elegir hasta 20 fotos. Se cifran y se suben de una en una, y arriba se ve por cuál va. «Cancelar» quita las que aún esperan.

@@ -317,6 +317,39 @@ def varias():
     toca("Reintentar"); suyas(antes + 5); exige(not hay("sin subir", exacto=False), "sigue diciendo que faltan fotos")
     f = ctl("confirma")["fotos"][-5:]; exige(all(x["jpg"] and x["mini"] and not x["enClaro"] for x in f), f"alguna no se puede abrir: {f}")
     return "tres de una vez; con dos sin conexión, «Reintentar» sube solo esas"
+TAREA = f"cmd jobscheduler run -f {PKG} 1"      # la que pregunta si hay algo nuevo: se lanza sin esperar la media hora
+def aviso(): return next((b for b in re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact")) if b.startswith("NotificationRecord(") and f"pkg={PKG}" in b and "news" in b), None)
+def espera_aviso(espera=25):
+    fin = time.time() + espera
+    while not (a := aviso()):
+        if time.time() > fin: return None
+        time.sleep(1)
+    return a
+def a_los_grupos():
+    if not hay("Nuevo grupo"): sh("input keyevent 4")
+    busca("Nuevo grupo")
+def avisos():
+    a_los_grupos(); toca("Más opciones"); toca("Avisos"); busca("Solo dice «Hay novedades»", exacto=False); foto("24a-avisos"); toca("Activar"); time.sleep(2)
+    if API >= 33:
+        b = next((n for n in nodos() if (n.get("text") or "").strip().lower() in ("allow", "permitir")), None)
+        exige(b, f"Android no pide permiso: {textos()}"); pulsa(b)
+    fin = time.time() + 20
+    while ctl("estado", email=MAIL)["llaves"] != 1: exige(time.time() < fin, f"no se activan: {textos()}"); time.sleep(1)
+    time.sleep(6); exige(not hay("Novedades"), "marca novedades sin haberlas")
+    ctl("novedad"); time.sleep(8); exige(hay("Novedades"), f"la lista no marca el grupo: {textos()}"); foto("24b-lista-novedades")
+    sh("input keyevent 3"); time.sleep(3); sh(TAREA); time.sleep(8); exige(not aviso(), "avisa de algo que ya se vio con la app abierta")
+    ctl("novedad"); r = sh(TAREA); a = espera_aviso(); exige(a, f"no llega el aviso ({r})")
+    exige("Hay novedades" in a and not re.search("Lucía|Escapadas|Marta", a), f"el aviso dice de más: {a[:900]}")
+    sh("cmd statusbar expand-notifications"); time.sleep(3); foto("24c-aviso"); toca("Hay novedades"); busca("Nuevo grupo", espera=40)
+    exige(not aviso(), "el aviso sigue ahí tras abrir la app")
+    toca("Escapadas"); busca("Hacer foto"); time.sleep(5); sh("input keyevent 4"); busca("Nuevo grupo"); time.sleep(6); exige(not hay("Novedades"), "el grupo sigue marcado tras abrirlo")
+    # con la app cerrada del todo por el sistema también llega
+    ctl("novedad"); sh("input keyevent 3"); time.sleep(3); sh(f"am kill {PKG}"); time.sleep(2); sh(TAREA); exige(espera_aviso(), "con la app cerrada no llega")
+    abre(); busca("Nuevo grupo"); exige(not aviso(), "el aviso sigue ahí tras abrir la app")
+    toca("Más opciones"); toca("Avisos"); toca("Desactivar"); time.sleep(4)
+    exige(ctl("estado", email=MAIL)["llaves"] == 0, "la llave sigue en el servidor al desactivarlos")
+    ctl("novedad"); sh("input keyevent 3"); time.sleep(3); r = sh(TAREA + " 2>&1"); time.sleep(8); exige(not aviso(), f"avisa después de desactivarlos ({r})")
+    abre(); return "llega con la app en segundo plano y cerrada, no dice nada más, y al desactivarlos se acaba"
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -476,6 +509,7 @@ paso("Código equivocado y mensaje entero pegado", pega_mensaje)
 paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
+paso("Avisos sin contenido", avisos); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)
