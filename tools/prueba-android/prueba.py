@@ -365,6 +365,7 @@ def version_nueva():
         busca(aviso_v, espera=40); foto("24d-version-nueva"); toca("Descargar"); time.sleep(6)
         d = delante(); exige(PKG not in d, f"no abre el navegador: {d}")
         exige("github.com" in sh("dumpsys activity activities"), "no abre la página de descarga")
+        if hay("Chrome"): sh("input keyevent 4"); time.sleep(1)   # Android 8 pregunta antes con qué navegador
         sh("input keyevent 3"); time.sleep(2); abre(); busca(aviso_v)
     finally: ctl("publica", version="0.1.0")
     sh(f"am force-stop {PKG}"); abre(); busca("Nuevo grupo", espera=40); time.sleep(6)
