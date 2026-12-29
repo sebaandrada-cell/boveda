@@ -1,39 +1,44 @@
-# project.yml — Spec de XcodeGen para generar AppParejas.xcodeproj con un comando.
-# Uso:
-#   brew install xcodegen     # si no lo tenés
-#   cd ios && xcodegen generate
-#   open AppParejas.xcodeproj
+# project.yml — De aquí sale AppParejas.xcodeproj:  cd ios && xcodegen generate
+# (brew install xcodegen; hace falta Python 3, que trae macOS con Xcode, para generar los textos)
 name: AppParejas
 options:
   bundleIdPrefix: com.appparejas
+  developmentLanguage: en          # la que sale si el teléfono no está ni en español ni en inglés, como en Android
   deploymentTarget:
     iOS: "17.0"
+  preGenCommand: python3 herramientas/textos.py
 targets:
   AppParejas:
     type: application
     platform: iOS
     sources:
       - path: AppParejas
+      - path: ../android/app/src/main/res/drawable-nodpi/logo_boveda.png
+        buildPhase: resources
     info:
-      path: AppParejas/Info.plist
+      path: AppParejas/Info.plist   # lo escribe XcodeGen con lo de aquí; no se versiona
       properties:
-        CFBundleDisplayName: Bóveda
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # El nombre y los permisos en cada idioma están en herramientas/textos-ios.json. Un permiso que falte aquí cierra
+        # la app al pedirlo.
+        CFBundleDisplayName: Our Vault
+        NSCameraUsageDescription: To take photos inside the app. They are encrypted and go straight to your group.
+        NSFaceIDUsageDescription: To unlock Our Vault with Face ID when you open the app.
         UILaunchScreen: {}
-        # XcodeGen reescribe Info.plist con lo que hay aquí: un permiso que falte en esta lista
-        # desaparece al generar el proyecto y la app se cierra al pedirlo.
-        NSCameraUsageDescription: Para tomar fotos dentro de la app. Se cifran y van directo a tu bóveda; no se guardan en tu galería.
-        NSFaceIDUsageDescription: Para desbloquear Bóveda con Face ID al abrir la app.
-        # Permite HTTP solo a localhost para desarrollo con el backend local.
-        # En producción (HTTPS) quitar este bloque.
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # HTTP solo en la red local, para probar con el servidor del Mac. Fuera de ella, siempre HTTPS.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.app
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"   # iPhone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   AppParejasTests:
     type: bundle.unit-test
     platform: iOS
@@ -45,9 +50,20 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.tests
+  AppParejasUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AppParejasUITests
+    dependencies:
+      - target: AppParejas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.uitests
 schemes:
   AppParejas:
     build:
       targets: { AppParejas: all }
     test:
-      targets: [AppParejasTests]
+      targets: [AppParejasTests, AppParejasUITests]

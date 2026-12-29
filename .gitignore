@@ -27,6 +27,9 @@ ios/AppParejas.xcodeproj/
 ios/AppParejas.xcworkspace/
 ios/DerivedData/
 ios/.build/
+# Los genera XcodeGen (ios/project.yml)
+ios/AppParejas/Info.plist
+ios/AppParejas/Textos/
 *.xcuserstate
 
 # Firma de release (NO versionar secretos)

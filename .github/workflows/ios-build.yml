@@ -1,16 +1,19 @@
-# Compila la app iOS y pasa sus pruebas en el simulador. No firma ni publica nada.
-# Se lanza en los PR que tocan ios/, al fusionarlos en main y a mano (Actions > "iOS").
+# Compila la app iOS y la prueba en el simulador contra un backend local. No firma ni publica nada, ni usa el servidor de
+# producción. Se lanza en los PR que tocan ios/ o los textos de Android (de ahí salen los de iOS), al fusionarlos en main y a
+# mano (Actions > "iOS").
 name: iOS
 
 on:
   pull_request:
     paths:
       - "ios/**"
+      - "android/app/src/main/res/values*/strings.xml"
       - ".github/workflows/ios-build.yml"
   push:
     branches: [main]
     paths:
       - "ios/**"
+      - "android/app/src/main/res/values*/strings.xml"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
@@ -45,6 +48,31 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO | tee release.log
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Backend local y fotos de prueba
+        working-directory: .
+        run: |
+          mkdir -p /tmp/fotos /tmp/capturas
+          (cd backend && npm ci --silent)
+          python3 - <<'PY'
+          import struct, zlib
+          def png(ruta, ancho, alto, color):
+              trozo = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+              open(ruta, "wb").write(b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0))
+                  + trozo(b"IDAT", zlib.compress((b"\0" + bytes(color) * ancho) * alto)) + trozo(b"IEND", b""))
+          for n, c in (("magenta", (200, 60, 140)), ("cian", (60, 160, 180)), ("verde", (90, 160, 90)), ("ocre", (200, 150, 60))):
+              png(f"/tmp/fotos/{n}.png", 1200, 1600, c)
+          PY
+          for n in magenta cian verde ocre; do sips -s format jpeg /tmp/fotos/$n.png --out /tmp/fotos/$n.jpg > /dev/null; done
+          cat > /tmp/servidor.sh <<'SH'
+          pkill -f prueba-android/servidor.mjs; sleep 1
+          nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/fotos/magenta.jpg /tmp/fotos/cian.jpg > /tmp/servidor.txt 2>&1 &
+          for _ in $(seq 40); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
+          cat /tmp/servidor.txt; exit 1
+          SH
+
       # Sin CODE_SIGNING_ALLOWED=NO: el simulador necesita la firma local para poder usar el llavero.
       - name: Pruebas en el simulador
         run: |
@@ -56,11 +84,32 @@ jobs:
                  for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
                  for d in ds if d["name"].startswith("iPhone")]
           print(max(ios)[1])')
-          xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
-            -destination "platform=iOS Simulator,id=$UDID" \
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          (cd .. && bash /tmp/servidor.sh)
+          TEST_RUNNER_BOVEDA_SERVIDOR=1 xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
+            -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasTests \
             -derivedDataPath DerivedData | tee test.log
+
+      # Con el servidor vacío otra vez: son dos recorridos distintos con los mismos correos.
+      - name: Recorrer la app en el simulador, con capturas
+        run: |
+          set -o pipefail
+          (cd .. && bash /tmp/servidor.sh)
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl addmedia "$UDID" /tmp/fotos/verde.jpg /tmp/fotos/ocre.jpg
+          TEST_RUNNER_BOVEDA_CAPTURAS=/tmp/capturas xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
+            -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasUITests \
+            -derivedDataPath DerivedData | tee ui.log
+
+      - name: Capturas en el registro
+        if: always()
+        run: python3 herramientas/capturas.py /tmp/capturas; tail -40 /tmp/servidor.txt || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: capturas-ios, path: /tmp/capturas, retention-days: 14, if-no-files-found: ignore }
 
       - name: Resumen de errores y avisos
         if: always()
         run: |
-          grep -hE '(error|warning): ' release.log test.log | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true
+          grep -hE '(error|warning): ' release.log test.log ui.log 2>/dev/null | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true

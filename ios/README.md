@@ -1,37 +1,54 @@
-# Bóveda — iOS (Swift / SwiftUI)
+# Bóveda para iPhone
 
-Código fuente de la app iOS. Implementa el flujo principal contra el backend:
-onboarding + verificación de edad → emparejar → subir (cifrado) → catalogar → ver → borrado unilateral.
+SwiftUI, iOS 17 o posterior. Hace lo mismo que la app Android 0.27.0, con las diferencias de abajo. No está publicada:
+para la App Store hace falta una cuenta de Apple Developer de pago.
 
-## Archivos
+## Abrirla
 
-- `AppParejasApp.swift` — entrada; oculta el contenido en segundo plano (cortina de privacidad).
-- `API.swift` — cliente HTTP + `Session` observable; refleja los endpoints del backend.
-- `Views.swift` — todas las pantallas SwiftUI.
+```bash
+brew install xcodegen
+cd ios && xcodegen generate && open AppParejas.xcodeproj
+```
 
-## Cómo abrirlo en Xcode
+`xcodegen` crea también los textos (con `herramientas/textos.py`) y el `Info.plist`. Ninguno de los dos se versiona.
 
-1. Xcode → **File → New → Project → iOS App** (Interface: SwiftUI, Language: Swift). Nombrá el target `AppParejas`.
-2. Borrá el `ContentView.swift` generado y arrastrá los tres archivos de `AppParejas/` al proyecto.
-3. En `API.swift`, ajustá `Session.baseURL`:
-   - Simulador: `http://localhost:3000`
-   - iPhone físico: la IP de tu Mac en la red local (ej. `http://192.168.1.20:3000`).
-4. **Info.plist** (solo para desarrollo con backend HTTP): agregá *App Transport Security* permitiendo cargas locales, o usá HTTPS. En producción: siempre HTTPS.
-5. Corré el backend (`cd ../backend && npm start`) y luego ⌘R en Xcode.
+En Debug la app busca el servidor en `http://localhost:3000`, que en el simulador es el Mac (`cd backend && npm start`). En
+Release usa el de producción. Para un iPhone de verdad con el servidor del Mac, cambia `API.baseURL`.
 
-## Notas de seguridad (iOS)
+## Dónde está cada cosa
 
-- **Capturas de pantalla:** iOS no permite *bloquearlas*; solo detectarlas. El visor muestra un aviso cuando ocurre (`userDidTakeScreenshotNotification`). Comunicar esta limitación al usuario.
-- **Segundo plano:** se cubre la UI con `PrivacyCurtain` para que no aparezca en el conmutador de apps.
-- **Sin exportación:** el visor no tiene descargar/compartir/guardar a propósito.
-- **Cámara dentro de la app:** la bóveda usa `CameraPicker` (UIImagePickerController, cámara) para *tomar* la foto en el momento; va directo a la bóveda cifrada sin guardarse en el carrete. (Principio: si se cargara una foto existente, ya viviría en otro lado.) Requiere dispositivo físico; el simulador no tiene cámara.
-- **Countdown de borrado:** `PendingDestroyView` muestra la cuenta regresiva de la ventana de gracia con opción de cancelar.
-- **Tokens en Keychain:** `Keychain.swift` guarda el access JWT y el refresh token cifrados (`...ThisDeviceOnly`). El access token se renueva automáticamente cuando una llamada devuelve 401.
-- **E2EE de cliente:** `Crypto.swift` (CryptoKit) implementa `docs/E2EE-SPEC.md`: par X25519 con la privada en Keychain, sellado de la DEK y cifrado/descifrado de fotos en el dispositivo. El servidor nunca ve el plano. `Session` abre la DEK al sincronizar y lista quién espera la suya; se la da a mano con «Dar acceso» (`grantKey`), nunca sola, igual que Android y el cliente web.
-- **Login con contraseña:** registro con email + contraseña; en otro dispositivo, `login` restaura la clave privada con la contraseña (PBKDF2-SHA256, interoperable con web/Android). La frase de recuperación queda como respaldo.
-- **Borrado selectivo:** botón "Borrar esta foto" en el visor (borra una sola, unilateral), además del "Revocar y borrar todo".
-- **Grupos múltiples:** pantalla "Grupos" para crear (con nombre) o unirse por código; hasta 5 integrantes por grupo y hasta 5 grupos por usuario. Las llamadas van scopeadas por `vaultId`, con DEK por grupo.
-- **Borrado con gracia (60s) en 3 niveles:** foto individual, todas las fotos del grupo, o el grupo entero; cancelable por quien lo inició.
-- **SSO + biometría (`Auth.swift`):** Sign in with Apple nativo (AuthenticationServices, sin SDK); Google requiere el paquete `GoogleSignIn` (SPM) + Client ID (ver `docs/SSO.md`). Desbloqueo con Face ID/Touch ID (`LocalAuthentication`) al reabrir la app. Sign in with Apple necesita la capability "Sign in with Apple" en el target (Apple Developer).
-- **Galería + cámara:** se puede tomar foto con la cámara o subir desde la galería (acceso de solo lectura).
-- **Requiere iOS 17+** (por `onChange` de dos parámetros).
+| Archivo | Qué hace |
+|---|---|
+| `AppParejasApp.swift` | Qué pantalla toca, y la cortina que tapa la app al salir y pide desbloquear |
+| `Session.swift` | Estado: cuenta, grupos, claves del grupo abierto y fotos que se suben |
+| `API.swift` | HTTP y datos del servidor |
+| `Crypto.swift`, `Keychain.swift` | Cifrado (`docs/E2EE-SPEC.md`) y lo que se guarda en el llavero |
+| `Logic.swift` | Reglas sin pantallas ni red, las mismas que en Android |
+| `AccountViews.swift`, `GroupsView.swift` | Cuenta y lista de grupos |
+| `VaultView.swift`, `ViewerView.swift`, `GroupSheets.swift` | Dentro de un grupo |
+| `Design.swift`, `Textos.swift` | Colores, piezas y textos |
+
+Los textos salen de los `strings.xml` de Android. Para cambiar uno se cambia allí; lo que en iPhone es distinto está en
+`herramientas/textos-ios.json`. Si el código usa un texto que falta en español o en inglés, el proyecto no se genera.
+
+## Probarla
+
+GitHub Actions (`.github/workflows/ios-build.yml`) compila en Release y pasa tres cosas en el simulador, con el servidor de
+`tools/prueba-android/servidor.mjs`:
+
+- `LogicTests`, `CryptoTests`, `KeyShareTests`: las reglas y los vectores de Android y de `docs/E2EE-SPEC.md`.
+- `FlowTests`: una cuenta entera contra el servidor, sin pantallas. Incluye sacar a alguien, el cambio de clave, abrir fotos
+  cifradas con la clave anterior y recuperar la cuenta en otro teléfono.
+- `RecorridoTests`: la app como la usaría una persona, con una captura de cada pantalla.
+
+El simulador no cubre: cámara, Face ID, correo real, avisar de una captura ni qué se ve en el selector de apps.
+
+## Diferencias con Android
+
+- **Capturas de pantalla.** iOS no deja bloquearlas. Si alguien captura una foto destapada, la app avisa al grupo. Mientras
+  se graba o se comparte la pantalla, el visor no enseña fotos.
+- **Google y Apple.** No están. Quien creó la cuenta con Google entra con ese correo tras elegir una contraseña en «Olvidé mi
+  contraseña».
+- **Invitaciones.** El enlace no abre la app: se pega, o se pega el mensaje entero, en «Código de invitación».
+- **Código de recuperación.** Se copia. No hay botón para guardarlo en el gestor de contraseñas.
+- **Avisos** (0.28.0) y el estilo de la 0.29.0: pendientes.

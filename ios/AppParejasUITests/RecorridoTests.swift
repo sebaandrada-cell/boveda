@@ -1,0 +1,127 @@
+// RecorridoTests.swift — La app como la usaría una persona, contra el servidor de pruebas, con una captura de cada pantalla.
+// Solo corre con BOVEDA_CAPTURAS=/carpeta. El simulador comparte disco con el Mac, así que las capturas se escriben ahí.
+
+import XCTest
+
+final class RecorridoTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var folder = ""
+    private var shots = 0
+
+    override func setUpWithError() throws {
+        folder = ProcessInfo.processInfo.environment["BOVEDA_CAPTURAS"] ?? ""
+        try XCTSkipIf(folder.isEmpty, "sin servidor de pruebas")
+        continueAfterFailure = false
+    }
+    override func tearDown() { if !folder.isEmpty { shot("final") } }
+
+    private func open(_ language: String) {
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "es" ? "es_ES" : "en_GB"]
+        app.launch()
+    }
+    private func shot(_ name: String) {
+        shots += 1
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: folder + String(format: "/%02d-", shots) + name + ".png"))
+    }
+    private func control(_ path: String) -> [String: Any] {
+        let url = URL(string: "http://localhost:3001/" + path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!)!
+        var out: [String: Any] = [:]
+        let done = expectation(description: path)
+        URLSession.shared.dataTask(with: url) { d, _, _ in
+            if let d { out = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:] }
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 40)
+        return out
+    }
+    private func button(_ name: String, _ wait: TimeInterval = 15) -> XCUIElement {
+        let b = app.buttons[name].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: wait), "no está el botón «\(name)»")
+        return b
+    }
+    private func tap(_ name: String) { button(name).tap() }
+    private func see(_ text: String, _ wait: TimeInterval = 15) {
+        XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: wait), "no se ve «\(text)»")
+    }
+    private func type(_ field: String, _ text: String) {
+        let f = app.textFields[field].firstMatch
+        XCTAssertTrue(f.waitForExistence(timeout: 10), "no está el campo «\(field)»")
+        f.tap(); f.typeText(text)
+    }
+
+    func testRecorrido() {
+        open("es")
+        see("Bóveda"); shot("bienvenida")
+        tap("Crear cuenta con correo")
+        type("Tu nombre", "Ana"); type("Correo", "ana@example.com")
+        tap("Mostrar")                                   // el simulador tapa el campo oculto con su sugerencia de contraseña
+        type("Contraseña", "ejemplo-1234")
+        app.swipeUp()
+        tap("Fecha de nacimiento"); tap("Aceptar")
+        shot("crear cuenta")
+        tap("Crear cuenta")
+        see("Verifica tu correo", 30)
+        let code = control("correo?para=ana@example.com")["codigo"] as? String ?? ""
+        type("Código", code); shot("verificar")
+        tap("Verificar")
+        see("Términos de uso"); shot("terminos"); tap("Acepto")
+        see("Guarda tu código de recuperación", 30); shot("codigo de recuperacion")
+        tap("Recordármelo mañana")
+        see("Tus grupos"); shot("grupos vacios")
+        tap("Nuevo grupo")
+        type("Nombre del grupo (pareja, familia, equipo…)", "Nosotros"); tap("Crear grupo")
+        see("¿Con quién lo compartes?", 30); shot("grupo de una persona")
+        tap("Enseñar QR o código")
+        let invite = app.staticTexts["invitacion"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 20)); shot("invitar")
+        let entered = control("entra?codigo=" + invite.label.filter { !$0.isWhitespace })
+        XCTAssertNotNil(entered["itemId"])
+        _ = control("sube")
+        app.swipeDown(velocity: .fast)
+        let new = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Foto nueva'"))
+        XCTAssertTrue(new.firstMatch.waitForExistence(timeout: 20)); shot("fotos nuevas")
+
+        // Subir desde la galería
+        tap("Galería")
+        let picks = app.scrollViews.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'"))
+        XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 30)); sleep(2)
+        picks.element(boundBy: 0).tap(); picks.element(boundBy: 1).tap(); shot("elegir fotos")
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Foto tapada. Tú'"))
+        XCTAssertTrue(mine.element(boundBy: 1).waitForExistence(timeout: 60)); shot("fotos subidas")
+
+        // Ver una foto nueva: tapada, destapada y ampliada
+        new.firstMatch.tap()
+        XCTAssertTrue(button("Ver foto").isHittable); shot("visor tapada")
+        tap("Ver foto")
+        let photo = app.images["Foto compartida"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20)); shot("visor destapada")
+        app.swipeLeft(); sleep(1); shot("visor siguiente")
+        tap("Cerrar")
+
+        tap("Mostrar todas las fotos"); shot("aviso destapar"); tap("Mostrar")
+        sleep(3); shot("fotos destapadas")
+
+        // Volver tras un rato fuera las tapa otra vez
+        XCUIDevice.shared.press(.home); sleep(32); app.activate()
+        XCTAssertTrue(button("Mostrar todas las fotos", 20).exists); shot("al volver")
+
+        tap("Más opciones"); shot("menu"); tap("Ajustes")
+        see("Integrantes"); shot("ajustes")
+        app.swipeUp(); shot("ajustes abajo")
+        tap("Denunciar"); see("Denunciar a Lucía"); tap("Aparece un menor"); shot("denunciar"); tap("Cancelar")
+        tap("Sacar"); shot("sacar"); app.alerts.buttons["Sacar"].tap()
+        sleep(3); app.swipeDown(velocity: .fast)
+        see("Sacaste a Lucía del grupo.", 20); shot("tras sacar")
+        app.terminate()
+
+        // En inglés
+        open("en")
+        see("Your groups", 30); shot("grupos en ingles")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Nosotros'")).firstMatch.tap()
+        XCTAssertTrue(button("More options").exists); sleep(3); shot("grupo en ingles")
+        tap("More options"); tap("Settings"); sleep(1); shot("ajustes en ingles")
+    }
+}

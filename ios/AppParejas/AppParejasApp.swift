@@ -1,75 +1,105 @@
-// AppParejasApp.swift — Punto de entrada de la app iOS.
-// Maneja el estado de sesion y oculta el contenido cuando la app pasa a segundo plano
-// (para que no aparezca en el conmutador de apps).
+// AppParejasApp.swift — Entrada de la app, qué pantalla toca y la cortina que tapa todo al salir.
 
 import SwiftUI
 
 @main
 struct AppParejasApp: App {
-    @StateObject private var session = Session()
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var session = Session()
+    @State private var curtain = Curtain()
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
+            // Las pruebas unitarias corren dentro de la app: sin esto las dos usarían la misma sesión a la vez.
+            if NSClassFromString("XCTestCase") == nil {
                 RootView()
-                    .environmentObject(session)
-                // Tapa el contenido sensible cuando la app no esta activa.
-                if scenePhase != .active {
-                    PrivacyCurtain()
-                }
+                    .environment(session)
+                    .background { SceneFinder { curtain.attach(to: $0, session: session) } }
+                    .onChange(of: session.unlocked) { curtain.update() }
+                    .tint(Theme.primary)
             }
-            .preferredColorScheme(.dark)
-        }
-    }
-}
-
-/// Cortina que cubre la pantalla en segundo plano (evita previews sensibles).
-struct PrivacyCurtain: View {
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "lock.fill").font(.largeTitle)
-                Text("Bóveda").font(.headline)
-            }.foregroundColor(.white.opacity(0.7))
         }
     }
 }
 
 struct RootView: View {
-    @EnvironmentObject var session: Session
-    @StateObject private var lock = BiometricLock()
+    @Environment(Session.self) private var session
     var body: some View {
         Group {
-            if session.token != nil && !lock.unlocked {
-                BiometricGate(lock: lock)  // al reabrir la app con sesión: desbloquear con Face/Touch ID
-            } else if session.token == nil && session.pendingVerifyEmail != nil {
-                VerifyView()
-            } else if session.token == nil && session.pendingPasswordResetEmail != nil {
-                PasswordResetView()
-            } else if session.token == nil {
-                OnboardingView()           // registro/login + verificacion de edad
-            } else if session.ssoNeedsBirthdate {
-                SSOBirthdateSheet()        // SSO de usuario nuevo: confirmar 18+
-            } else if session.needsRecovery {
-                RestoreView()              // dispositivo nuevo: ingresar frase de recuperacion
-            } else if let phrase = session.recoveryPhraseToShow {
-                RecoveryPhraseView(phrase: phrase)  // mostrar frase una vez
-            } else if session.currentVaultId == nil {
-                GroupsView()               // lista de grupos / crear / unirse
-            } else if session.vault == nil {
-                ProgressView("Cargando grupo…")
-            } else if session.vault?.status == "pending_destroy" {
-                PendingDestroyView()       // countdown de borrado (ventana de gracia)
-            } else if (session.vault?.memberCount ?? 0) < 2 {
-                InviteView()               // grupo de 1: mostrar codigo para sumar gente
-            } else {
-                VaultView()                // flujo principal del grupo
+            if !session.loggedIn {
+                if session.pendingVerifyEmail != nil { VerifyView() }
+                else if session.pendingResetEmail != nil { ResetView() }
+                else { WelcomeView() }
+            }
+            // Al bloquearse se cierra lo que hubiera abierto, y las fotos vuelven a estar tapadas. «Desbloquear» sale en la cortina.
+            else if !session.unlocked { Theme.background.ignoresSafeArea() }
+            else if !session.termsOk { TermsView() }
+            else if session.needsRecovery { RestoreView() }
+            else if let code = session.recoveryCode, !session.recoverySnoozed { RecoveryCodeView(code: code) }
+            else if session.currentVaultId == nil { GroupsView() }
+            else if session.vault == nil {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    TextAction(s("back_to_groups")) { session.closeGroup() }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).screen()
+            }
+            else if session.vault?.status == "pending_destroy" { PendingDestroyView() }
+            else { VaultView() }
+        }
+        .task(id: session.loggedIn) { await session.refresh() }
+    }
+}
+
+// MARK: - Cortina
+/// Una ventana por encima de todo, también de las hojas y del visor. Se pone antes de que iOS haga la imagen que sale en el
+/// selector de apps, y ahí mismo se pide desbloquear.
+@MainActor @Observable
+final class Curtain {
+    private(set) var active = true
+    @ObservationIgnored private var window: UIWindow?
+    @ObservationIgnored private var session: Session?
+
+    func attach(to scene: UIWindowScene, session: Session) {
+        guard window == nil else { return }
+        self.session = session
+        let host = UIHostingController(rootView: CurtainView(curtain: self).environment(session).tint(Theme.primary))
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = .alert + 1; w.rootViewController = host
+        window = w
+        for (name, action) in [(UIScene.willDeactivateNotification, { (c: Curtain) in c.active = false }),
+                               (UIScene.didActivateNotification, { c in c.active = true }),
+                               (UIScene.didEnterBackgroundNotification, { c in c.session?.onBackground() }),
+                               (UIScene.willEnterForegroundNotification, { c in c.session?.onForeground() })] {
+            NotificationCenter.default.addObserver(forName: name, object: scene, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { action(self); self.update() } }
             }
         }
-        .task { await session.refresh() }
-        // Login activo (token nil → valor): no re-pedir biometría; el gate solo aplica al reabrir.
-        .onChange(of: session.token) { _, newValue in if newValue != nil { lock.unlocked = true } }
+        update()
     }
+    func update() {
+        let show = !active || session?.unlocked == false
+        if show { window?.windowScene?.windows.forEach { $0.endEditing(true) } }
+        window?.isHidden = !show
+    }
+}
+
+private struct CurtainView: View {
+    let curtain: Curtain
+    @Environment(Session.self) private var session
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if !session.unlocked { UnlockView() } else { Logo(size: 125) }
+        }
+    }
+}
+
+/// Da la escena en la que está la vista.
+private struct SceneFinder: UIViewRepresentable {
+    let found: (UIWindowScene) -> Void
+    final class Finder: UIView {
+        var found: ((UIWindowScene) -> Void)?
+        override func didMoveToWindow() { super.didMoveToWindow(); if let s = window?.windowScene { found?(s) } }
+    }
+    func makeUIView(context: Context) -> Finder { let f = Finder(); f.found = found; f.isUserInteractionEnabled = false; return f }
+    func updateUIView(_ v: Finder, context: Context) {}
 }
