@@ -41,7 +41,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 /** Piezas visuales reutilizables del rediseño 0.16.0 (sin lógica de negocio). */
 
 @Composable
-fun GroupCard(name: String, subtitle: String, onClick: () -> Unit) {
+fun GroupCard(name: String, subtitle: String, news: String? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = cs.surface,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -55,6 +55,8 @@ fun GroupCard(name: String, subtitle: String, onClick: () -> Unit) {
                 Text(name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(subtitle, fontSize = 13.5.sp, color = cs.onSurfaceVariant)
             }
+            if (news != null) Text(news, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.primary,
+                modifier = Modifier.padding(horizontal = 10.dp))
             Text("›", fontSize = 24.sp, color = cs.onSurfaceVariant)
         }
     }
