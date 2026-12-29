@@ -137,6 +137,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             if (needsRecovery) return
             vaults = api.listVaults()
             val id = currentVaultId
+            noteNews(id)
             if (id == null || vaults.none { it.id == id }) {
                 currentVaultId = null; dek = null; vault = null; waitingForKey = false; pendingMembers = emptyList()
                 return
@@ -149,6 +150,42 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             waitingForKey = dek == null
         } catch (e: Exception) { if (store.access == null) sessionClosed() /* si no, se reintenta luego */ }
     }
+
+    // Avisos sin contenido (ver News.kt).
+    var newsOn by mutableStateOf(store.newsOn)
+        private set
+    var newsSeen by mutableStateOf(store.newsSeen)         // lo último visto en cada grupo, para marcar los que tienen algo nuevo
+        private set
+    private var newsReady = false                          // la llave y la tarea, comprobadas desde que se abrió la app
+
+    private suspend fun noteNews(open: String?) {
+        if (NewsAlerts.visible) {   // una subida sigue con la app en segundo plano: eso no es haberlo visto
+            val seen = News.seen(newsSeen, vaults, open)
+            if (seen != newsSeen) { newsSeen = seen; store.newsSeen = seen }
+            val latest = vaults.maxOfOrNull { it.latestAt } ?: 0L
+            if (latest > store.newsTold) store.newsTold = latest
+        }
+        if (newsOn && !newsReady) newsReady = runCatching { startNews() }.isSuccess
+    }
+    private suspend fun startNews() {
+        val now = System.currentTimeMillis()
+        if (News.renew(store.newsToken, store.newsTokenSince, now)) {
+            store.newsToken = api.newsToken(store.newsToken); store.newsTokenSince = now
+        }
+        NewsAlerts.schedule(ctx)
+    }
+    /** Activa los avisos en este móvil. Android ya tiene que haber dado permiso. */
+    suspend fun enableNews() {
+        error = null
+        if (runCatching { startNews() }.isFailure) { error = s(R.string.news_failed); return }
+        store.newsOn = true; newsOn = true; newsReady = true
+    }
+    suspend fun disableNews() {
+        val token = store.newsToken
+        forgetNews()
+        if (token != null) quiet { api.newsOff(token) }
+    }
+    private fun forgetNews() { store.newsOn = false; store.newsToken = null; newsOn = false; newsReady = false; NewsAlerts.cancel(ctx) }
 
     /** El servidor ya no acepta la sesión (caducó o se cambió la contraseña): volver a la entrada. */
     private fun sessionClosed() {
@@ -164,6 +201,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         joinCode = ""; recoverySnoozed = false
         forgetKeys(); forgetPhotos(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
+        newsSeen = emptyMap(); newsReady = false; NewsAlerts.clear(ctx)
         needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
         error = null; info = null
     }
@@ -370,7 +408,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     suspend fun deleteAccount() {
         if (runCatching { api.deleteAccount() }.isFailure) { error = s(R.string.delete_failed); return }
-        store.clear(); store.pendingRecovery = null
+        forgetNews(); store.clear(); store.pendingRecovery = null
         resetSession()
     }
 
@@ -732,6 +770,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun logout() {
         InviteLink.pending = null
         api.logout()
+        forgetNews()
         resetSession()   // salir desde «Recupera el acceso» no debe dejar la cuenta atascada
     }
 }

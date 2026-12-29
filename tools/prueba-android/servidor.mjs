@@ -41,10 +41,15 @@ net.createServer(s => {
   });
 }).listen(2525, "127.0.0.1");
 
+// --- en lugar de GitHub: la última versión publicada del APK. De entrada, una más vieja que la que se prueba ---
+let publicada = "0.1.0";
+http.createServer((_q, r) => r.end(JSON.stringify({ tag_name: "v" + publicada }))).listen(3003, "127.0.0.1");
+
 // --- backend en modo producción, detrás de un pase que apunta cada petición ---
 const back = spawn(process.execPath, ["--experimental-sqlite", "src/server.js"], { cwd: new URL("../../backend/", import.meta.url), stdio: "inherit",
   env: { ...process.env, NODE_ENV: "production", PORT: "3002", HOST: "127.0.0.1", DB_PATH, BLOB_DIR, SMTP_HOST: "127.0.0.1", SMTP_PORT: "2525",
-    MASTER_KEY: crypto.randomBytes(32).toString("hex"), JWT_SECRET: crypto.randomBytes(32).toString("hex"), REPORT_EMAIL } });
+    MASTER_KEY: crypto.randomBytes(32).toString("hex"), JWT_SECRET: crypto.randomBytes(32).toString("hex"), REPORT_EMAIL,
+    APK_LATEST_URL: "http://127.0.0.1:3003/", APK_LATEST_TTL_MS: "1" } });
 back.on("exit", c => { console.log("el backend se ha parado", c); process.exit(1); });
 const peticiones = [];
 http.createServer((q, r) => {
@@ -88,6 +93,7 @@ function abrir(blob, code) {
 
 const S = {}, items = () => db.prepare("SELECT * FROM items ORDER BY created_at").all();
 const acciones = {
+  async publica({ version }) { publicada = version; return {}; },
   async correo({ para, n }) { return correo(para, Number(n || 0)); },
   // Lucía se registra, entra con el código largo y sube una foto que ella ya da por buena.
   async entra({ codigo }) {
@@ -108,6 +114,8 @@ const acciones = {
     await api("POST", `/vault/items/${itemId}/thumb?vaultId=${S.vid}`, S.tok, cc.encryptPhoto(S.dek, MINI));
     return { id: itemId };
   },
+  // Lucía sube una foto más, sin tocar nada de lo anterior.
+  async novedad() { return api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO)); },
   // Otro grupo, creado por Lucía. Devuelve su código largo.
   async grupo({ nombre }) {
     const { vaultId, inviteCode: id } = await api("POST", "/vaults", S.tok, { name: nombre }), dek = cc.newDEK();
@@ -134,7 +142,7 @@ const acciones = {
   },
   async estado({ email }) {
     const u = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    return { existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
+    return { llaves: u ? db.prepare("SELECT COUNT(*) c FROM news_tokens WHERE user_id=?").get(u.id).c : 0, existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
       cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, miniaturas: items().filter(i => i.thumb_path).length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
       archivos: fs.existsSync(BLOB_DIR) ? fs.readdirSync(BLOB_DIR, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0,
       integrantes: db.prepare("SELECT COUNT(DISTINCT user_id) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };

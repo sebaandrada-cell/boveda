@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONObject
 
 /**
  * TokenStore — Almacenamiento seguro de tokens con EncryptedSharedPreferences.
@@ -57,6 +58,24 @@ class TokenStore(context: Context) {
 
     val grace = GraceSetting({ k, d -> prefs.getBoolean(k, d) }, { k, v -> prefs.edit().putBoolean(k, v).apply() })
 
+    // Avisos (ver News.kt). [newsOn] es lo que eligió la persona y sobrevive a una sesión caducada; lo demás es de la sesión.
+    var newsOn: Boolean
+        get() = prefs.getBoolean("news_on", false)
+        set(v) = prefs.edit().putBoolean("news_on", v).apply()
+    var newsToken: String?
+        get() = prefs.getString("news_token", null)
+        set(v) = prefs.edit().apply { if (v == null) remove("news_token") else putString("news_token", v) }.apply()
+    var newsTokenSince: Long
+        get() = prefs.getLong("news_token_since", 0L)
+        set(v) = prefs.edit().putLong("news_token_since", v).apply()
+    var newsTold: Long
+        get() = prefs.getLong("news_told", 0L)
+        set(v) = prefs.edit().putLong("news_told", v).apply()
+    /** Lo último visto en cada grupo: id del grupo → hora del servidor. */
+    var newsSeen: Map<String, Long>
+        get() = runCatching { JSONObject(prefs.getString("news_seen", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } }.getOrDefault(emptyMap())
+        set(v) = prefs.edit().putString("news_seen", JSONObject(v).toString()).apply()
+
     /** Borra solo los tokens de sesión; conserva la clave privada X25519. */
-    fun clear() { prefs.edit().remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
+    fun clear() { prefs.edit().remove("news_token").remove("news_told").remove("news_seen").remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
 }
