@@ -46,6 +46,7 @@
     <string name="group_members">%1$d of %2$d members</string>
     <string name="invite_code">Invitation code</string>
     <string name="join">Join</string>
+    <string name="have_invite">I have an invitation</string>
     <string name="new_group">New group</string>
     <string name="group_name_label">Group name (couple, family, team…)</string>
     <string name="create_group">Create group</string>
@@ -159,7 +160,7 @@
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="photos_uncover">Show all photos</string>
-    <string name="viewer_position">%1$d of %2$d.</string>
+    <string name="viewer_position">%1$d of %2$d</string>
     <string name="photos_show_all">Show</string>
     <string name="photos_cover">Hide photos</string>
     <string name="photos_show_title">Show all photos?</string>

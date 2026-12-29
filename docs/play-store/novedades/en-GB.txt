@@ -1,3 +1,3 @@
-- Alerts, if you turn them on (⋮ > Alerts): your phone says "Something new" when someone uploads a photo or joins a group. Not who, what or in which group.
-- Alerts don't go through Google.
-- The group list shows which groups have something new.
+- A calmer look: no boxes, thin lines and a single main button on each screen. No features have gone.
+- To join with a code, tap "I have an invitation".
+- When viewing a photo, "Report" and "Delete" are now at the bottom.

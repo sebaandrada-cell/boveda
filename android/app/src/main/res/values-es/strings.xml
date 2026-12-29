@@ -45,6 +45,7 @@
     <string name="group_members">%1$d de %2$d miembros</string>
     <string name="invite_code">Código de invitación</string>
     <string name="join">Unirme</string>
+    <string name="have_invite">Tengo una invitación</string>
     <string name="new_group">Nuevo grupo</string>
     <string name="group_name_label">Nombre del grupo (pareja, familia, equipo…)</string>
     <string name="create_group">Crear grupo</string>
@@ -158,7 +159,7 @@
     <string name="day_today">Hoy</string>
     <string name="day_yesterday">Ayer</string>
     <string name="photos_uncover">Mostrar todas las fotos</string>
-    <string name="viewer_position">%1$d de %2$d.</string>
+    <string name="viewer_position">%1$d de %2$d</string>
     <string name="photos_show_all">Mostrar</string>
     <string name="photos_cover">Tapar las fotos</string>
     <string name="photos_show_title">¿Mostrar todas las fotos?</string>
