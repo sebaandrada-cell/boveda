@@ -341,11 +341,11 @@ def bloqueo():
 
 # --- sin conexión, borrar una foto ---
 def sin_servidor():
+    sh("input keyevent 4"); toca("Escapadas"); busca(TAPADA, exacto=False)     # así no queda ninguna foto ya descargada
     red(False)
     try:
         time.sleep(5); exige(hay(TAPADA, exacto=False), f"sin conexión pierde la pantalla: {textos()}")
-        toca(TAPADA + "Lucía", exacto=False, n=1); toca("Ver foto"); time.sleep(12); foto("17b-sin-conexion")
-        exige(PKG in delante() and hay("Cerrar"), f"abrir una foto sin conexión cierra la app: {textos()}"); toca("Cerrar")
+        toca(TAPADA + "Lucía", exacto=False, n=1); toca("Ver foto"); busca("No se pudo cargar la foto", exacto=False, espera=40); foto("17b-sin-conexion"); toca("Cerrar")
     finally: red(True)
     time.sleep(6); exige(hay("Hacer foto"), "no se recupera al volver la conexión")
 def red(on):
@@ -379,7 +379,7 @@ def borrar_cuenta():
     toca("Cancelar"); exige(ctl("estado", email=MAIL)["existe"], "cancelar borra la cuenta")
     toca("Más opciones"); toca("Eliminar mi cuenta"); toca("Eliminar"); busca("Crear cuenta con correo"); foto("23-eliminada")
     d = ctl("estado", email=MAIL)
-    exige(not d["existe"] and d["fotosSuyas"] == 0 and d["integrantes"] == 1 and d["archivos"] == d["fotos"], f"quedan restos: {d}")
+    exige(not d["existe"] and d["fotosSuyas"] == 0 and d["integrantes"] == 1 and d["archivos"] == d["fotos"] + d["miniaturas"], f"quedan restos: {d}")
     entra(CLAVE2); busca("Correo o contraseña incorrectos.")
     return f"borradas la cuenta y sus {antes['fotosSuyas']} fotos, también los archivos; lo de la otra persona sigue"
 def ingles():
@@ -410,9 +410,15 @@ def conserva():
     exige(ctl("estado", email=MAIL)["copia"], "sigue sin copia de recuperación en el servidor")
     return f"sesión, clave y foto siguen ({v} % de la pantalla); pide guardar un código nuevo: {'sí' if s else 'no'}"
 def recupera_tras_actualizar():
+    # La 0.20.1 a veces sube la copia y no llega a enseñar el código: quien se quedó sin él pide otro desde el menú.
+    nuevo = "codigo" not in recuperacion
+    if nuevo:
+        sh("input keyevent 4"); busca("Nuevo grupo"); toca("Más opciones"); toca("Nuevo código de recuperación"); time.sleep(1); toca("Continuar")
+        busca("Guarda tu código de recuperación"); recuperacion["codigo"] = codigo_en_pantalla(NUEVO); toca("Ya lo tengo guardado"); busca("Nuevo grupo")
     sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); abre(); entra(CLAVE); toca("Acepto")
     busca("Recupera el acceso"); escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas")
     toca(TAPADA, exacto=False); toca("Ver foto"); espera_color(MAGENTA, 40)
+    return "con un código nuevo, pedido desde el menú" if nuevo else "con el código que enseñó la 0.20.1"
 if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
     paso("0.20.1: bienvenida", bienvenida, critico=True)
     paso("0.20.1: registro", registro, critico=True)
