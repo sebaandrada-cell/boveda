@@ -95,6 +95,7 @@ jobs:
 
       # Con el servidor vacío otra vez: son dos recorridos distintos con los mismos correos.
       - name: Recorrer la app en el simulador, con capturas
+        if: ${{ !cancelled() && env.UDID != '' }}
         run: |
           set -o pipefail
           (cd .. && bash /tmp/servidor.sh)
