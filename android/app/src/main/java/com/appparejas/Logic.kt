@@ -235,10 +235,11 @@ object KeyRotation {
     }
 }
 
-enum class UploadResult { OK, KEY_CHANGED, GROUP_FULL, TOO_MANY, TOO_BIG, FAILED }
+enum class UploadResult { OK, KEY_CHANGED, GROUP_FULL, TOO_MANY, TOO_BIG, UNREADABLE, FAILED }
 
 /** Qué pasó con una foto subida, según la respuesta del servidor. */
 object Upload {
+    const val PICK_MAX = 20   // fotos que se pueden elegir de una vez
     fun result(http: Int, body: String): UploadResult = when {
         http in 200..299 -> UploadResult.OK
         http == 409 && body.contains("vault_items_limit") -> UploadResult.GROUP_FULL
@@ -247,6 +248,25 @@ object Upload {
         http == 429 -> UploadResult.TOO_MANY
         else -> UploadResult.FAILED
     }
+}
+
+/**
+ * Fotos elegidas para subir a [group], de una en una; [left] empieza por la que se está subiendo. Una foto que no se
+ * puede subir se salta. Lo que afecta a todas (sin conexión, demasiadas seguidas) para la subida en [stopped] y guarda el resto.
+ */
+data class Sending<T>(val group: String, val left: List<T>, val sent: Int = 0, val skipped: Int = 0, val stopped: UploadResult? = null) {
+    val running get() = stopped == null && left.isNotEmpty()
+    val total get() = sent + skipped + left.size
+    val position get() = minOf(sent + skipped + 1, total)
+    fun after(r: UploadResult): Sending<T> = when (r) {
+        UploadResult.OK -> copy(left = left.drop(1), sent = sent + 1)
+        UploadResult.TOO_BIG, UploadResult.UNREADABLE -> copy(left = left.drop(1), skipped = skipped + 1)
+        else -> copy(stopped = r)
+    }
+    /** Volver a empezar con las que faltan y, si se han elegido más, también con esas. */
+    fun resume(more: List<T> = emptyList()): Sending<T> = Sending(group, (left + more).distinct())
+    /** Quitar las que esperan. La que se está subiendo termina. */
+    fun cancel(): Sending<T> = copy(left = left.take(1))
 }
 
 /** El aviso más reciente de alguien que entró o salió del grupo, si es de las últimas 24 horas. */

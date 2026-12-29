@@ -22,6 +22,14 @@ fun ReportReason.res(): Int = when (this) {
     ReportReason.OTHER -> R.string.report_other
 }
 
+/** Por qué se paró una subida (ver [Sending.stopped]). */
+fun UploadResult.res(): Int = when (this) {
+    UploadResult.KEY_CHANGED -> R.string.key_changed_retry
+    UploadResult.GROUP_FULL -> R.string.upload_group_full
+    UploadResult.TOO_MANY -> R.string.upload_too_many
+    else -> R.string.upload_failed
+}
+
 fun UpdateStage.textRes(): Int? = when (this) {
     UpdateStage.NONE -> null
     UpdateStage.AVAILABLE -> R.string.update_available

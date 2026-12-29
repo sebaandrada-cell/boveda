@@ -1,4 +1,3 @@
-- Las fotos más nuevas salen arriba, separadas por días. Sin destaparlas ves de quién son, a qué hora llegaron y cuáles son nuevas.
-- Desliza para pasar de una foto a otra. Las tapadas siguen tapadas hasta que pulsas «Ver foto».
-- Las fotos que subas desde esta versión cargan antes y gastan menos datos en el grupo.
-- El ojo de arriba muestra o tapa todas las fotos. Invitar y Ajustes están en el menú.
+- Elige hasta 20 fotos de la galería y súbelas de una vez. Ves por cuál va y puedes cancelar las que faltan.
+- Si se corta la conexión, las que faltan esperan: pulsa «Reintentar» y se suben solo esas.
+- Una foto hecha con la cámara ya no se pierde si falla la subida.

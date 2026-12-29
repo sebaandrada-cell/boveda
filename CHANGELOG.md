@@ -4,6 +4,15 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.27.0 (versionCode 37)
+Subir varias fotos de una vez.
+- «Galería» deja elegir hasta 20 fotos. Se cifran y se suben de una en una, y arriba se ve por cuál va. «Cancelar» quita las que aún esperan.
+- Si se corta la conexión o se llega al límite, las que faltan no se pierden: «Reintentar» sube solo esas. Vale también para una foto recién hecha con la cámara, que antes había que repetir.
+- Una foto que no se puede abrir o pesa demasiado se salta y las demás siguen.
+- La subida continúa aunque se salga del grupo, y la pantalla no se apaga mientras dura con el grupo abierto.
+- Las fotos de cámara que quedaran a medias en el almacenamiento privado de la app se borran al abrirla, pasada una hora.
+- Sin cambios en el cifrado ni en las rutas del servidor. La política de privacidad (es/en) habla de varias fotos.
+
 ## 0.26.0 (versionCode 36)
 Lo nuevo arriba, y una cuadrícula más ligera.
 - Las fotos más nuevas salen primero, separadas por días. Cada cuadro dice de quién es la foto y a qué hora llegó, sin destaparla. Las que aún no se han abierto salen en verde y como nuevas.

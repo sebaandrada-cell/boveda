@@ -279,13 +279,19 @@ def comprueba_subida(antes):
     exige(f["jpg"], "la otra persona no puede abrir la foto"); exige(not f["enClaro"], "la foto llega al servidor sin cifrar")
     exige(0 < f["mini"] < 200 * 1024, f"la miniatura no llega o la otra persona no puede abrirla: {f}")
     return f"cifrada en el servidor, con miniatura ({f['mini']//1024} KB), y la otra persona la abre ({f['bytes']//1024} KB)"
-def elige_de_galeria():
-    toca("Galería"); time.sleep(5); foto("12-galeria")
-    c = [n for n in nodos() if re.search(r"(Photo|Foto) (taken|tomada|hecha|capturada)|verde|Media item", (n.get("content-desc") or "") + (n.get("text") or ""), re.I)]
-    exige(c, f"no encuentro la foto en el selector: {textos()}"); pulsa(c[0]); time.sleep(3)
+def elige_de_galeria(cuantas=1):
+    toca("Galería"); time.sleep(5); foto("12-galeria" if cuantas == 1 else f"12c-galeria-{cuantas}")
+    c = {tuple(caja(n)): n for n in nodos() if re.search(r"(Photo|Foto) (taken|tomada|hecha|capturada)|verde|Media item", (n.get("content-desc") or "") + (n.get("text") or ""), re.I)}
+    c = list(c.values()); exige(len(c) >= cuantas, f"no encuentro {cuantas} fotos en el selector: {textos()}")
+    if cuantas > 1 and "documentsui" in delante():     # el selector antiguo: pulsación larga para marcar más de una
+        x1, y1, x2, y2 = caja(c[0]); x, y = (x1+x2)//2, (y1+y2)//2; sh(f"input swipe {x} {y} {x} {y} 900"); time.sleep(1.2)
+    else: pulsa(c[0])
+    for n in c[1:cuantas]: pulsa(n)
+    time.sleep(2)
     if PKG not in delante() or not hay("Hacer foto"):
-        for t in ("Done", "Listo", "Add (1)", "Añadir (1)", "Hecho"):
-            if hay(t): toca(t); break
+        if cuantas > 1: foto(f"12d-elegidas-{cuantas}")
+        b = next((n for n in nodos() if re.match(r"(add|añadir|agregar|done|listo|hecho|open|abrir|select|seleccionar)( \(?\d+\)?)?$", (n.get("text") or n.get("content-desc") or "").strip(), re.I)), None)
+        exige(b, f"no encuentro cómo terminar en el selector: {textos()}"); pulsa(b)
 def galeria():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; elige_de_galeria()
     busca("Hacer foto"); r = comprueba_subida(antes)
@@ -295,6 +301,20 @@ def galeria():
     v, m = color(VERDE), color(MAGENTA); toca("Cerrar")
     exige(v > 40 or m > 40, "la foto subida no se ve"); exige(not (v > 40) or propia, "ofrece denunciar una foto propia")
     return r
+def suyas(minimo, espera=60):
+    fin = time.time() + espera
+    while (n := ctl("estado", email=MAIL)["fotosSuyas"]) < minimo:
+        if time.time() > fin: raise Fallo(f"llegan {n} fotos y se esperaban {minimo}. En pantalla: {textos()}")
+        time.sleep(1)
+    time.sleep(3); n = ctl("estado", email=MAIL)["fotosSuyas"]; exige(n == minimo, f"se suben fotos de más: {n} en vez de {minimo}")
+def varias():
+    antes = ctl("estado", email=MAIL)["fotosSuyas"]; elige_de_galeria(3); suyas(antes + 3); busca("Hacer foto"); foto("16b-tres-subidas")
+    red(False)
+    try: elige_de_galeria(2); busca("2 fotos sin subir.", exacto=False, espera=60); foto("16c-sin-subir")
+    finally: red(True)
+    toca("Reintentar"); suyas(antes + 5); exige(not hay("sin subir", exacto=False), "sigue diciendo que faltan fotos")
+    f = ctl("confirma")["fotos"][-5:]; exige(all(x["jpg"] and x["mini"] and not x["enClaro"] for x in f), f"alguna no se puede abrir: {f}")
+    return "tres de una vez; con dos sin conexión, «Reintentar» sube solo esas"
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -449,6 +469,7 @@ paso("Quedarse sin conexión y volver", sin_servidor); al_grupo()
 paso("Código equivocado y mensaje entero pegado", pega_mensaje)
 paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
+paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)

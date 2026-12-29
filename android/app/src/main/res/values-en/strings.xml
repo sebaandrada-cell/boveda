@@ -148,7 +148,6 @@
     <string name="take_photo">Take photo</string>
     <string name="gallery">Gallery</string>
     <string name="photo_err_process">Couldn\'t process the photo.</string>
-    <string name="waiting_key_short">Waiting for the group key…</string>
     <string name="status_screenshot">Someone in the group tried to take a screenshot</string>
     <string name="status_name_hint">Add your name so the others know who you are</string>
     <string name="tile_deleting">Deleting in %1$d s</string>
@@ -228,6 +227,20 @@
     <string name="update_action">Update</string>
     <string name="update_restart">Restart</string>
 
+    <string name="upload_progress">Uploading %1$d of %2$d</string>
+    <string name="upload_retry">Retry</string>
+    <plurals name="upload_left">
+        <item quantity="one">%1$d photo not uploaded.</item>
+        <item quantity="other">%1$d photos not uploaded.</item>
+    </plurals>
+    <plurals name="upload_done">
+        <item quantity="one">%1$d photo uploaded.</item>
+        <item quantity="other">%1$d photos uploaded.</item>
+    </plurals>
+    <plurals name="upload_skipped">
+        <item quantity="one">%1$d photo wasn\'t uploaded: it\'s too large or can\'t be opened.</item>
+        <item quantity="other">%1$d photos weren\'t uploaded: they\'re too large or can\'t be opened.</item>
+    </plurals>
     <plurals name="status_deleting">
         <item quantity="one">Deleting %1$d photo in %2$d s</item>
         <item quantity="other">Deleting %1$d photos in %2$d s</item>
@@ -243,10 +256,10 @@
     <string name="event_removed">%1$s removed %2$s from the group.</string>
     <string name="event_left">%1$s left the group.</string>
     <string name="event_joined">%1$s joined the group.</string>
-    <string name="upload_failed">The photo wasn\'t uploaded. Check your connection and try again.</string>
+    <string name="upload_failed">Check your connection and try again.</string>
     <string name="upload_too_big">The photo wasn\'t uploaded because it\'s too large.</string>
-    <string name="upload_too_many">The photo wasn\'t uploaded: you\'ve sent many in a row. Wait a while and try again.</string>
-    <string name="upload_group_full">The photo wasn\'t uploaded: the group has reached its photo limit. Delete some to add more.</string>
+    <string name="upload_too_many">You\'ve sent many in a row. Wait a while and try again.</string>
+    <string name="upload_group_full">The group has reached its photo limit. Delete some to add more.</string>
     <string name="settings_leave">Leave the group</string>
     <string name="leave_title">Leave this group?</string>
     <string name="leave_text">You stop seeing the group\'s photos. If you are the last one, the group and its photos are deleted. To come back you\'ll need a new code.</string>
