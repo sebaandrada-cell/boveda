@@ -8,7 +8,8 @@ import cv2, numpy
 from PIL import Image
 
 OUT, PKG, MAIL = sys.argv[1], "com.boveda.app.apk", "marta@example.com"
-MAGENTA, VERDE = (255, 0, 255), (0, 255, 0)      # foto de Lucía, foto de este móvil
+MAGENTA, VERDE, CIAN = (255, 0, 255), (0, 255, 0), (0, 255, 255)      # foto de Lucía, foto de este móvil, miniatura de Lucía
+TAPADA, NUEVA = "Foto tapada. ", "Foto nueva. "      # el cuadro dice además de quién es y a qué hora llegó
 CLAVE, CLAVE2 = "ejemplo-1234", "ejemplo-5678"
 os.makedirs(OUT, exist_ok=True)
 resultados = []
@@ -182,7 +183,7 @@ def grupo_solo():
     while ctl("estado", email=MAIL)["fotosSuyas"] < 1:
         if time.time() > fin: raise Fallo(f"la foto no llega al servidor. En pantalla: {textos()}")
         time.sleep(1)
-    toca("Foto tapada"); toca("Ver foto"); v = espera_color(VERDE, 40); toca("Cerrar"); busca("¿Con quién lo compartes?"); foto("06b-solo-con-foto")
+    toca(TAPADA + "Tú", exacto=False); toca("Ver foto"); v = espera_color(VERDE, 40); toca("Cerrar"); busca("¿Con quién lo compartes?"); foto("06b-solo-con-foto")
     return f"sin nadie más la foto se guarda y se ve ({v} % de la pantalla)"
 def invita():
     toca("Enviar invitación"); time.sleep(4); foto("06c-compartir"); exige(PKG not in delante(), "no se abre el menú de compartir")
@@ -195,7 +196,7 @@ def invita():
     codigo = codigo_en_pantalla(r"[0-9A-Z]{24}")
     qr = cv2.QRCodeDetector().detectAndDecode(numpy.array(imagen())[:, :, ::-1])[0]
     exige(qr == enlace_de(codigo), f"el QR no lleva el enlace: {qr!r}")
-    sh("input keyevent 4"); ctl("entra", codigo=codigo); al_grupo(); busca("Toca para ver"); exige(not hay("¿Con quién lo compartes?"), "la tarjeta sigue con dos personas")
+    sh("input keyevent 4"); ctl("entra", codigo=codigo); al_grupo(); busca(NUEVA + "Lucía", exacto=False); exige(not hay("¿Con quién lo compartes?"), "la tarjeta sigue con dos personas")
     foto("06e-grupo-dos"); return "el QR se lee y la otra persona entra con el código"
 def enlace_de(codigo): return f"https://sebaandrada-cell.github.io/boveda-web/i/#{codigo[:8]}-{codigo[8:]}"
 def crea_grupo_viejo():
@@ -220,21 +221,51 @@ def entra_con_enlace():
     sh("input keyevent 4"); busca("Nuevo grupo"); busca("Escapadas"); return "pregunta antes; con la app abierta y con la app cerrada"
 
 # --- fotos tapadas ---
-def pedidas(): return sum("/content" in p for p in ctl("peticiones")["lista"])
+def pedidas(que="/content"): return sum(que in p for p in ctl("peticiones")["lista"])
 def tapada():
-    antes = pedidas(); toca("Toca para ver"); busca("Ver foto"); busca("Esta foto está tapada. Puede ser íntima."); foto("07-tapada")
+    antes = pedidas(); toca(NUEVA, exacto=False); busca("Ver foto"); busca("Esta foto está tapada. Puede ser íntima."); foto("07-tapada")
     exige(color(MAGENTA) == 0, "la foto se ve antes de pulsar «Ver foto»"); exige(pedidas() == antes, "la foto se descarga estando tapada")
     toca("Ver foto"); v = espera_color(MAGENTA, 40); foto("08-ver-foto"); toca("Cerrar"); time.sleep(1)
-    busca("Foto tapada"); exige(color(MAGENTA) == 0, "en el grupo se ve la foto"); foto("09-grupo-tapado")
+    busca(TAPADA + "Lucía", exacto=False); exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva"); exige(color(MAGENTA) == 0, "en el grupo se ve la foto"); foto("09-grupo-tapado")
     return f"tapada 0 % y sin descargar; tras «Ver foto», {v} % de la pantalla"
 def mostrar_todas():
-    toca("Mostrar"); busca("¿Mostrar todas las fotos?"); foto("10-mostrar"); toca("Cancelar"); time.sleep(1)
+    toca("Mostrar todas las fotos"); busca("¿Mostrar todas las fotos?"); foto("10-mostrar"); toca("Cancelar"); time.sleep(1)
     exige(color(MAGENTA) == 0, "cancelar destapa las fotos")
-    toca("Mostrar"); toca("Mostrar", n=nodos_de("Mostrar") - 1); espera_color(MAGENTA, 1); foto("11-destapadas")
-    toca("Tapar"); time.sleep(1); exige(color(MAGENTA) == 0, "«Tapar» no tapa")
-    toca("Mostrar"); toca("Mostrar", n=nodos_de("Mostrar") - 1); espera_color(MAGENTA, 1)
-    sh("input keyevent 4"); toca("Escapadas"); busca("Foto tapada"); exige(color(MAGENTA) == 0, "al volver al grupo siguen a la vista")
-def nodos_de(t): return sum(n.get("text") == t for n in nodos())
+    muestra(); espera_color(MAGENTA, 1); foto("11-destapadas")
+    toca("Tapar las fotos"); time.sleep(1); exige(color(MAGENTA) == 0, "el ojo no las vuelve a tapar")
+    muestra(); espera_color(MAGENTA, 1)
+    sh("input keyevent 4"); toca("Escapadas"); busca(TAPADA, exacto=False); exige(color(MAGENTA) == 0, "al volver al grupo siguen a la vista")
+def muestra(): toca("Mostrar todas las fotos"); toca("Mostrar")
+def cuadros(): return [n["content-desc"] for n in nodos() if (n.get("content-desc") or "").startswith(("Foto tapada. ", "Foto nueva. ", "Foto compartida. "))]
+def desliza(a_la_siguiente=True): x = (900, 150) if a_la_siguiente else (150, 900); sh(f"input swipe {x[0]} 1000 {x[1]} 1000 250"); time.sleep(1.5)
+
+def amplia(listo):
+    """Doble toque. Cada «input» tarda en arrancar, así que se lanzan los dos casi a la vez y se repite si no salió."""
+    for _ in range(8):
+        sh("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait"); time.sleep(1.5)
+        if listo(v := color(VERDE)): return v
+    raise Fallo(f"el doble toque no amplía ni reduce la foto ({v} %)")
+
+# --- lo nuevo arriba, miniaturas y pasar de una a otra ---
+def orden_y_miniaturas():
+    ctl("sube"); busca(NUEVA + "Lucía", exacto=False); time.sleep(4); foto("11b-lo-nuevo-arriba"); c = cuadros()
+    exige(c[0].startswith(NUEVA + "Lucía"), f"la más nueva no sale la primera: {c}"); exige(len(c) == 3, f"faltan fotos: {c}")
+    exige(c[-1].startswith(TAPADA + "Lucía"), f"la de hace tres días no sale la última: {c}")
+    exige(all(re.search(r", \d{1,2}:\d\d", x) for x in c), f"no dice la hora: {c}")
+    t = textos(); exige("Hoy" in t and any(re.search(r"^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo),? \d", x) for x in t), f"no separa por días: {t}")
+    toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3.", exacto=False)
+    antes = pedidas(); desliza(); busca("Tú · Hoy", exacto=False); busca("Ver foto"); exige(pedidas() == antes, "al pasar descarga una foto tapada")
+    toca("Ver foto"); espera_color(VERDE, 40); foto("11c-siguiente")
+    normal = color(VERDE); ampliada = amplia(lambda v: v > normal + 5); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
+    amplia(lambda v: v < normal + 3)
+    desliza(); busca("3 de 3.", exacto=False); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
+    desliza(False); toca("Ver foto"); v = espera_color(MAGENTA, 40); toca("Cerrar"); time.sleep(1)
+    exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva")
+    antes, minis = pedidas(), pedidas("/thumb 200"); muestra(); espera_color(CIAN, 1); espera_color(VERDE, 1); espera_color(MAGENTA, 1); foto("11d-miniaturas")
+    exige(pedidas("/thumb 200") - minis == 2, f"miniaturas pedidas: {pedidas('/thumb 200') - minis}, tendrían que ser 2")
+    exige(pedidas() - antes <= 1, f"la cuadrícula descarga fotos enteras teniendo miniatura: {pedidas() - antes}")
+    toca("Foto compartida. Lucía", exacto=False); espera_color(MAGENTA, 40); desliza(); espera_color(VERDE, 40); toca("Cerrar"); toca("Tapar las fotos")
+    return f"por días y con autor y hora; con todas a la vista se pasan sin tapar; ampliada {ampliada} %"
 
 # --- subir ---
 def comprueba_subida(antes):
@@ -246,7 +277,8 @@ def comprueba_subida(antes):
     exige(not hay("Esperando (", exacto=False), "quien sube la foto tiene que esperar a la otra persona")
     f = ctl("confirma")["fotos"][-1]
     exige(f["jpg"], "la otra persona no puede abrir la foto"); exige(not f["enClaro"], "la foto llega al servidor sin cifrar")
-    return f"cifrada en el servidor y la otra persona la abre ({f['bytes']//1024} KB)"
+    exige(0 < f["mini"] < 200 * 1024, f"la miniatura no llega o la otra persona no puede abrirla: {f}")
+    return f"cifrada en el servidor, con miniatura ({f['mini']//1024} KB), y la otra persona la abre ({f['bytes']//1024} KB)"
 def elige_de_galeria():
     toca("Galería"); time.sleep(5); foto("12-galeria")
     c = [n for n in nodos() if re.search(r"(Photo|Foto) (taken|tomada|hecha|capturada)|verde|Media item", (n.get("content-desc") or "") + (n.get("text") or ""), re.I)]
@@ -257,7 +289,7 @@ def elige_de_galeria():
 def galeria():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; elige_de_galeria()
     busca("Hacer foto"); r = comprueba_subida(antes)
-    time.sleep(4); toca("Foto tapada", n=0)
+    time.sleep(4); toca(TAPADA + "Tú", exacto=False)
     if not hay("Ver foto"): busca("Ver foto")
     propia = not hay("Denunciar"); toca("Ver foto"); time.sleep(3)
     v, m = color(VERDE), color(MAGENTA); toca("Cerrar")
@@ -282,10 +314,8 @@ def camara():
 
 # --- denunciar ---
 def denunciar():
-    for i in range(nodos_de("Foto tapada")):
-        toca("Foto tapada", n=i); busca("Ver foto")
-        if hay("Denunciar"): break
-        toca("Cerrar")
+    toca(TAPADA + "Tú", exacto=False); busca("Ver foto"); exige(not hay("Denunciar"), "ofrece denunciar una foto propia"); toca("Cerrar")
+    toca(TAPADA + "Lucía", exacto=False); busca("Ver foto")
     toca("Denunciar"); busca("Denunciar esta foto"); exige(not activo("Enviar"), "deja enviar sin motivo")
     toca("Foto íntima sin permiso"); escribe("Qué ha pasado (opcional)", "prueba"); foto("14-denunciar")
     toca("Enviar"); busca("Denuncia enviada. La revisaremos."); foto("15-denuncia-enviada")
@@ -304,7 +334,7 @@ def bloqueo():
             if hay("Desbloquear"): break
             sh("input keyevent 4"); time.sleep(2)
         exige(hay("Desbloquear") and not hay("Hacer foto"), f"cancelar el PIN deja entrar: {textos()}")
-        foto("17-bloqueada"); toca("Desbloquear"); time.sleep(2); teclea("1234"); sh("input keyevent 66"); busca("Hacer foto"); busca("Foto tapada")
+        foto("17-bloqueada"); toca("Desbloquear"); time.sleep(2); teclea("1234"); sh("input keyevent 66"); busca("Hacer foto"); busca(TAPADA, exacto=False)
         exige(color(MAGENTA) == 0 and color(VERDE) == 0, "al desbloquear las fotos salen a la vista")
         return "con PIN; al volver las fotos siguen tapadas"
     finally: sh("locksettings clear --old 1234")
@@ -312,13 +342,16 @@ def bloqueo():
 # --- sin conexión, borrar una foto ---
 def sin_servidor():
     red(False)
-    try: time.sleep(5); exige(hay("Foto tapada"), f"sin conexión pierde la pantalla: {textos()}")
+    try:
+        time.sleep(5); exige(hay(TAPADA, exacto=False), f"sin conexión pierde la pantalla: {textos()}")
+        toca(TAPADA + "Lucía", exacto=False, n=1); toca("Ver foto"); time.sleep(12); foto("17b-sin-conexion")
+        exige(PKG in delante() and hay("Cerrar"), f"abrir una foto sin conexión cierra la app: {textos()}"); toca("Cerrar")
     finally: red(True)
     time.sleep(6); exige(hay("Hacer foto"), "no se recupera al volver la conexión")
 def red(on):
     sh(f"svc wifi {'enable' if on else 'disable'}"); sh(f"svc data {'enable' if on else 'disable'}"); time.sleep(8 if on else 2)
 def deshacer():
-    toca("Foto tapada"); toca("Borrar esta foto"); busca("Deshacer"); foto("18-deshacer"); toca("Deshacer"); busca("Borrado cancelado.")
+    toca(TAPADA, exacto=False); toca("Borrar esta foto"); busca("Deshacer"); foto("18-deshacer"); toca("Deshacer"); busca("Borrado cancelado.")
 
 # --- contraseña, móvil nuevo y borrar la cuenta ---
 def contrasena():
@@ -326,7 +359,7 @@ def contrasena():
     toca("Ya tengo cuenta"); escribe("Correo", MAIL); toca("Olvidé mi contraseña"); busca("Restablece tu contraseña")
     c = ctl("correo", para=MAIL, n=2); escribe("Código", c["codigo"]); escribe("Contraseña nueva", CLAVE2); foto("19-contrasena"); toca("Cambiar contraseña")
     busca("Contraseña cambiada. Ya puedes iniciar sesión."); al_inicio(); entra(CLAVE); busca("Correo o contraseña incorrectos.")
-    al_inicio(); entra(CLAVE2); busca("Acepto"); toca("Acepto"); toca("Escapadas"); busca("Foto tapada")
+    al_inicio(); entra(CLAVE2); busca("Acepto"); toca("Acepto"); toca("Escapadas"); busca(TAPADA, exacto=False)
     return "asunto del correo: " + c["asunto"] + "; la anterior ya no entra"
 def al_inicio():
     for _ in range(3):
@@ -337,8 +370,8 @@ def movil_nuevo():
     if API >= 33: sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
     abre(); busca("Ya tengo cuenta", espera=60); entra(CLAVE2); toca("Acepto"); busca("Recupera el acceso"); foto("20-recuperar")
     escribe("Código de recuperación", "AAAAAAAAAAAAAAAAAAAAAA=="); toca("Recuperar"); busca("Ese código de recuperación no corresponde a esta cuenta.")
-    reescribe("AAAAAAAAAAAAAAAAAAAAAA==", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas"); busca("Foto tapada")
-    toca("Mostrar"); toca("Mostrar", n=nodos_de("Mostrar") - 1); espera_color(MAGENTA, 1); foto("21-recuperadas")
+    reescribe("AAAAAAAAAAAAAAAAAAAAAA==", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas"); busca(TAPADA, exacto=False)
+    muestra(); espera_color(MAGENTA, 1); foto("21-recuperadas")
     return "con el código vuelven el grupo y las fotos; con uno falso, no"
 def borrar_cuenta():
     antes = ctl("estado", email=MAIL)
@@ -373,13 +406,13 @@ def instala_encima():
     exige("Success" in s.stdout, s.stdout + s.stderr); abre(); return "queda la " + version()
 def conserva():
     exige(not hay("Crear cuenta con correo"), "la sesión se pierde"); toca("Acepto"); s = guarda_codigo(); toca("Escapadas")
-    toca("Foto tapada"); toca("Ver foto"); v = espera_color(MAGENTA, 40); foto("a2-despues"); toca("Cerrar")
+    toca(TAPADA, exacto=False); toca("Ver foto"); v = espera_color(MAGENTA, 40); foto("a2-despues"); toca("Cerrar")
     exige(ctl("estado", email=MAIL)["copia"], "sigue sin copia de recuperación en el servidor")
     return f"sesión, clave y foto siguen ({v} % de la pantalla); pide guardar un código nuevo: {'sí' if s else 'no'}"
 def recupera_tras_actualizar():
     sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); abre(); entra(CLAVE); toca("Acepto")
     busca("Recupera el acceso"); escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas")
-    toca("Foto tapada"); toca("Ver foto"); espera_color(MAGENTA, 40)
+    toca(TAPADA, exacto=False); toca("Ver foto"); espera_color(MAGENTA, 40)
 if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
     paso("0.20.1: bienvenida", bienvenida, critico=True)
     paso("0.20.1: registro", registro, critico=True)
@@ -401,6 +434,7 @@ paso("Crear un grupo y guardar una foto sin nadie más", grupo_solo); al_grupo()
 paso("Invitar con enlace, QR y código", invita, critico=True)
 paso("Foto tapada hasta pulsar «Ver foto»", tapada); al_grupo()
 paso("Mostrar todas, taparlas y volver al grupo", mostrar_todas); al_grupo()
+paso("Lo nuevo arriba, miniaturas y pasar de una foto a otra", orden_y_miniaturas); al_grupo()
 paso("Subir una foto de la galería", galeria); al_grupo()
 paso("Hacer una foto con la cámara", camara); al_grupo()
 paso("Denunciar una foto", denunciar); al_grupo()

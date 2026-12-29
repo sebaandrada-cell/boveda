@@ -8,13 +8,19 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -24,36 +30,46 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * VaultScreens.kt — Dentro de un grupo: la cuadrícula de fotos (con la invitación arriba
  * mientras no hay nadie más), el visor a pantalla completa, los ajustes y la cuenta atrás del borrado del grupo.
  */
 
-/** «‹ Grupos»: vuelve a la lista de grupos. */
+/** Flecha: vuelve a la lista de grupos. */
 @Composable
 private fun GroupsBack(state: AppState) {
-    TextButton(onClick = { state.leaveToGroups() }) { Text("‹ " + stringResource(R.string.groups_back), fontSize = 15.sp) }
+    IconButton(onClick = { state.leaveToGroups() }) {
+        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.groups_back), tint = MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 /** Mientras no hay nadie más en el grupo: cómo invitar. Las fotos se pueden ir guardando igual. */
@@ -86,7 +102,8 @@ fun VaultScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var showSettings by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<Api.Item?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }   // la foto abierta en el visor
+    var menu by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     // Las fotos salen tapadas. Destaparlas todas pide confirmación y dura lo que esta pantalla: al volver a
     // los grupos o bloquearse la app se tapan otra vez.
@@ -110,7 +127,7 @@ fun VaultScreen(state: AppState) {
         uploading = true
         try {
             val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (raw != null) state.upload(ImageUtil.normalizeJpeg(raw))
+            if (raw != null) state.upload(withContext(Dispatchers.Default) { ImageUtil.normalizeJpeg(raw) })
         } catch (e: Exception) {
             state.error = photoError
         } finally {
@@ -166,10 +183,23 @@ fun VaultScreen(state: AppState) {
             },
             navigationIcon = { GroupsBack(state) },
             actions = {
-                if (!solo) FilledTonalButton(onClick = { scope.launch { state.showInviteCode() } }, shape = RoundedCornerShape(16.dp)) {
-                    Text(stringResource(R.string.invite), fontWeight = FontWeight.Bold)
+                // El ojo destapa o tapa todas. Solo cuenta lo que ya se puede ver: las nuevas se abren una a una.
+                if (!state.waitingForKey && state.items.any { Labels.kind(it.status, it.confirmedByMe, it.deleteAt) == TileKind.PHOTO })
+                    IconButton(onClick = { if (uncovered) uncovered = false else confirmingUncover = true }) {
+                        Icon(painterResource(if (uncovered) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                            stringResource(if (uncovered) R.string.photos_cover else R.string.photos_uncover), tint = cs.onSurface)
+                    }
+                Box {
+                    val more = stringResource(R.string.menu_more)
+                    IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = more }) {
+                        Text("⋮", fontSize = 24.sp, color = cs.onSurface)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (!solo) DropdownMenuItem(text = { Text(stringResource(R.string.invite)) },
+                            onClick = { menu = false; scope.launch { state.showInviteCode() } })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; showSettings = true })
+                    }
                 }
-                TextButton(onClick = { showSettings = true }) { Text(stringResource(R.string.settings)) }
             })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -206,29 +236,37 @@ fun VaultScreen(state: AppState) {
             if (state.waitingForKey) {
                 WaitingForKey(Modifier.weight(1f))
             } else {
-                if (state.items.any { Labels.kind(it.status, it.confirmedByMe, it.deleteAt) == TileKind.PHOTO }) StatusStrip(
-                    stringResource(if (uncovered) R.string.photos_shown else R.string.photos_covered), cs.surfaceVariant, cs.onSurface,
-                    stringResource(if (uncovered) R.string.photos_cover else R.string.photos_show_all)) {
-                    if (uncovered) uncovered = false else confirmingUncover = true
+                val zone = remember { ZoneId.systemDefault() }
+                val today = Timeline.day(now, zone)
+                val days = remember(state.items) { Timeline.days(state.items, zone) }
+                val grid = rememberLazyGridState()
+                // Al llegar una foto se ve si ya se estaba arriba del todo o si es propia; si no, no se mueve lo que se mira.
+                val newest = days.firstOrNull()?.items?.firstOrNull()
+                val shownNewest = remember { arrayOfNulls<String>(1) }
+                SideEffect {
+                    if (newest?.id != shownNewest[0]) {
+                        val arrived = shownNewest[0] != null
+                        shownNewest[0] = newest?.id
+                        if (arrived && (!grid.canScrollBackward || newest?.uploader == state.myUserId)) grid.requestScrollToItem(0)
+                    }
                 }
                 Box(Modifier.weight(1f)) {
                     if (state.items.isEmpty() && !solo) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
-                    LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(16.dp),
+                    LazyVerticalGrid(GridCells.Fixed(3), state = grid, contentPadding = PaddingValues(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (solo) item(span = { GridItemSpan(maxLineSpan) }) { SoloCard(state) }
                         if (solo && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(stringResource(R.string.solo_empty), color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
                                 textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp))
                         }
-                        items(state.items) { item ->
-                            Tile(state, item, state.vault?.memberCount ?: 0, now, covered = !uncovered) {
-                                if (item.status == "shared") viewing = item
-                                else scope.launch {
-                                    // «Toca para ver»: tocar confirma y abre la foto (los servidores anteriores esperan a todo el grupo).
-                                    state.confirm(item.id)
-                                    state.items.firstOrNull { it.id == item.id && it.status == "shared" }?.let { viewing = it }
-                                }
+                        days.forEach { day ->
+                            if (day.date != null) item(key = "dia " + day.date, span = { GridItemSpan(maxLineSpan) }) {
+                                Text(dayLabel(context, day.date, today), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                            }
+                            items(day.items, key = { it.id }) { item ->
+                                Tile(state, item, state.vault?.memberCount ?: 0, now, covered = !uncovered) { viewing = item.id }
                             }
                         }
                     }
@@ -252,7 +290,7 @@ fun VaultScreen(state: AppState) {
 
     if (Invite.sheetVisible(state.inviteCode, state.inviteError)) InviteSheet(state)
     if (showSettings) SettingsSheet(state) { showSettings = false }
-    viewing?.let { ViewerDialog(state, it, startCovered = !uncovered) { viewing = null } }
+    viewing?.let { ViewerDialog(state, it, allUncovered = uncovered) { viewing = null } }
     if (confirmingUncover) AlertDialog(
         onDismissRequest = { confirmingUncover = false },
         title = { Text(stringResource(R.string.photos_show_title)) },
@@ -262,79 +300,91 @@ fun VaultScreen(state: AppState) {
     )
 }
 
+/** Quién subió la foto, para enseñarlo: «Tú», su nombre o, si ya no está en el grupo, «Alguien». */
 @Composable
-fun DecryptedPhoto(state: AppState, item: Api.Item, modifier: Modifier = Modifier,
-                   contentScale: ContentScale = ContentScale.Crop) {
-    var bytes by remember(item.id) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(item.id) { bytes = state.content(item.id) }
-    val bmp = remember(bytes) { bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() } }
-    if (bmp != null) {
-        Image(bitmap = bmp.asImageBitmap(), contentDescription = stringResource(R.string.viewer_photo_desc),
-            modifier = modifier, contentScale = contentScale)
-    } else {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun uploaderName(state: AppState, userId: String): String {
+    if (userId == state.myUserId) return stringResource(R.string.tile_you)
+    if (state.members.none { it.userId == userId }) return stringResource(R.string.member_someone)
+    val template = stringResource(R.string.member_n, 0)
+    return Names.of(state.members, userId) { n -> template.replace("0", n.toString()) }
+}
+
+/** La foto en pequeño, para la cuadrícula. */
+@Composable
+private fun PhotoThumb(state: AppState, item: Api.Item, modifier: Modifier = Modifier) {
+    var bmp by remember(item.id) { mutableStateOf(state.cachedThumb(item.id)) }
+    LaunchedEffect(item.id) {
+        if (bmp != null) return@LaunchedEffect
+        delay(100)   // al pasar deprisa por la cuadrícula no se pide lo que no llega a verse
+        var wait = 2000L
+        while (true) {
+            bmp = state.thumb(item)
+            if (bmp != null || wait > 60_000) break
+            delay(wait); wait *= 2   // sin conexión, o demasiadas peticiones seguidas
         }
+    }
+    val b = bmp
+    if (b != null) Image(b.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+    else Box(modifier, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** Un cuadro del grupo. Tapado dice de quién es la foto y a qué hora llegó; las que aún no se han abierto, que son nuevas. */
 @Composable
 fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, covered: Boolean, onClick: () -> Unit) {
-    val label = when (Labels.kind(item.status, item.confirmedByMe, item.deleteAt)) {
-        TileKind.PHOTO -> if (covered) stringResource(R.string.tile_covered) else null
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val kind = Labels.kind(item.status, item.confirmedByMe, item.deleteAt)
+    val who = uploaderName(state, item.uploader)
+    val time = item.createdAt?.let { timeLabel(ctx, it) }
+    val detail = when (kind) {
+        TileKind.PHOTO -> time ?: stringResource(R.string.tile_covered)
         TileKind.DELETING -> stringResource(R.string.tile_deleting, Labels.remaining(item.deleteAt ?: 0.0, now))
         TileKind.WAITING -> stringResource(R.string.tile_waiting, item.confirmations, members)
-        TileKind.TAP -> stringResource(R.string.tile_tap)
+        TileKind.TAP -> stringResource(R.string.tile_new) + (time?.let { ", $it" } ?: "")
     }
-    val cs = MaterialTheme.colorScheme
-    val deleting = item.deleteAt != null
-    val bg = when { label == null -> cs.surface; deleting -> cs.errorContainer; else -> cs.surfaceVariant }
+    val shown = kind == TileKind.PHOTO && !covered
+    val description = when {
+        kind == TileKind.TAP -> stringResource(R.string.tile_desc_new)
+        shown -> stringResource(R.string.viewer_photo_desc)
+        else -> stringResource(R.string.tile_covered)
+    } + ". " + who + (if (kind == TileKind.TAP || kind == TileKind.PHOTO) time?.let { ", $it" } ?: "" else ", $detail")
+    val (bg, detailColor) = when (kind) {
+        TileKind.TAP -> cs.primaryContainer to cs.onPrimaryContainer
+        TileKind.DELETING -> cs.errorContainer to cs.error
+        else -> cs.surfaceVariant to cs.onSurfaceVariant
+    }
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = bg,
-        modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-        if (label == null) {
-            DecryptedPhoto(state, item, Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)))
-        } else {
-            Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, textAlign = TextAlign.Center, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (deleting) cs.error else cs.onSurface)
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = description }) {
+        Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+            if (shown) PhotoThumb(state, item, Modifier.fillMaxSize())
+            else Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                Text(who, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, fontSize = 12.5.sp, lineHeight = 17.sp, color = detailColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 /**
- * Foto a pantalla completa con zoom (pellizco), arrastre y doble toque. Ventana sin capturas. Con [startCovered]
- * hay que pulsar «Ver foto» para enseñarla; hasta entonces ni se descarga ni se descifra.
+ * Las fotos a pantalla completa, empezando por [startId]; deslizando se pasa a la siguiente, en el orden del grupo.
+ * Ventana sin capturas. Cada foto tapada pide su «Ver foto»; hasta entonces ni se descarga ni se descifra. Con
+ * [allUncovered] se pasan sin tapar, menos las nuevas: «Ver foto» es también lo que las acepta.
  */
 @Composable
-fun ViewerDialog(state: AppState, item: Api.Item, startCovered: Boolean, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val errDecode = stringResource(R.string.viewer_err_decode)
-    val errContent = stringResource(R.string.viewer_err_content)
+    val ctx = LocalContext.current
+    val photos = remember(state.items) { Timeline.sorted(state.items) }
+    val opened = remember { mutableStateListOf<String>() }
+    val pager = rememberPagerState(photos.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { photos.size }
+    var zoomed by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf<Api.Item?>(null) }
+    LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) onClose() }
+    val current = photos.getOrNull(pager.currentPage.coerceAtMost(photos.lastIndex)) ?: return
+    fun covered(item: Api.Item) = item.id !in opened && !(allUncovered && item.status == "shared")
 
-    var covered by remember(item.id) { mutableStateOf(startCovered) }
-
-    LaunchedEffect(item.id, covered) {
-        if (covered) return@LaunchedEffect
-        val bytes = state.content(item.id)
-        if (bytes != null) {
-            bitmap = try { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } catch (e: Exception) { null }
-            if (bitmap == null) error = errDecode
-        } else {
-            error = errContent
-        }
-    }
-
-    var scale by remember { mutableStateOf(1f) }
-    var reporting by remember { mutableStateOf(false) }
-    var offX by remember { mutableStateOf(0f) }
-    var offY by remember { mutableStateOf(0f) }
-    var boxW by remember { mutableStateOf(1f) }
-    var boxH by remember { mutableStateOf(1f) }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(
@@ -342,43 +392,15 @@ fun ViewerDialog(state: AppState, item: Api.Item, startCovered: Boolean, onClose
             securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            val bmp = bitmap
-            if (covered) {
-                Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text(stringResource(R.string.viewer_covered), fontSize = 16.sp, lineHeight = 23.sp, color = Color.White, textAlign = TextAlign.Center)
-                    Button(onClick = { covered = false }, shape = RoundedCornerShape(18.dp)) {
-                        Text(stringResource(R.string.viewer_show), fontWeight = FontWeight.Bold)
-                    }
-                }
-            } else if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = stringResource(R.string.viewer_photo_desc),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                        .onSizeChanged { boxW = it.width.toFloat(); boxH = it.height.toFloat() }
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = {
-                                scale = Zoom.doubleTap(scale); offX = 0f; offY = 0f
-                            })
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { photos.getOrNull(it)?.id ?: it }, userScrollEnabled = !zoomed) { page ->
+                photos.getOrNull(page)?.let { item ->
+                    if (covered(item)) Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
+                        Text(stringResource(R.string.viewer_covered), fontSize = 16.sp, lineHeight = 23.sp, color = Color.White, textAlign = TextAlign.Center)
+                        Button(onClick = { opened += item.id }, shape = RoundedCornerShape(18.dp)) {
+                            Text(stringResource(R.string.viewer_show), fontWeight = FontWeight.Bold)
                         }
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = Zoom.scale(scale, zoom)
-                                offX = Zoom.pan(offX + pan.x, scale, boxW)
-                                offY = Zoom.pan(offY + pan.y, scale, boxH)
-                            }
-                        }
-                        .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offX, translationY = offY)
-                )
-            } else if (error != null) {
-                Text(error!!, color = cs.error, fontSize = 15.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp))
-            } else {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(Modifier.padding(16.dp), color = Color.White)
-                    Text(stringResource(R.string.viewer_decrypting), fontSize = 13.sp, color = Color(0xFFCCCCCC))
+                    } else ViewerPhoto(state, item) { zoomed = it }
                 }
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color(0xB3000000))
@@ -386,22 +408,89 @@ fun ViewerDialog(state: AppState, item: Api.Item, startCovered: Boolean, onClose
                 verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.close), color = Color.White, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.weight(1f))
-                if (item.uploader != state.myUserId) TextButton(onClick = { reporting = true }) {
+                if (current.uploader != state.myUserId) TextButton(onClick = { reporting = current }) {
                     Text(stringResource(R.string.report), color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton(onClick = { scope.launch { state.deleteItem(item.id); onClose() } }) {
+                TextButton(onClick = { state.appScope.launch { state.deleteItem(current.id) }; onClose() }) {
                     Text(stringResource(R.string.viewer_delete), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (!covered) Text(stringResource(R.string.viewer_hint), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x80000000)).padding(12.dp))
-            if (reporting) {
-                val memberTemplate = stringResource(R.string.member_n, 0)
-                val inGroup = state.members.any { it.userId == item.uploader }
-                val who = if (inGroup) Names.of(state.members, item.uploader) { n -> memberTemplate.replace("0", n.toString()) }
-                          else stringResource(R.string.member_someone)
-                ReportDialog(state, item.id, item.uploader, who) { sent -> reporting = false; if (sent) onClose() }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding().padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                val zone = ZoneId.systemDefault()
+                val at = current.createdAt?.let { dayLabel(ctx, Timeline.day(it, zone), LocalDate.now(zone)) + ", " + timeLabel(ctx, it) }
+                Text(listOfNotNull(uploaderName(state, current.uploader), at).joinToString(" · "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White, textAlign = TextAlign.Center)
+                val position = if (photos.size > 1) stringResource(R.string.viewer_position, photos.indexOf(current) + 1, photos.size) else null
+                val hint = if (covered(current)) null else stringResource(R.string.viewer_hint)
+                listOfNotNull(position, hint).takeIf { it.isNotEmpty() }?.let {
+                    Text(it.joinToString(" "), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center)
+                }
             }
+            reporting?.let { item ->
+                ReportDialog(state, item.id, item.uploader, uploaderName(state, item.uploader)) { sent -> reporting = null; if (sent) onClose() }
+            }
+        }
+    }
+}
+
+/** Una foto destapada, con zoom (pellizco), arrastre y doble toque. Si aún era nueva, primero la acepta. */
+@Composable
+private fun ViewerPhoto(state: AppState, item: Api.Item, onZoomed: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var bitmap by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var error by remember(item.id) { mutableStateOf<String?>(null) }
+    val errDecode = stringResource(R.string.viewer_err_decode)
+    val errContent = stringResource(R.string.viewer_err_content)
+    val accepted = item.status == "shared"
+    LaunchedEffect(item.id, accepted) {
+        if (bitmap != null) return@LaunchedEffect
+        if (!accepted) {
+            state.appScope.launch { state.confirm(item.id) }.join()   // al aceptarla cambia su estado y esto vuelve a empezar
+            if (state.items.none { it.id == item.id && it.status == "shared" }) error = errContent
+            return@LaunchedEffect
+        }
+        error = null
+        val bytes = state.content(item.id)
+        if (bytes == null) { error = errContent; return@LaunchedEffect }
+        bitmap = withContext(Dispatchers.Default) { runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
+        if (bitmap == null) error = errDecode
+    }
+
+    var scale by remember { mutableStateOf(1f) }
+    var offX by remember { mutableStateOf(0f) }
+    var offY by remember { mutableStateOf(0f) }
+    fun zoomTo(s: Float, x: Float, y: Float) { scale = s; offX = x; offY = y; onZoomed(s > Zoom.MIN) }
+    DisposableEffect(Unit) { onDispose { if (scale > Zoom.MIN) onZoomed(false) } }   // si la foto desaparece ampliada
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val bmp = bitmap
+        if (bmp != null) Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = stringResource(R.string.viewer_photo_desc),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoomTo(Zoom.doubleTap(scale), 0f, 0f) }) }
+                .pointerInput(Unit) {
+                    // Un dedo sobre la foto sin ampliar es para pasar a otra: ese gesto se deja a la lista.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val e = awaitPointerEvent()
+                            if (scale > Zoom.MIN || e.changes.count { it.pressed } > 1) {
+                                val s = Zoom.scale(scale, e.calculateZoom())
+                                val pan = e.calculatePan()
+                                zoomTo(s, Zoom.pan(offX + pan.x, s, size.width.toFloat()), Zoom.pan(offY + pan.y, s, size.height.toFloat()))
+                                e.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (e.changes.any { it.pressed })
+                    }
+                }
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offX, translationY = offY)
+        )
+        else if (error != null) Text(error!!, color = cs.error, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(Modifier.padding(16.dp), color = Color.White)
+            Text(stringResource(R.string.viewer_decrypting), fontSize = 13.sp, color = Color(0xFFCCCCCC))
         }
     }
 }

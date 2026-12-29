@@ -4,6 +4,17 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.26.0 (versionCode 36)
+Lo nuevo arriba, y una cuadrícula más ligera.
+- Las fotos más nuevas salen primero, separadas por días. Cada cuadro dice de quién es la foto y a qué hora llegó, sin destaparla. Las que aún no se han abierto salen en verde y como nuevas.
+- En el visor se pasa de una foto a otra deslizando. Cada foto tapada sigue pidiendo su «Ver foto», y hasta entonces no se descarga. Tras «Mostrar todas las fotos» se pasan sin tapar, menos las nuevas.
+- Una foto nueva se acepta al pulsar «Ver foto», no al tocar su cuadro.
+- Miniaturas: el móvil sube con cada foto una copia pequeña, cifrada con la misma clave, y la cuadrícula solo descarga y abre esa. Las fotos subidas con una versión anterior no la tienen: se descarga la entera y se abre reducida.
+- El ojo de arriba destapa o tapa todas las fotos. «Invitar» y «Ajustes» pasan al menú.
+- Abrir una foto sin conexión ya no puede cerrar la app: dice que no se pudo cargar.
+- Servidor (desplegar antes de publicar la app): `GET /vault` añade `createdAt` y `hasThumb` a cada foto, y `POST` y `GET /vault/items/:id/thumb` guardan y sirven la miniatura. Se borra con la foto. Las apps anteriores siguen funcionando.
+- Política de privacidad (es/en): la miniatura, y que el grupo ve quién subió cada foto y cuándo.
+
 ## 0.25.0 (versionCode 35)
 Empezar un grupo sin esperar a nadie.
 - Un grupo recién creado se puede usar con una sola persona. La invitación pasa a ser una tarjeta encima de las fotos.

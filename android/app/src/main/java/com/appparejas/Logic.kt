@@ -1,6 +1,9 @@
 package com.appparejas
 
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Lógica pura (sin Android) para poder testearla en JVM. */
 object Grace {
@@ -47,6 +50,49 @@ object Endpoints {
     const val CLEAR_CANCEL = "/vault/clear/cancel"
     fun deleteItem(id: String, graceSeconds: Int) = "/vault/items/$id?graceSeconds=$graceSeconds"
     fun cancelDeleteItem(id: String) = "/vault/items/$id/delete/cancel"
+    fun thumb(id: String) = "/vault/items/$id/thumb"
+}
+
+enum class DayKind { TODAY, YESTERDAY, DATE }
+
+/** Las fotos del grupo en el orden en que se enseñan: las más nuevas primero y separadas por el día en que llegaron. */
+object Timeline {
+    /** [date] es null si el servidor no dice cuándo llegaron. */
+    data class Day(val date: LocalDate?, val items: List<Api.Item>)
+
+    /** El servidor las manda de la más antigua a la más nueva; sin fecha se respeta ese orden, al revés. */
+    fun sorted(items: List<Api.Item>): List<Api.Item> = items.asReversed().sortedByDescending { it.createdAt ?: Long.MIN_VALUE }
+
+    fun day(at: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+
+    fun days(items: List<Api.Item>, zone: ZoneId): List<Day> =
+        sorted(items).groupBy { i -> i.createdAt?.let { day(it, zone) } }.map { (d, l) -> Day(d, l) }
+
+    fun kind(date: LocalDate, today: LocalDate): DayKind = when (date) {
+        today -> DayKind.TODAY
+        today.minusDays(1) -> DayKind.YESTERDAY
+        else -> DayKind.DATE
+    }
+}
+
+/** Tamaños de las miniaturas y de lo que se abre en memoria (lógica pura). */
+object Thumb {
+    const val SIDE = 400                 // lado corto de la miniatura, en píxeles: un cuadro de la cuadrícula
+    const val MAX_LONG = 1600            // lado largo como mucho (panorámicas)
+    const val MAX_BYTES = 200 * 1024     // el servidor admite 256 KB, ya cifrada
+
+    /** Factor de submuestreo (potencia de 2) con el que el lado corto no baja de [side]. */
+    fun sample(w: Int, h: Int, side: Int): Int {
+        var s = 1
+        while (minOf(w, h) / (s * 2) >= side) s *= 2
+        return s
+    }
+
+    /** Tamaño de la miniatura de una imagen de [w] x [h]. Nunca la agranda. */
+    fun size(w: Int, h: Int): Pair<Int, Int> {
+        val f = minOf(1f, SIDE.toFloat() / minOf(w, h), MAX_LONG.toFloat() / maxOf(w, h))
+        return maxOf(1, Math.round(w * f)) to maxOf(1, Math.round(h * f))
+    }
 }
 
 /** Zoom y desplazamiento de la foto (lógica pura). */
@@ -146,7 +192,7 @@ object VaultParser {
                 it.getString("mime"), it.getBoolean("confirmedByMe"), it.getInt("confirmations"),
                 if (it.isNull("deleteAt")) null else it.getDouble("deleteAt"),
                 if (it.isNull("deletedBy")) null else it.getString("deletedBy"),
-                it.optInt("keyVersion", 0))
+                it.optInt("keyVersion", 0), it.optLong("createdAt").takeIf { at -> at > 0 }, it.optBoolean("hasThumb", false))
         }
     }
 

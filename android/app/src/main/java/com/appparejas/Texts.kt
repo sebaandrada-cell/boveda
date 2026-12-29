@@ -35,6 +35,20 @@ fun UpdateStage.actionRes(): Int? = when (this) {
     else -> null
 }
 
+/** «Hoy», «Ayer» o «Sábado, 26 de diciembre». */
+fun dayLabel(ctx: Context, date: java.time.LocalDate, today: java.time.LocalDate): String = when (Timeline.kind(date, today)) {
+    DayKind.TODAY -> ctx.getString(R.string.day_today)
+    DayKind.YESTERDAY -> ctx.getString(R.string.day_yesterday)
+    DayKind.DATE -> android.text.format.DateUtils.formatDateTime(ctx,
+        date.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_SHOW_DATE or
+            (if (date.year == today.year) android.text.format.DateUtils.FORMAT_NO_YEAR else android.text.format.DateUtils.FORMAT_SHOW_YEAR))
+        .replaceFirstChar { it.uppercase() }
+}
+
+/** La hora, como la enseña el teléfono (12 o 24 horas). */
+fun timeLabel(ctx: Context, at: Long): String = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at))
+
 /** «Caduca el 4 de enero.» Si el servidor no dice la fecha, el plazo. */
 fun inviteExpiry(ctx: Context, expiresAt: Long?): String =
     if (expiresAt == null) ctx.getString(R.string.invite_expires_unknown)

@@ -46,6 +46,25 @@ object ImageUtil {
         }
     }
 
+    /** Miniatura JPEG de una foto ya normalizada, o null si no se puede hacer (la foto se sube igual, sin ella). */
+    fun thumbnail(jpeg: ByteArray): ByteArray? = try {
+        decode(jpeg, Thumb.SIDE)?.let { src ->
+            val (w, h) = Thumb.size(src.width, src.height)
+            val small = Bitmap.createScaledBitmap(src, w, h, true)
+            listOf(80, 55).firstNotNullOfOrNull { q ->
+                ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray().takeIf { it.size <= Thumb.MAX_BYTES }
+            }
+        }
+    } catch (_: Throwable) { null }
+
+    /** Abre una imagen reducida: el lado corto queda en [side] píxeles o algo más, nunca al tamaño entero sin necesidad. */
+    fun decode(bytes: ByteArray, side: Int): Bitmap? = try {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) null
+        else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = Thumb.sample(o.outWidth, o.outHeight, side) })
+    } catch (_: Throwable) { null }
+
     private fun applyExifRotation(raw: ByteArray, bmp: Bitmap): Bitmap {
         val orientation = try {
             ExifInterface(ByteArrayInputStream(raw))

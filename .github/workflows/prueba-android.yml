@@ -86,9 +86,9 @@ jobs:
         run: |
           pip install --quiet --break-system-packages pillow opencv-python-headless
           mkdir -p /tmp/salida
-          python3 -c "from PIL import Image; [Image.new('RGB', (1200, 1600), c).save(f'/tmp/{n}.jpg') for n, c in (('magenta', (255, 0, 255)), ('verde', (0, 255, 0)))]"
+          python3 -c "from PIL import Image; [Image.new('RGB', (1200, 1600), c).save(f'/tmp/{n}.jpg') for n, c in (('magenta', (255, 0, 255)), ('verde', (0, 255, 0)), ('cian', (0, 255, 255)))]"
           (cd backend && npm ci --silent)
-          nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/magenta.jpg > /tmp/salida/servidor.txt 2>&1 &
+          nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/magenta.jpg /tmp/cian.jpg > /tmp/salida/servidor.txt 2>&1 &
           for _ in $(seq 40); do grep -q listo /tmp/salida/servidor.txt && break; sleep 1; done; tail -3 /tmp/salida/servidor.txt
       - name: Recorrer la app
         uses: reactivecircus/android-emulator-runner@v2

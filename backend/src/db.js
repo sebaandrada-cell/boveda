@@ -173,6 +173,7 @@ ensureColumn("vaults", "key_version", "INTEGER NOT NULL DEFAULT 0");   // versi�
 ensureColumn("vaults", "rekey_needed", "INTEGER NOT NULL DEFAULT 0");  // 1 = alguien salió y falta rotar la DEK
 ensureColumn("vaults", "created_by", "TEXT");                          // quién creó el grupo (solo grupos nuevos)
 ensureColumn("items", "key_version", "INTEGER NOT NULL DEFAULT 0");    // con qué versión de la DEK se cifró
+ensureColumn("items", "thumb_path", "TEXT");                           // miniatura, también cifrada; NULL = no tiene
 
 // v27: ya no se guarda la clave privada envuelta con la contraseña (quien controle el servidor podía
 // abrirla al ver la contraseña en el login). Se borra la que hubiera; la recuperación es solo por frase.
