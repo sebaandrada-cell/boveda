@@ -1,6 +1,7 @@
 # Dockerfile — Bóveda backend
-# Node 22 trae el modulo nativo node:sqlite (flag --experimental-sqlite).
-FROM node:22-slim
+# Node 26 (LTS, con soporte hasta abril de 2029) trae el modulo nativo node:sqlite.
+# Si cambia, cambiar tambien node-version en .github/workflows/.
+FROM node:26-slim
 
 WORKDIR /app
 

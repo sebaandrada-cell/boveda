@@ -95,8 +95,10 @@ export function newRecoverySecret() { return crypto.randomBytes(16); }
 export function privateRaw(privateKeyObject) {
   return Buffer.from(b64urlToBuf(privateKeyObject.export({ format: "jwk" }).d));
 }
+// PKCS#8 y no JWK: solo tenemos la parte privada, y desde Node 24 un JWK sin la pública ("x") se rechaza.
+const X25519_PKCS8 = Buffer.from("302e020100300506032b656e04220420", "hex");
 export function importPrivateRaw(raw) {
-  return crypto.createPrivateKey({ key: { kty: "OKP", crv: "X25519", d: bufToB64url(raw), x: "" }, format: "jwk" });
+  return crypto.createPrivateKey({ key: Buffer.concat([X25519_PKCS8, raw]), format: "der", type: "pkcs8" });
 }
 function recoveryKey(secret) {
   return Buffer.from(crypto.hkdfSync("sha256", secret, RECOVERY_SALT, Buffer.alloc(0), 32));
