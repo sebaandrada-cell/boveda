@@ -325,6 +325,14 @@ def espera_aviso(espera=25):
         if time.time() > fin: return None
         time.sleep(1)
     return a
+def espera_sin_aviso(espera=15):
+    """Al abrir la app el aviso se quita, pero el sistema tarda un momento en hacerlo."""
+    fin = time.time() + espera
+    while (a := aviso()):
+        if time.time() > fin:
+            donde = [l.strip() for l in sh("dumpsys notification --noredact").splitlines() if l.strip().endswith("List:") or f"pkg={PKG}" in l]
+            raise Fallo(f"el aviso sigue ahí tras abrir la app · {donde} · {a[:600]}")
+        time.sleep(1)
 def a_los_grupos():
     if not hay("Nuevo grupo"): sh("input keyevent 4")
     busca("Nuevo grupo")
@@ -341,11 +349,11 @@ def avisos():
     ctl("novedad"); r = sh(TAREA); a = espera_aviso(); exige(a, f"no llega el aviso ({r})")
     exige("Hay novedades" in a and not re.search("Lucía|Escapadas|Marta", a), f"el aviso dice de más: {a[:900]}")
     sh("cmd statusbar expand-notifications"); time.sleep(3); foto("24c-aviso"); toca("Hay novedades"); busca("Nuevo grupo", espera=40)
-    exige(not aviso(), "el aviso sigue ahí tras abrir la app")
+    espera_sin_aviso()
     toca("Escapadas"); busca("Hacer foto"); time.sleep(5); sh("input keyevent 4"); busca("Nuevo grupo"); time.sleep(6); exige(not hay("Novedades"), "el grupo sigue marcado tras abrirlo")
     # con la app cerrada del todo por el sistema también llega
     ctl("novedad"); sh("input keyevent 3"); time.sleep(3); sh(f"am kill {PKG}"); time.sleep(2); sh(TAREA); exige(espera_aviso(), "con la app cerrada no llega")
-    abre(); busca("Nuevo grupo"); exige(not aviso(), "el aviso sigue ahí tras abrir la app")
+    abre(); busca("Nuevo grupo"); espera_sin_aviso()
     toca("Más opciones"); toca("Avisos"); toca("Desactivar"); time.sleep(4)
     exige(ctl("estado", email=MAIL)["llaves"] == 0, "la llave sigue en el servidor al desactivarlos")
     ctl("novedad"); sh("input keyevent 3"); time.sleep(3); r = sh(TAREA + " 2>&1"); time.sleep(8); exige(not aviso(), f"avisa después de desactivarlos ({r})")
