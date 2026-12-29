@@ -199,16 +199,28 @@ private struct Tile: View {
                 if shown { Thumbnail(item: item) } else {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(who).font(.subheadline.weight(.bold)).lineLimit(1)
-                        Text(detail(kind, time)).font(.caption).foregroundStyle(kind == .tap ? Theme.onPrimaryContainer : kind == .deleting ? Theme.error : Theme.secondary).lineLimit(2)
+                        Text(detail(kind, time)).font(.caption).foregroundStyle(colors(kind).text).lineLimit(2)
                     }.padding(10)
                 }
             }
-            .background(kind == .tap ? Theme.primaryContainer : kind == .deleting ? Theme.errorContainer : Theme.surfaceVariant)
+            .background(colors(kind).fill)
             .clipShape(.rect(cornerRadius: 18)).contentShape(.rect(cornerRadius: 18))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(s(kind == .tap ? "tile_desc_new" : shown ? "viewer_photo_desc" : "tile_covered") + ". " + who
-                + (kind == .tap || kind == .photo ? time.map { ", " + $0 } ?? "" : ", " + detail(kind, time)))
+            .accessibilityLabel(spoken(kind, shown: shown, who: who, time: time))
             .accessibilityAddTraits(.isButton)
+    }
+    private func colors(_ kind: TileKind) -> (fill: Color, text: Color) {
+        switch kind {
+        case .tap: (Theme.primaryContainer, Theme.onPrimaryContainer)
+        case .deleting: (Theme.errorContainer, Theme.error)
+        default: (Theme.surfaceVariant, Theme.secondary)
+        }
+    }
+    /// Lo que dice el lector de pantalla.
+    private func spoken(_ kind: TileKind, shown: Bool, who: String, time: String?) -> String {
+        let what = s(kind == .tap ? "tile_desc_new" : shown ? "viewer_photo_desc" : "tile_covered")
+        let extra = kind == .tap || kind == .photo ? time : detail(kind, time)
+        return what + ". " + [who, extra].compactMap { $0 }.joined(separator: ", ")
     }
     private func detail(_ kind: TileKind, _ time: String?) -> String {
         switch kind {
