@@ -290,7 +290,9 @@ def elige_de_galeria(cuantas=1):
     time.sleep(2)
     if PKG not in delante() or not hay("Hacer foto"):
         if cuantas > 1: foto(f"12d-elegidas-{cuantas}")
-        b = next((n for n in nodos() if re.match(r"(add|añadir|agregar|done|listo|hecho|open|abrir|select|seleccionar)( \(?\d+\)?)?$", (n.get("text") or n.get("content-desc") or "").strip(), re.I)), None)
+        ns = nodos(); rotulo = lambda n: (n.get("text") or n.get("content-desc") or "").strip()
+        # en el selector antiguo la flecha de atrás se llama «Listo» y deshace la selección: primero, «Abrir»
+        b = next((n for r in ("open|abrir|add|añadir|agregar|select|seleccionar", "done|listo|hecho") for n in ns if re.match(rf"({r})( \(?\d+\)?)?$", rotulo(n), re.I)), None)
         exige(b, f"no encuentro cómo terminar en el selector: {textos()}"); pulsa(b)
 def galeria():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; elige_de_galeria()
@@ -391,7 +393,11 @@ def movil_nuevo():
     abre(); busca("Ya tengo cuenta", espera=60); entra(CLAVE2); toca("Acepto"); busca("Recupera el acceso"); foto("20-recuperar")
     escribe("Código de recuperación", "AAAAAAAAAAAAAAAAAAAAAA=="); toca("Recuperar"); busca("Ese código de recuperación no corresponde a esta cuenta.")
     reescribe("AAAAAAAAAAAAAAAAAAAAAA==", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas"); busca(TAPADA, exacto=False)
-    muestra(); espera_color(MAGENTA, 1); foto("21-recuperadas")
+    muestra(); espera_color(VERDE, 1); foto("21-recuperadas")
+    for _ in range(4):                                     # la magenta es de un día anterior: queda más abajo
+        if color(MAGENTA) >= 1: break
+        sh("input swipe 540 1300 540 800 500"); time.sleep(2)
+    espera_color(MAGENTA, 1); foto("21b-recuperadas-abajo")
     return "con el código vuelven el grupo y las fotos; con uno falso, no"
 def borrar_cuenta():
     antes = ctl("estado", email=MAIL)
