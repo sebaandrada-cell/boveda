@@ -45,6 +45,17 @@ blob    = iv(12) || tag(16) || ct
 
 `blob` se sube como `application/octet-stream`. El servidor lo guarda y lo devuelve sin tocarlo.
 
+### Miniatura
+
+Desde la 0.26.0, quien sube una foto sube después una miniatura JPEG (400 píxeles de lado corto), hecha en el móvil y cifrada con la misma DEK, la misma versión y el mismo formato de `blob`, con su propio IV:
+
+```
+POST /vault/items/:id/thumb    X-Key-Version: la de la foto     // solo quien la subió, una vez, 256 KB como mucho
+GET  /vault/items/:id/thumb    // 403 not_accepted_yet como /content; 404 no_thumb si no tiene
+```
+
+`hasThumb` en `GET /vault` dice si la tiene. Es opcional: si falta o no se abre, el cliente usa la foto entera. El servidor no puede comprobar que corresponda a la foto. Se borra siempre con ella.
+
 ## Notas por plataforma
 
 - **iOS (CryptoKit):** `Curve25519.KeyAgreement` para X25519; `HKDF<SHA256>` con `salt`/`info`; `AES.GCM` con nonce explícito. Atención al orden `tag`/`ct`: CryptoKit usa `combined = nonce + ct + tag`; al construir/parsear el formato de esta spec hay que reordenar a `iv || tag || ct`.

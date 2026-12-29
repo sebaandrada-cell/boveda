@@ -1,11 +1,11 @@
 // servidor.mjs — Entorno de pruebas para la app Android: el backend de verdad (en modo producción y con la base
 // vacía), un buzón SMTP local que recibe sus correos y otra persona que se maneja por HTTP.
-// Todo corre dentro del runner: ni usa secretos ni toca el servidor de producción. Uso: servidor.mjs FOTO.jpg
+// Todo corre dentro del runner: ni usa secretos ni toca el servidor de producción. Uso: servidor.mjs FOTO.jpg MINIATURA.jpg
 import crypto from "node:crypto"; import fs from "node:fs"; import http from "node:http"; import net from "node:net";
 import os from "node:os"; import path from "node:path"; import { spawn } from "node:child_process"; import { DatabaseSync } from "node:sqlite";
 import * as cc from "../../backend/reference/clientcrypto.mjs";
 
-const FOTO = fs.readFileSync(process.argv[2]);
+const FOTO = fs.readFileSync(process.argv[2]), MINI = process.argv[3] && fs.readFileSync(process.argv[3]);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "prueba-"));
 const DB_PATH = path.join(tmp, "t.db"), BLOB_DIR = path.join(tmp, "blobs");
 const REPORT_EMAIL = "denuncias@example.com";
@@ -100,6 +100,14 @@ const acciones = {
     await api("POST", "/vault/keys?vaultId=" + S.vid, S.tok, { forUserId: S.id, wrappedDek: cc.seal(S.dek, kp.publicKeyB64), keyVersion: 0 });
     return api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO));
   },
+  // Lucía sube otra foto, esta con miniatura. La miniatura es de otro color: así se sabe cuál de las dos se está viendo.
+  // La primera que subió pasa a ser de hace tres días.
+  async sube() {
+    db.prepare("UPDATE items SET created_at = created_at - 3 * 86400000 WHERE id = (SELECT id FROM items WHERE uploader = ? ORDER BY created_at LIMIT 1)").run(S.id);
+    const { itemId } = await api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO));
+    await api("POST", `/vault/items/${itemId}/thumb?vaultId=${S.vid}`, S.tok, cc.encryptPhoto(S.dek, MINI));
+    return { id: itemId };
+  },
   // Otro grupo, creado por Lucía. Devuelve su código largo.
   async grupo({ nombre }) {
     const { vaultId, inviteCode: id } = await api("POST", "/vaults", S.tok, { name: nombre }), dek = cc.newDEK();
@@ -118,14 +126,16 @@ const acciones = {
       const { status } = await api("POST", `/vault/items/${i.id}/confirm?vaultId=${S.vid}`, S.tok);
       const r = await fetch(`http://127.0.0.1:3002/vault/items/${i.id}/content?vaultId=${S.vid}`, { headers: { Authorization: "Bearer " + S.tok } });
       const blob = Buffer.from(await r.arrayBuffer()), jpg = cc.decryptPhoto(S.dek, blob);
-      fotos.push({ status, enClaro: blob.includes(jpg.subarray(0, 64)), jpg: jpg.subarray(0, 2).toString("hex") === "ffd8", bytes: jpg.length });
+      const m = await fetch(`http://127.0.0.1:3002/vault/items/${i.id}/thumb?vaultId=${S.vid}`, { headers: { Authorization: "Bearer " + S.tok } });
+      const mini = m.ok ? cc.decryptPhoto(S.dek, Buffer.from(await m.arrayBuffer())) : null;
+      fotos.push({ mini: mini?.subarray(0, 2).toString("hex") === "ffd8" ? mini.length : 0, status, enClaro: blob.includes(jpg.subarray(0, 64)), jpg: jpg.subarray(0, 2).toString("hex") === "ffd8", bytes: jpg.length });
     }
     return { fotos };
   },
   async estado({ email }) {
     const u = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
     return { existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
-      cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
+      cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, miniaturas: items().filter(i => i.thumb_path).length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
       archivos: fs.existsSync(BLOB_DIR) ? fs.readdirSync(BLOB_DIR, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0,
       integrantes: db.prepare("SELECT COUNT(DISTINCT user_id) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };
   },

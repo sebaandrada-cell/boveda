@@ -1,4 +1,4 @@
-- You can now save photos in a group even if you are on your own.
-- You see each photo as soon as you accept it, without waiting for the others.
-- Invite with a link or a QR code. You can also paste the whole message where the code goes.
-- The recovery code is easier to copy and can be saved in your password manager. Your old one still works.
+- The newest photos come first, split by day. Without uncovering them you can see who sent them, when they arrived and which are new.
+- Swipe to move from one photo to the next. Hidden photos stay hidden until you tap "View photo".
+- Photos you upload from this version on load faster in the group and use less data.
+- The eye at the top shows or hides every photo. Invite and Settings are in the menu.

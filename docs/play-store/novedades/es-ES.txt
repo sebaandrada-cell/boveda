@@ -1,4 +1,4 @@
-- Ya puedes guardar fotos en un grupo aunque estés solo.
-- Ves cada foto en cuanto la aceptas, sin esperar a los demás.
-- Invita con un enlace o un QR. También puedes pegar el mensaje entero donde se pide el código.
-- El código de recuperación es más fácil de copiar y se puede guardar en tu gestor de contraseñas. El que ya tenías sigue valiendo.
+- Las fotos más nuevas salen arriba, separadas por días. Sin destaparlas ves de quién son, a qué hora llegaron y cuáles son nuevas.
+- Desliza para pasar de una foto a otra. Las tapadas siguen tapadas hasta que pulsas «Ver foto».
+- Las fotos que subas desde esta versión cargan antes y gastan menos datos en el grupo.
+- El ojo de arriba muestra o tapa todas las fotos. Invitar y Ajustes están en el menú.

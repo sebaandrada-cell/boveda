@@ -57,7 +57,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /**
  * Ui.kt — Compose screens for the main flow and a minimal state-based ViewModel.
@@ -100,7 +103,14 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     var events by mutableStateOf<List<Api.Event>>(emptyList())   // quién salió o a quién sacaron
     // Memory cache for decrypted photos (key = item id). Only in RAM, never to disk;
     // cleared when changing group or logging out. Avoids re-downloading and re-decrypting while scrolling.
-    private val plainCache = HashMap<String, ByteArray>()
+    private val plainCache = object : android.util.LruCache<String, ByteArray>(32 shl 20) {
+        override fun sizeOf(key: String, value: ByteArray) = value.size
+    }
+    // Lo mismo para la cuadrícula: las fotos ya abiertas en pequeño.
+    private val thumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(24 shl 20) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
+    }
+    private fun forgetPhotos() { plainCache.evictAll(); thumbs.evictAll() }
 
     // E2EE Recovery
     var recoveryPhraseToShow by mutableStateOf<String?>(null)   // shown ONCE after creating the account
@@ -150,7 +160,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     private fun resetSession() {
         termsOk = Terms.accepted(store.terms); blocked = null
         joinCode = ""; recoverySnoozed = false
-        forgetKeys(); plainCache.clear(); loggedIn = false; unlocked = true; myUserId = null
+        forgetKeys(); forgetPhotos(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
         needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
         error = null; info = null
@@ -238,8 +248,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             refresh()
         } catch (e: Exception) { error = s(if (e is Api.HttpError) R.string.join_err_rejected else R.string.join_err_network) }
     }
-    suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
-    fun leaveToGroups() { currentVaultId = null; forgetKeys(); plainCache.clear(); inviteCode = null; inviteError = null; vault = null }
+    suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
+    fun leaveToGroups() { currentVaultId = null; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; vault = null }
     private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear() }
     var inviteError by mutableStateOf<String?>(null)
     var inviteExpiresAt: Long? = null                       // cuándo caduca el último código pedido
@@ -599,12 +609,16 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     suspend fun upload(jpeg: ByteArray) {
         if (dek == null) { error = s(R.string.waiting_key_short); return }
+        val small = withContext(Dispatchers.Default) { ImageUtil.thumbnail(jpeg) }
         if (vault?.rekeyNeeded == true && !rotateKey()) { refresh() }
         val d = dek ?: run { error = s(R.string.key_changed_retry); return }
-        val (code, body) = try { api.upload(currentVaultId, Crypto.encryptPhoto(d, jpeg), dekVersion) }
+        val vid = currentVaultId
+        val version = dekVersion
+        val (code, body) = try { api.upload(vid, withContext(Dispatchers.Default) { Crypto.encryptPhoto(d, jpeg) }, version) }
             catch (e: Exception) { error = s(R.string.upload_failed); refresh(); return }
         when (Upload.result(code, body)) {
-            UploadResult.OK -> {}
+            // Si la miniatura no llega, la cuadrícula usa la foto entera: no es un fallo que enseñar.
+            UploadResult.OK -> if (small != null) quiet { api.uploadThumb(vid, org.json.JSONObject(body).getString("itemId"), Crypto.encryptPhoto(d, small), version) }
             UploadResult.KEY_CHANGED -> { forgetKeys(); error = s(R.string.key_changed_retry) }
             UploadResult.GROUP_FULL -> error = s(R.string.upload_group_full)
             UploadResult.TOO_MANY -> error = s(R.string.upload_too_many)
@@ -617,13 +631,36 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun destroy(graceSeconds: Int) { runCatching { api.destroy(currentVaultId, graceSeconds) }; refresh() }
     suspend fun cancelDestroy() { runCatching { api.cancelDestroy(currentVaultId) }; refresh() }
 
+    /** null si falla (sin conexión, por ejemplo), en vez de cerrar la app. */
+    private suspend fun <T> quiet(call: suspend () -> T): T? =
+        try { call() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
+    /** Descarga y descifra la foto entera. */
     suspend fun content(id: String): ByteArray? {
         plainCache[id]?.let { return it }
+        val vid = currentVaultId
         val d = keyFor(items.firstOrNull { it.id == id }?.keyVersion ?: dekVersion) ?: return null
-        val blob = api.content(currentVaultId, id) ?: return null
-        val plain = runCatching { Crypto.decryptPhoto(d, blob) }.getOrNull()
-        if (plain != null) plainCache[id] = plain
+        val plain = decrypted(d, quiet { api.content(vid, id) }) ?: return null
+        if (vid == currentVaultId) plainCache.put(id, plain)
         return plain
+    }
+    private suspend fun decrypted(key: ByteArray, blob: ByteArray?): ByteArray? =
+        if (blob == null) null else withContext(Dispatchers.Default) { runCatching { Crypto.decryptPhoto(key, blob) }.getOrNull() }
+
+    fun cachedThumb(id: String): android.graphics.Bitmap? = thumbs[id]
+    private val loadingThumbs = Semaphore(4)   // no abrir muchas a la vez: las fotos sin miniatura pesan
+
+    /** La foto en pequeño para la cuadrícula. Las subidas con una app anterior no tienen miniatura: se reduce la entera. */
+    suspend fun thumb(item: Api.Item): android.graphics.Bitmap? = loadingThumbs.withPermit {
+        thumbs[item.id] ?: run {
+            val vid = currentVaultId
+            val d = keyFor(item.keyVersion)
+            suspend fun open(blob: ByteArray?) = decrypted(d!!, blob)?.let { withContext(Dispatchers.Default) { ImageUtil.decode(it, Thumb.SIDE) } }
+            val bmp = if (d == null) null
+                else (if (item.hasThumb) open(quiet { api.thumb(vid, item.id) }) else null) ?: open(quiet { api.content(vid, item.id) })
+            if (bmp != null && vid == currentVaultId) thumbs.put(item.id, bmp)
+            bmp
+        }
     }
 
     suspend fun logout() {

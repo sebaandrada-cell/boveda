@@ -52,13 +52,15 @@ app.use((req, res, next) => {
 // Límites de abuso (ver ratelimit.js). Todos configurables por entorno.
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES || 15 * 1024 * 1024);
+const MAX_THUMB_BYTES = 256 * 1024;
 const MAX_ITEMS_PER_VAULT = Number(process.env.MAX_ITEMS_PER_VAULT || 1000);
 const MIN = 60_000, HOUR = 60 * MIN;
 // Tope general por IP (todo menos /health).
 app.use((req, res, next) => req.path === "/health" ? next()
   : limit({ name: "global", windowMs: MIN, max: Number(process.env.RL_GLOBAL_PER_MIN || 300) })(req, res, next));
 // Cuerpo: rechazo temprano por Content-Length, antes de leerlo.
-app.use(bodyGuard((req) => req.path === "/vault/items" ? MAX_UPLOAD_BYTES : MAX_JSON_BYTES));
+app.use(bodyGuard((req) => req.path === "/vault/items" ? MAX_UPLOAD_BYTES
+  : /^\/vault\/items\/[^/]+\/thumb$/.test(req.path) ? MAX_THUMB_BYTES : MAX_JSON_BYTES));
 
 app.use(express.json({ limit: MAX_JSON_BYTES }));
 // Recibe la foto YA CIFRADA (ciphertext) en el body. En produccion: multipart/upload resumible.
@@ -248,9 +250,15 @@ function mergeDeletion(currentAt, currentBy, userId, at) {
 }
 
 // ---------- crypto-shredding: el borrado real ----------
+// Los archivos de una foto: la foto y su miniatura, si tiene.
+function deleteBlobs(item) {
+  deleteBlob(item.blob_path);
+  if (item.thumb_path) deleteBlob(item.thumb_path);
+}
+
 function executeDestroy(vaultId, byUserId) {
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vaultId)) {
-    deleteBlob(it.blob_path);
+    deleteBlobs(it);
     db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
   }
   db.prepare("DELETE FROM items WHERE vault_id = ?").run(vaultId);
@@ -269,7 +277,7 @@ function executeDestroy(vaultId, byUserId) {
 // Borra un grupo que se quedó sin nadie: fotos (blobs), claves, invitaciones y la fila del grupo.
 function purgeVault(vaultId) {
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(vaultId)) {
-    deleteBlob(it.blob_path);
+    deleteBlobs(it);
     db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
   }
   for (const t of ["items", "vault_keys", "vault_key_chain", "vault_events", "invites", "screenshot_alerts"])
@@ -301,7 +309,7 @@ function dropMember(vaultId, userId, actorId, kind, deletePhotos) {
   let empty = false, gone = [];
   try {
     if (deletePhotos) {
-      gone = db.prepare("SELECT id, blob_path FROM items WHERE vault_id = ? AND uploader = ?").all(vaultId, userId);
+      gone = db.prepare("SELECT id, blob_path, thumb_path FROM items WHERE vault_id = ? AND uploader = ?").all(vaultId, userId);
       for (const it of gone) db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
       db.prepare("DELETE FROM items WHERE vault_id = ? AND uploader = ?").run(vaultId, userId);
     }
@@ -320,7 +328,7 @@ function dropMember(vaultId, userId, actorId, kind, deletePhotos) {
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
-  for (const it of gone) deleteBlob(it.blob_path);   // con la transacción ya cerrada
+  for (const it of gone) deleteBlobs(it);   // con la transacción ya cerrada
   if (empty) purgeVault(vaultId);
   return empty;
 }
@@ -905,7 +913,7 @@ app.get("/vault/members", auth, (req, res) => {
 // Borra de verdad las fotos cuyo borrado diferido ya venció (ventana de gracia cumplida).
 function sweepExpiredItems(vaultId) {
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ? AND delete_at IS NOT NULL AND delete_at <= ?").all(vaultId, now())) {
-    deleteBlob(it.blob_path);
+    deleteBlobs(it);
     db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
     db.prepare("DELETE FROM items WHERE id = ?").run(it.id);
   }
@@ -916,7 +924,7 @@ function sweepExpiredItems(vaultId) {
 function sweepAllExpiredItems() {
   const due = db.prepare("SELECT * FROM items WHERE delete_at IS NOT NULL AND delete_at <= ?").all(now());
   for (const it of due) {
-    deleteBlob(it.blob_path);
+    deleteBlobs(it);
     db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
     db.prepare("DELETE FROM items WHERE id = ?").run(it.id);
   }
@@ -954,6 +962,7 @@ app.get("/vault", auth, (req, res) => {
         confirmations: confs.length,
         deleteAt: it.delete_at, deletedBy: it.deleted_by,   // borrado diferido en curso
         keyVersion: it.key_version,                          // con qué versión de la DEK se cifró
+        createdAt: it.created_at, hasThumb: !!it.thumb_path,
       };
     });
   const hasMyKey = !!db.prepare("SELECT 1 FROM vault_keys WHERE vault_id = ? AND user_id = ?")
@@ -1019,6 +1028,25 @@ app.post("/vault/items", auth,
   res.json({ itemId: id, status: statusFor(true) });
 });
 
+// La miniatura de una foto recién subida, cifrada en el móvil con la misma clave. Va aparte para que una app sin
+// miniaturas siga funcionando: si falta, se enseña la foto entera. Solo la manda quien subió la foto y una vez.
+app.post("/vault/items/:id/thumb", auth,
+  limit({ name: "thumb-user", windowMs: HOUR, max: Number(process.env.RL_UPLOADS_PER_HOUR || 60), key: byUser }),
+  (req, res) => {
+  const v = currentVault(req);
+  if (!v || v.status === "destroyed") return res.status(404).json({ error: "no_vault" });
+  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+  if (!item) return res.status(404).json({ error: "item_not_found" });
+  if (item.uploader !== req.user.id) return res.status(403).json({ error: "only_uploader" });
+  if (item.thumb_path) return res.status(409).json({ error: "already_has_thumb" });
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: "empty_body" });
+  if (req.body.length > MAX_THUMB_BYTES) return res.status(413).json({ error: "payload_too_large" });
+  // La de la foto, no la vigente: si la clave rotó entre las dos subidas, la miniatura sigue siendo de esa foto.
+  if (Number(req.headers["x-key-version"]) !== item.key_version) return res.status(409).json({ error: "stale_key", keyVersion: item.key_version });
+  db.prepare("UPDATE items SET thumb_path = ? WHERE id = ?").run(putBlob(item.id + "-thumb", req.body), item.id);
+  res.json({ itemId: item.id });
+});
+
 // =====================================================================
 // ACEPTAR una foto. Cada integrante la acepta para sí: hasta entonces no la recibe, y no espera a los demás.
 // Quien la sube ya la ha aceptado. El `status` que ven las apps es el de quien pregunta, no el del grupo, así
@@ -1038,17 +1066,23 @@ app.post("/vault/items/:id/confirm", auth, (req, res) => {
 // =====================================================================
 // VER  (devuelve el ciphertext; el cliente lo descifra con la DEK)
 // =====================================================================
-app.get("/vault/items/:id/content", auth, (req, res) => {
-  const v = currentVault(req);
-  if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
-  const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
-  if (!item) return res.status(404).json({ error: "item_not_found" });
-  if (!db.prepare("SELECT 1 FROM item_confirmations WHERE item_id = ? AND user_id = ?").get(item.id, req.user.id))
-    return res.status(403).json({ error: "not_accepted_yet" });
-  res.setHeader("Content-Type", "application/octet-stream");
-  res.setHeader("Cache-Control", "no-store");
-  res.send(getBlob(item.blob_path));                 // ciphertext tal cual
-});
+// Contesta con el archivo que elija `file`. La miniatura sigue la misma regla que la foto: antes hay que aceptarla.
+function sendItem(file) {
+  return (req, res) => {
+    const v = currentVault(req);
+    if (!v || v.status === "destroyed") return res.status(410).json({ error: "vault_destroyed" });
+    const item = db.prepare("SELECT * FROM items WHERE id = ? AND vault_id = ?").get(req.params.id, v.id);
+    if (!item) return res.status(404).json({ error: "item_not_found" });
+    if (!db.prepare("SELECT 1 FROM item_confirmations WHERE item_id = ? AND user_id = ?").get(item.id, req.user.id))
+      return res.status(403).json({ error: "not_accepted_yet" });
+    if (!file(item)) return res.status(404).json({ error: "no_thumb" });
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(getBlob(file(item)));                   // ciphertext tal cual
+  };
+}
+app.get("/vault/items/:id/content", auth, sendItem(it => it.blob_path));
+app.get("/vault/items/:id/thumb", auth, sendItem(it => it.thumb_path));
 
 // =====================================================================
 // BORRADO SELECTIVO (una foto). Unilateral y con ventana de gracia de 60s por defecto.
@@ -1064,7 +1098,7 @@ app.delete("/vault/items/:id", auth, (req, res) => {
     db.prepare("UPDATE items SET delete_at = ?, deleted_by = ? WHERE id = ?").run(d.at, d.by, item.id);
     return res.json({ status: "pending_delete", deleteAt: d.at });
   }
-  deleteBlob(item.blob_path);
+  deleteBlobs(item);
   db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(item.id);
   db.prepare("DELETE FROM items WHERE id = ?").run(item.id);
   res.json({ status: "deleted" });
@@ -1096,7 +1130,7 @@ app.post("/vault/clear", auth, (req, res) => {
     return res.json({ status: "pending_clear", deleteAt: at });
   }
   for (const it of db.prepare("SELECT * FROM items WHERE vault_id = ?").all(v.id)) {
-    deleteBlob(it.blob_path);
+    deleteBlobs(it);
     db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(it.id);
   }
   db.prepare("DELETE FROM items WHERE vault_id = ?").run(v.id);
@@ -1160,7 +1194,7 @@ app.post("/admin/wipe-users", (req, res) => {
   let deletedUsers = 0;
   try { deletedUsers = db.prepare("SELECT COUNT(*) AS c FROM users").get().c; } catch (e) {}
   // Borrar también los blobs cifrados del disco, no solo las filas.
-  for (const it of db.prepare("SELECT blob_path FROM items").all()) deleteBlob(it.blob_path);
+  for (const it of db.prepare("SELECT blob_path, thumb_path FROM items").all()) deleteBlobs(it);
   // Orden por dependencias (hijos antes que padres). Borra TODO: cuentas, grupos, items, claves.
   db.exec(`
     DELETE FROM item_confirmations;

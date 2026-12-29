@@ -33,7 +33,9 @@ class Api(
         val id: String, val status: String, val uploader: String,
         val mime: String, val confirmedByMe: Boolean, val confirmations: Int,
         val deleteAt: Double? = null, val deletedBy: String? = null,
-        val keyVersion: Int = 0                                   // versión de la DEK con que se cifró
+        val keyVersion: Int = 0,                                  // versión de la DEK con que se cifró
+        val createdAt: Long? = null,                              // cuándo llegó (ms); null con un servidor anterior
+        val hasThumb: Boolean = false
     )
     data class Vault(val id: String, val name: String?, val status: String, val destroyAt: Double?, val destroyedBy: String?,
                      val hasMyKey: Boolean, val memberCount: Int, val maxMembers: Int,
@@ -394,9 +396,15 @@ class Api(
     /** Sube una foto ya cifrada con la DEK de [keyVersion]. Devuelve el HTTP y el cuerpo (ver [Upload]). */
     suspend fun upload(vid: String?, blob: ByteArray, keyVersion: Int): Pair<Int, String> =
         withRefresh { rawPostBytes(vp("/vault/items", vid), blob, "image/jpeg", keyVersion) }
+    /** La miniatura de una foto recién subida, cifrada con la misma DEK que ella. */
+    suspend fun uploadThumb(vid: String?, id: String, blob: ByteArray, keyVersion: Int) {
+        withRefresh { rawPostBytes(vp(Endpoints.thumb(id), vid), blob, "image/jpeg", keyVersion) }
+    }
     suspend fun confirm(vid: String?, id: String) { withRefresh { rawPostJson(vp("/vault/items/$id/confirm", vid), JSONObject()) } }
-    suspend fun content(vid: String?, id: String): ByteArray? = withRefresh {
-        val (code, bytes) = rawGetBytes(vp("/vault/items/$id/content", vid))
+    suspend fun content(vid: String?, id: String): ByteArray? = photo(vid, "/vault/items/$id/content")
+    suspend fun thumb(vid: String?, id: String): ByteArray? = photo(vid, Endpoints.thumb(id))
+    private suspend fun photo(vid: String?, path: String): ByteArray? = withRefresh {
+        val (code, bytes) = rawGetBytes(vp(path, vid))
         if (code in 200..299) bytes else null
     }
     /** Borrado UNILATERAL del grupo. graceSeconds > 0 => diferido cancelable. */
