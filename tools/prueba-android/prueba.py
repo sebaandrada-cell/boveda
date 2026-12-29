@@ -318,7 +318,7 @@ def varias():
     f = ctl("confirma")["fotos"][-5:]; exige(all(x["jpg"] and x["mini"] and not x["enClaro"] for x in f), f"alguna no se puede abrir: {f}")
     return "tres de una vez; con dos sin conexión, «Reintentar» sube solo esas"
 TAREA = f"cmd jobscheduler run -f {PKG} 1"      # la que pregunta si hay algo nuevo: se lanza sin esperar la media hora
-def aviso(): return next((b for b in re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact")) if b.startswith("NotificationRecord(") and f"pkg={PKG}" in b and "news" in b), None)
+def aviso(): return next((b for b in re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact")) if re.match(rf"NotificationRecord\([^:]*: pkg={re.escape(PKG)} ", b)), None)   # solo los puestos: detrás va el historial
 def espera_aviso(espera=25):
     fin = time.time() + espera
     while not (a := aviso()):
