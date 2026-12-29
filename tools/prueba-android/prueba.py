@@ -364,7 +364,9 @@ def version_nueva():
     try:
         busca(aviso_v, espera=40); foto("24d-version-nueva"); toca("Descargar"); time.sleep(6)
         d = delante(); exige(PKG not in d, f"no abre el navegador: {d}")
-        exige("github.com" in sh("dumpsys activity activities"), "no abre la página de descarga")
+        # Chrome puede enseñar antes su bienvenida y perder la dirección: vale con lo que pidió la app
+        pedido = sh("logcat -d -b all | grep 'START u0' | grep android.intent.action.VIEW | tail -3")
+        exige("github.com" in pedido + sh("dumpsys activity activities"), f"no abre la página de descarga: {pedido[-300:]}")
         if hay("Chrome"): sh("input keyevent 4"); time.sleep(1)   # Android 8 pregunta antes con qué navegador
         sh("input keyevent 3"); time.sleep(2); abre(); busca(aviso_v)
     finally: ctl("publica", version="0.1.0")
