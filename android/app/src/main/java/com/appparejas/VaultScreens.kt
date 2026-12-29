@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -104,12 +105,10 @@ fun VaultScreen(state: AppState) {
     var showSettings by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }   // la foto abierta en el visor
     var menu by remember { mutableStateOf(false) }
-    var uploading by remember { mutableStateOf(false) }
     // Las fotos salen tapadas. Destaparlas todas pide confirmación y dura lo que esta pantalla: al volver a
     // los grupos o bloquearse la app se tapan otra vez.
     var uncovered by remember { mutableStateOf(false) }
     var confirmingUncover by remember { mutableStateOf(false) }
-    val photoError = stringResource(R.string.photo_err_process)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -122,19 +121,10 @@ fun VaultScreen(state: AppState) {
     LaunchedEffect(state.notice) { if (state.notice != null) { delay(5000); state.notice = null } }
     BackHandler { state.leaveToGroups() }
 
-    // appScope: si la app se bloquea al volver de la cámara, la subida no se corta.
-    fun uploadFromUri(uri: Uri, tempFile: File? = null) = state.appScope.launch {
-        uploading = true
-        try {
-            val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (raw != null) state.upload(withContext(Dispatchers.Default) { ImageUtil.normalizeJpeg(raw) })
-        } catch (e: Exception) {
-            state.error = photoError
-        } finally {
-            uploading = false
-            tempFile?.let { runCatching { it.delete() } }
-        }
-    }
+    val sending = state.sending
+    val uploading = sending?.running == true
+    val view = LocalView.current
+    DisposableEffect(uploading) { view.keepScreenOn = uploading; onDispose { view.keepScreenOn = false } }
 
     var cameraFile by remember { mutableStateOf<File?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -143,14 +133,14 @@ fun VaultScreen(state: AppState) {
     ) { ok: Boolean ->
         state.pickingPhoto = false
         val uri = cameraUri; val file = cameraFile
-        if (ok && uri != null) uploadFromUri(uri, file)
+        if (ok && uri != null) state.send(listOf(uri))
         else file?.let { runCatching { it.delete() } }
         cameraUri = null; cameraFile = null
     }
 
     val pickPhoto = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? -> state.pickingPhoto = false; if (uri != null) uploadFromUri(uri) }
+        ActivityResultContracts.PickMultipleVisualMedia(Upload.PICK_MAX)
+    ) { photos: List<Uri> -> state.pickingPhoto = false; state.send(photos) }
 
     fun launchCamera() {
         val dir = File(context.cacheDir, "camera").apply { mkdirs() }
@@ -215,6 +205,13 @@ fun VaultScreen(state: AppState) {
                 StatusKind.NONE -> {}
             }
             state.error?.let { ErrorText(it, Modifier.padding(horizontal = 16.dp)) }
+            if (sending != null && sending.running && (sending.total > 1 || sending.group != state.currentVaultId))
+                StatusStrip(stringResource(R.string.upload_progress, sending.position, sending.total), cs.surfaceVariant, cs.onSurface,
+                    if (sending.left.size > 1) stringResource(R.string.cancel) else null) { state.cancelUploads() }
+            sending?.stopped?.takeIf { sending.group == state.currentVaultId }?.let { why ->
+                StatusStrip(pluralStringResource(R.plurals.upload_left, sending.left.size, sending.left.size) + " " + stringResource(why.res()),
+                    cs.errorContainer, cs.error, stringResource(R.string.upload_retry)) { state.retryUploads() }
+            }
             // Quién entró, salió o fue sacado (últimas 24 h). Lo ve todo el grupo.
             GroupEvents.latest(state.events, now, state.myUserId)?.let { e ->
                 val gone = e.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.member_someone)

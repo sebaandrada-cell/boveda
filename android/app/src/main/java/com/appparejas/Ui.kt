@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.appparejas.Api
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -158,6 +159,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 
     /** Olvida en memoria todo lo de la cuenta que estaba abierta. */
     private fun resetSession() {
+        dropSending()
         termsOk = Terms.accepted(store.terms); blocked = null
         joinCode = ""; recoverySnoozed = false
         forgetKeys(); forgetPhotos(); loggedIn = false; unlocked = true; myUserId = null
@@ -314,6 +316,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     suspend fun leaveGroup(deletePhotos: Boolean) {
         val vid = currentVaultId ?: return
         if (runCatching { api.leaveVault(vid, deletePhotos) }.isFailure) { error = s(R.string.leave_failed); return }
+        if (sending?.group == vid) dropSending()
         leaveToGroups()
         refresh()
     }
@@ -607,26 +610,89 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         return k
     }
 
-    suspend fun upload(jpeg: ByteArray) {
-        if (dek == null) { error = s(R.string.waiting_key_short); return }
-        val small = withContext(Dispatchers.Default) { ImageUtil.thumbnail(jpeg) }
-        if (vault?.rekeyNeeded == true && !rotateKey()) { refresh() }
-        val d = dek ?: run { error = s(R.string.key_changed_retry); return }
-        val vid = currentVaultId
-        val version = dekVersion
-        val (code, body) = try { api.upload(vid, withContext(Dispatchers.Default) { Crypto.encryptPhoto(d, jpeg) }, version) }
-            catch (e: Exception) { error = s(R.string.upload_failed); refresh(); return }
-        when (Upload.result(code, body)) {
-            // Si la miniatura no llega, la cuadrícula usa la foto entera: no es un fallo que enseñar.
-            UploadResult.OK -> if (small != null) quiet { api.uploadThumb(vid, org.json.JSONObject(body).getString("itemId"), Crypto.encryptPhoto(d, small), version) }
-            UploadResult.KEY_CHANGED -> { forgetKeys(); error = s(R.string.key_changed_retry) }
-            UploadResult.GROUP_FULL -> error = s(R.string.upload_group_full)
-            UploadResult.TOO_MANY -> error = s(R.string.upload_too_many)
-            UploadResult.TOO_BIG -> error = s(R.string.upload_too_big)
-            UploadResult.FAILED -> error = s(R.string.upload_failed)
-        }
-        refresh()
+    /** Fotos que se están subiendo o que se han quedado sin subir. La subida sigue aunque se cambie de pantalla. */
+    var sending by mutableStateOf<Sending<Uri>?>(null)
+        private set
+    private var uploadJob: Job? = null
+
+    /** Sube fotos de la cámara o la galería al grupo abierto. Si quedaban otras sin subir en él, van delante. */
+    fun send(photos: List<Uri>) {
+        val vid = currentVaultId ?: return
+        if (photos.isEmpty() || sending?.running == true) return
+        if (sending?.group != vid) dropSending()
+        sending = sending?.resume(photos) ?: Sending(vid, photos.distinct())
+        startUploads(vid)
     }
+    fun retryUploads() {
+        val s = sending?.takeIf { !it.running } ?: return
+        sending = s.resume()
+        startUploads(s.group)
+    }
+    fun cancelUploads() {
+        val s = sending ?: return
+        s.left.drop(1).forEach(::discard)
+        sending = s.cancel()
+    }
+    private fun dropSending() { uploadJob?.cancel(); sending?.left?.forEach(::discard); sending = null }
+
+    private fun startUploads(vid: String) {
+        error = null
+        uploadJob = appScope.launch {
+            var key: Pair<ByteArray, Int>? = null
+            var last = UploadResult.OK
+            while (true) {
+                val photo = sending?.takeIf { it.running }?.left?.first() ?: break
+                key = groupKey(vid) ?: key          // fuera del grupo se sigue con la que había al salir
+                val jpeg = withContext(Dispatchers.IO) { runCatching { readPhoto(photo) }.getOrNull() }
+                last = if (jpeg == null) UploadResult.UNREADABLE else put(vid, jpeg, key)
+                if (last == UploadResult.KEY_CHANGED && currentVaultId == vid && jpeg != null) {
+                    forgetKeys(); key = groupKey(vid)
+                    last = put(vid, jpeg, key)
+                }
+                sending = sending?.after(last)
+                if (sending?.stopped == null) discard(photo)
+                if (currentVaultId == vid) refresh()
+            }
+            val end = sending?.takeIf { it.left.isEmpty() } ?: return@launch
+            sending = null
+            if (end.total == 1 && end.skipped == 1) error = s(if (last == UploadResult.TOO_BIG) R.string.upload_too_big else R.string.photo_err_process)
+            else if (end.skipped > 0) error = ctx.resources.getQuantityString(R.plurals.upload_skipped, end.skipped, end.skipped)
+            else if (end.sent > 1) notice = ctx.resources.getQuantityString(R.plurals.upload_done, end.sent, end.sent)
+        }
+    }
+
+    private fun readPhoto(photo: Uri): ByteArray? =
+        ctx.contentResolver.openInputStream(photo)?.use { it.readBytes() }?.let { ImageUtil.normalizeJpeg(it) }
+
+    /** La clave vigente del grupo abierto y su versión. Si alguien salió, antes la rota. */
+    private suspend fun groupKey(vid: String): Pair<ByteArray, Int>? {
+        if (currentVaultId != vid) return null
+        if (dek == null || (vault?.rekeyNeeded == true && !rotateKey())) refresh()
+        return if (currentVaultId == vid) dek?.let { it to dekVersion } else null
+    }
+
+    /** Cifra y sube una foto con su miniatura. */
+    private suspend fun put(vid: String, jpeg: ByteArray, key: Pair<ByteArray, Int>?): UploadResult {
+        val (d, version) = key ?: return UploadResult.KEY_CHANGED
+        val (code, body) = quiet { api.upload(vid, withContext(Dispatchers.Default) { Crypto.encryptPhoto(d, jpeg) }, version) } ?: return UploadResult.FAILED
+        val r = Upload.result(code, body)
+        // Si la miniatura no llega, la cuadrícula usa la foto entera: no es un fallo que enseñar.
+        if (r == UploadResult.OK) quiet {
+            withContext(Dispatchers.Default) { ImageUtil.thumbnail(jpeg)?.let { Crypto.encryptPhoto(d, it) } }
+                ?.let { api.uploadThumb(vid, org.json.JSONObject(body).getString("itemId"), it, version) }
+        }
+        return r
+    }
+
+    /** Las fotos de la cámara pasan por un archivo temporal, sin cifrar: se borra en cuanto no hace falta. */
+    private val cameraDir = File(ctx.cacheDir, "camera")
+    private fun discard(photo: Uri) {
+        if (photo.authority == "${ctx.packageName}.fileprovider") photo.lastPathSegment?.let { File(cameraDir, it).delete() }
+    }
+    init {   // los que dejó la app si el sistema la cerró a media subida
+        cameraDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000L }?.forEach { it.delete() }
+    }
+
     suspend fun confirm(id: String) { runCatching { api.confirm(currentVaultId, id) }; refresh() }
     suspend fun destroy(graceSeconds: Int) { runCatching { api.destroy(currentVaultId, graceSeconds) }; refresh() }
     suspend fun cancelDestroy() { runCatching { api.cancelDestroy(currentVaultId) }; refresh() }

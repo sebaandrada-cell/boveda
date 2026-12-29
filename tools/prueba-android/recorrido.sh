@@ -14,8 +14,11 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ]; then   #
   for _ in $(seq 60); do adb shell service check package | grep -q ': found' && adb shell pm path android > /dev/null 2>&1 && break; sleep 2; done; sleep 15
 fi
 adb shell input keyevent 82; adb shell wm dismiss-keyguard
-adb shell mkdir -p /sdcard/Pictures; adb push /tmp/verde.jpg /sdcard/Pictures/verde.jpg > /dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/verde.jpg > /dev/null
+adb shell mkdir -p /sdcard/Pictures
+for f in verde verde2 verde3; do
+  adb push /tmp/verde.jpg /sdcard/Pictures/$f.jpg > /dev/null
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/$f.jpg > /dev/null
+done
 adb install -r /tmp/apks/$app.apk
 python3 prueba.py /tmp/salida "$1" 2>&1 | tee /tmp/salida/recorrido.txt
 b=${PIPESTATUS[0]}

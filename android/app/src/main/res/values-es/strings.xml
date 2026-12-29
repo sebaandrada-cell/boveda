@@ -147,7 +147,6 @@
     <string name="take_photo">Hacer foto</string>
     <string name="gallery">Galería</string>
     <string name="photo_err_process">No se pudo procesar la foto.</string>
-    <string name="waiting_key_short">Esperando la clave del grupo…</string>
     <string name="status_screenshot">Alguien del grupo intentó hacer una captura de pantalla</string>
     <string name="status_name_hint">Añade tu nombre para que los demás sepan quién eres</string>
     <string name="tile_deleting">Se borra en %1$d s</string>
@@ -227,6 +226,23 @@
     <string name="update_action">Actualizar</string>
     <string name="update_restart">Reiniciar</string>
 
+    <string name="upload_progress">Subiendo %1$d de %2$d</string>
+    <string name="upload_retry">Reintentar</string>
+    <plurals name="upload_left">
+        <item quantity="one">%1$d foto sin subir.</item>
+        <item quantity="many">%1$d fotos sin subir.</item>
+        <item quantity="other">%1$d fotos sin subir.</item>
+    </plurals>
+    <plurals name="upload_done">
+        <item quantity="one">%1$d foto subida.</item>
+        <item quantity="many">%1$d fotos subidas.</item>
+        <item quantity="other">%1$d fotos subidas.</item>
+    </plurals>
+    <plurals name="upload_skipped">
+        <item quantity="one">%1$d foto no se ha subido: pesa demasiado o no se puede abrir.</item>
+        <item quantity="many">%1$d fotos no se han subido: pesan demasiado o no se pueden abrir.</item>
+        <item quantity="other">%1$d fotos no se han subido: pesan demasiado o no se pueden abrir.</item>
+    </plurals>
     <plurals name="status_deleting">
         <item quantity="one">Borrando %1$d foto en %2$d s</item>
         <item quantity="many">Borrando %1$d fotos en %2$d s</item>
@@ -243,10 +259,10 @@
     <string name="event_removed">%1$s sacó a %2$s del grupo.</string>
     <string name="event_left">%1$s salió del grupo.</string>
     <string name="event_joined">%1$s entró en el grupo.</string>
-    <string name="upload_failed">La foto no se ha subido. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="upload_failed">Comprueba la conexión e inténtalo otra vez.</string>
     <string name="upload_too_big">La foto no se ha subido porque pesa demasiado.</string>
-    <string name="upload_too_many">La foto no se ha subido: has subido muchas seguidas. Espera un rato e inténtalo otra vez.</string>
-    <string name="upload_group_full">La foto no se ha subido: el grupo ha llegado al máximo de fotos. Borra alguna para añadir más.</string>
+    <string name="upload_too_many">Has subido muchas seguidas. Espera un rato e inténtalo otra vez.</string>
+    <string name="upload_group_full">El grupo ha llegado al máximo de fotos. Borra alguna para añadir más.</string>
     <string name="settings_leave">Salir del grupo</string>
     <string name="leave_title">¿Salir de este grupo?</string>
     <string name="leave_text">Dejas de ver las fotos del grupo. Si eres la última persona, el grupo y sus fotos se borran. Para volver necesitarás un código nuevo.</string>
