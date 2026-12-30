@@ -39,7 +39,7 @@ struct InviteSheet: View {
                     .multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(.vertical, 16).frame(maxWidth: .infinity)
                     .background(Theme.background, in: .rect(cornerRadius: 22)).padding(.top, 16).accessibilityIdentifier("invitacion")
                 // El código deja de valer al momento, por si se mandó a quien no era.
-                TextAction(s("invite_revoke"), color: Theme.error) { busy = true; Task { await session.revokeInvite(); busy = false } }.disabled(busy).padding(.top, 8)
+                TextAction(s("invite_revoke"), color: Theme.error) { busy = true; Task { await session.revokeInvite(); busy = false } }.disabled(busy).padding(.top, 8).padding(.leading, -8)
                 Text(s("invite_revoke_hint")).font(.footnote).foregroundStyle(Theme.secondary)
             }
         }
@@ -170,7 +170,7 @@ struct ReportSheet: View {
             ForEach(ReportReason.allCases) { r in
                 Button { reason = r } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: reason == r ? "largecircle.fill.circle" : "circle").foregroundStyle(reason == r ? Theme.primary : Theme.secondary)
+                        Image(systemName: reason == r ? "largecircle.fill.circle" : "circle").foregroundStyle(reason == r ? Theme.primary : Theme.secondary).accessibilityHidden(true)
                         Text(r.text).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }.frame(minHeight: 44).contentShape(.rect)

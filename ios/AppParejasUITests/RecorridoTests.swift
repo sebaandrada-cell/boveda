@@ -42,6 +42,14 @@ final class RecorridoTests: XCTestCase {
         return b
     }
     private func tap(_ name: String) { button(name).tap() }
+    /// El que está a la vista: el visor puede tener preparadas también las fotos de al lado.
+    private func tapVisible(_ name: String) {
+        _ = button(name)
+        let found = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(found, "«\(name)» no está a la vista"); found?.tap()
+    }
+    /// Lo del selector de fotos es de otro proceso y no se deja tocar por su nombre: se toca donde está.
+    private func touch(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     private func see(_ text: String, _ wait: TimeInterval = 15) {
         XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: wait), "no se ve «\(text)»")
     }
@@ -86,19 +94,19 @@ final class RecorridoTests: XCTestCase {
         tap("Galería")
         let picks = app.scrollViews.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'"))
         XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 30)); sleep(2)
-        picks.element(boundBy: 0).tap(); picks.element(boundBy: 1).tap(); shot("elegir fotos")
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        touch(picks.element(boundBy: 0)); touch(picks.element(boundBy: 1)); sleep(1); shot("elegir fotos")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.153)).tap()      // la marca de arriba a la derecha
         let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Foto tapada. Tú'"))
         XCTAssertTrue(mine.element(boundBy: 1).waitForExistence(timeout: 60)); shot("fotos subidas")
 
         // Ver una foto nueva: tapada, destapada y ampliada
         new.firstMatch.tap()
-        XCTAssertTrue(button("Ver foto").isHittable); shot("visor tapada")
-        tap("Ver foto")
+        _ = button("Ver foto"); sleep(1); shot("visor tapada")
+        tapVisible("Ver foto")
         let photo = app.images["Foto compartida"].firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20)); shot("visor destapada")
         app.swipeLeft(); sleep(1); shot("visor siguiente")
-        tap("Cerrar")
+        tapVisible("Cerrar")
 
         tap("Mostrar todas las fotos"); shot("aviso destapar"); tap("Mostrar")
         sleep(3); shot("fotos destapadas")
@@ -112,7 +120,8 @@ final class RecorridoTests: XCTestCase {
         app.swipeUp(); shot("ajustes abajo")
         tap("Denunciar"); see("Denunciar a Lucía"); tap("Aparece un menor"); shot("denunciar"); tap("Cancelar")
         tap("Sacar"); shot("sacar"); app.alerts.buttons["Sacar"].tap()
-        sleep(3); app.swipeDown(velocity: .fast)
+        sleep(3); shot("ajustes tras sacar")
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }        // sube al principio y cierra la hoja
         see("Sacaste a Lucía del grupo.", 20); shot("tras sacar")
         app.terminate()
 

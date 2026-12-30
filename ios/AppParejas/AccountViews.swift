@@ -63,7 +63,7 @@ struct WelcomeView: View {
             PasswordField(label: s("field_password"), text: $password)
             TextAction(s("forgot_password")) {
                 if cleanEmail.isEmpty { session.error = s("enter_email_recover") } else { Task { await session.requestPasswordReset(cleanEmail) } }
-            }.padding(.top, 4)
+            }.padding(.top, 4).padding(.leading, -8)
             Text(s("login_google_hint")).font(.footnote).foregroundStyle(Theme.secondary)
         } actions: {
             messages
@@ -157,8 +157,8 @@ struct TermsView: View {
     var body: some View {
         FormScreen(title: s("terms_title"), text: s("terms_body"), logo: true) {
             ForEach(["terms_rule_age", "terms_rule_minors", "terms_rule_consent", "terms_rule_abuse", "terms_rule_report"], id: \.self) { Bullet(s($0)) }
-            TextAction(s("terms_read")) { openURL(Pages.terms) }.padding(.top, 8)
-            TextAction(s("privacy_read")) { openURL(Pages.privacy) }
+            TextAction(s("terms_read")) { openURL(Pages.terms) }.padding(.top, 8).padding(.leading, -8)
+            TextAction(s("privacy_read")) { openURL(Pages.privacy) }.padding(.leading, -8)
         } actions: {
             if let e = session.error { ErrorText(e) }
             Text(s("terms_agree_note")).font(.footnote).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
