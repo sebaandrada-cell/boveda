@@ -13,7 +13,11 @@ final class RecorridoTests: XCTestCase {
         try XCTSkipIf(folder.isEmpty, "sin servidor de pruebas")
         continueAfterFailure = false
     }
-    override func tearDown() { if !folder.isEmpty { shot("final") } }
+    override func tearDown() {
+        guard !folder.isEmpty else { return }
+        shot("final")
+        if (testRun?.failureCount ?? 0) > 0 { print(app.debugDescription) }      // qué había en pantalla y dónde
+    }
 
     private func open(_ language: String) {
         app = XCUIApplication()

@@ -5,7 +5,6 @@ import SwiftUI
 
 struct GroupsView: View {
     @Environment(Session.self) private var session
-    @Environment(\.openURL) private var openURL
     @State private var newName = ""
     @State private var creating = false
     @State private var confirmingDelete = false
@@ -18,7 +17,7 @@ struct GroupsView: View {
                 Logo(size: 34)
                 Text(s("app_name")).font(.headline.weight(.heavy))
                 Spacer()
-                menu
+                AccountMenu(confirmingCode: $confirmingCode, confirmingDelete: $confirmingDelete)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -73,8 +72,15 @@ struct GroupsView: View {
             .buttonStyle(.wide(.tonal)).fixedSize().disabled(session.joining || session.joinCode.allSatisfy(\.isWhitespace))
         }.padding(.top, 8)
     }
+}
 
-    private var menu: some View {
+/// Aparte, para que el refresco de la lista no lo rehaga mientras está abierto.
+private struct AccountMenu: View {
+    @Binding var confirmingCode: Bool
+    @Binding var confirmingDelete: Bool
+    @Environment(Session.self) private var session
+    @Environment(\.openURL) private var openURL
+    var body: some View {
         Menu {
             Button(s("recovery_new")) { confirmingCode = true }
             Button(s("blocked_title")) { Task { await session.showBlocked() } }

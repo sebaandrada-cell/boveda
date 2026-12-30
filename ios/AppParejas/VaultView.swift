@@ -89,10 +89,7 @@ struct VaultView: View {
                     Image(systemName: uncovered ? "eye.slash" : "eye").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel(s(uncovered ? "photos_cover" : "photos_uncover"))
             }
-            Menu {
-                if !solo { Button(s("invite")) { Task { await session.showInviteCode() } } }
-                Button(s("settings")) { showingSettings = true }
-            } label: { MenuDots() }.accessibilityLabel(s("menu_more"))
+            VaultMenu(solo: solo, showingSettings: $showingSettings)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
     }
@@ -180,6 +177,19 @@ struct VaultView: View {
             Button { session.error = nil; showingPicker = true } label: { Text(s("gallery")).fixedSize() }.buttonStyle(.wide(.tonal)).fixedSize()
         }
         .disabled(uploading || session.waitingForKey).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+    }
+}
+
+/// Aparte, para que el refresco de cada 3 segundos no rehaga el menú mientras está abierto: se perdería el toque.
+private struct VaultMenu: View {
+    let solo: Bool
+    @Binding var showingSettings: Bool
+    @Environment(Session.self) private var session
+    var body: some View {
+        Menu {
+            if !solo { Button(s("invite")) { Task { await session.showInviteCode() } } }
+            Button(s("settings")) { showingSettings = true }
+        } label: { MenuDots() }.accessibilityLabel(s("menu_more"))
     }
 }
 
