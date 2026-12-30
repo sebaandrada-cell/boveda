@@ -42,7 +42,7 @@ jobs:
             || { echo "::error::No es una compilación correcta de main: $datos"; exit 1; }
           echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
