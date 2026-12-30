@@ -57,8 +57,7 @@ final class RecorridoTests: XCTestCase {
         tap("Crear cuenta con correo")
         type("Tu nombre", "Ana"); type("Correo", "ana@example.com")
         tap("Mostrar")                                   // el simulador tapa el campo oculto con su sugerencia de contraseña
-        type("Contraseña", "ejemplo-1234")
-        app.swipeUp()
+        type("Contraseña", "ejemplo-1234\n")          // «intro» cierra el teclado
         tap("Fecha de nacimiento"); tap("Aceptar")
         shot("crear cuenta")
         tap("Crear cuenta")

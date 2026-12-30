@@ -13,8 +13,6 @@ targets:
     platform: iOS
     sources:
       - path: AppParejas
-      - path: ../android/app/src/main/res/drawable-nodpi/logo_boveda.png
-        buildPhase: resources
     info:
       path: AppParejas/Info.plist   # lo escribe XcodeGen con lo de aquí; no se versiona
       properties:

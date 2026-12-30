@@ -70,7 +70,7 @@ jobs:
           PY
           for n in magenta cian verde ocre; do sips -s format jpeg /tmp/fotos/$n.png --out /tmp/fotos/$n.jpg > /dev/null; done
           cat > /tmp/servidor.sh <<'SH'
-          pkill -f prueba-android/servidor.mjs; sleep 1
+          pids=$(lsof -ti tcp:2525,3000-3003 -s tcp:LISTEN); [ -z "$pids" ] || kill $pids; sleep 1   # el backend es un proceso aparte
           nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/fotos/magenta.jpg /tmp/fotos/cian.jpg > /tmp/servidor.txt 2>&1 &
           for _ in $(seq 40); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
           cat /tmp/servidor.txt; exit 1
@@ -108,6 +108,8 @@ jobs:
           set -o pipefail
           (cd .. && bash /tmp/servidor.sh)
           xcrun simctl bootstatus "$UDID" -b > /dev/null
+          # Sin la presentación del teclado, que sale la primera vez y tapa las teclas.
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl addmedia "$UDID" /tmp/fotos/verde.jpg /tmp/fotos/ocre.jpg
           TEST_RUNNER_BOVEDA_CAPTURAS=/tmp/capturas xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasUITests \

@@ -47,8 +47,8 @@ struct WelcomeView: View {
             emailField
             PasswordField(label: s("field_password"), text: $password, new: true)
             BirthField(date: $birth)
-            messages
         } actions: {
+            messages
             AsyncButton(s("btn_create")) {
                 if let birth { await session.register(name: name, email: cleanEmail, password: password, birthDate: Birth.iso(birth)) }
             }
@@ -65,8 +65,8 @@ struct WelcomeView: View {
                 if cleanEmail.isEmpty { session.error = s("enter_email_recover") } else { Task { await session.requestPasswordReset(cleanEmail) } }
             }.padding(.top, 4)
             Text(s("login_google_hint")).font(.footnote).foregroundStyle(Theme.secondary)
-            messages
         } actions: {
+            messages
             AsyncButton(s("btn_login")) { await session.login(email: cleanEmail, password: password) }
                 .disabled(cleanEmail.isEmpty || password.isEmpty)
             TextAction(s("need_account")) { go(.register) }
@@ -118,9 +118,9 @@ struct VerifyView: View {
         FormScreen(title: s("verify_title"), text: s("verify_body", session.pendingVerifyEmail ?? ""), onBack: session.cancelCode) {
             Text(s("verify_spam_hint")).font(.footnote).foregroundStyle(Theme.secondary)
             CodeField(code: $code)
+        } actions: {
             if let i = session.info { InfoText(i) }
             if let e = session.error { ErrorText(e) }
-        } actions: {
             AsyncButton(s("btn_verify")) { await session.verifyEmail(code) }.disabled(code.count < 6)
             TextAction(s("resend_code")) { Task { await session.resendVerify() } }
         }
@@ -136,8 +136,8 @@ struct ResetView: View {
             Text(s("verify_spam_hint")).font(.footnote).foregroundStyle(Theme.secondary)
             CodeField(code: $code)
             PasswordField(label: s("field_new_password"), text: $password, new: true)
-            if let e = session.error { ErrorText(e) }
         } actions: {
+            if let e = session.error { ErrorText(e) }
             AsyncButton(s("btn_change_password")) { await session.confirmPasswordReset(code: code, newPassword: password) }
                 .disabled(code.count < 6 || password.count < 8)
         }
@@ -191,8 +191,8 @@ struct RestoreView: View {
                 TextField("", text: $code, axis: .vertical).textInputAutocapitalization(.characters).autocorrectionDisabled()
                     .font(.body.monospaced()).accessibilityLabel(s("field_recovery_code")).field()
             }
-            if let e = session.error { ErrorText(e) }
         } actions: {
+            if let e = session.error { ErrorText(e) }
             AsyncButton(s("btn_restore")) { await session.restore(code) }.disabled(code.allSatisfy(\.isWhitespace))
             TextAction(s("logout")) { Task { await session.logout() } }       // sin el código, al menos se puede entrar con otra cuenta
             TextAction(s("restore_no_code"), color: Theme.error) { confirmingDelete = true }
