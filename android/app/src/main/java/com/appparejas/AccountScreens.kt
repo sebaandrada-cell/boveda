@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -32,7 +31,7 @@ fun VerifyScreen(state: AppState) {
         actions = {
             PrimaryButton(stringResource(R.string.btn_verify), enabled = code.length >= 4) { scope.launch { state.verifyEmail(code) } }
             TextButton(onClick = { scope.launch { state.resendVerify() } }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.resend_code), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(stringResource(R.string.resend_code), fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
         }
     ) {
@@ -72,14 +71,12 @@ fun BiometricGateScreen(state: AppState) {
     val ask = { activity?.let { Biometric.prompt(it) { ok -> if (ok) state.unlocked = true } }; Unit }
     LaunchedEffect(Unit) { ask() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
-            VaultLogo(doorSize = 96.dp)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.Bottom) {
+            VaultMark(44.dp)
             Text(stringResource(R.string.unlock_title, stringResource(R.string.app_name)), fontSize = 28.sp, lineHeight = 34.sp,
-                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Text(stringResource(R.string.unlock_body), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
-                lineHeight = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, start = 12.dp, end = 12.dp))
+                fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))
+            Text(stringResource(R.string.unlock_body), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp,
+                lineHeight = 24.sp, modifier = Modifier.padding(top = 10.dp))
         }
         PrimaryButton(stringResource(R.string.btn_unlock)) { ask() }
         Spacer(Modifier.height(12.dp))
@@ -106,7 +103,7 @@ fun TermsScreen(state: AppState) {
                 scope.launch { busy = true; try { state.acceptTerms() } finally { busy = false } }
             }
             TextButton(onClick = { state.appScope.launch { state.logout() } }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.terms_decline), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(stringResource(R.string.terms_decline), fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
         }
     ) {
@@ -115,10 +112,10 @@ fun TermsScreen(state: AppState) {
             Text("•  " + stringResource(it), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 5.dp))
         }
         TextButton(onClick = { runCatching { links.openUri(termsUrl) } }, modifier = Modifier.padding(top = 8.dp)) {
-            Text(stringResource(R.string.terms_read), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(stringResource(R.string.terms_read), fontWeight = FontWeight.Medium, fontSize = 15.sp)
         }
         TextButton(onClick = { runCatching { links.openUri(privacyUrl) } }) {
-            Text(stringResource(R.string.privacy_read), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(stringResource(R.string.privacy_read), fontWeight = FontWeight.Medium, fontSize = 15.sp)
         }
     }
 }
@@ -156,7 +153,7 @@ fun RestoreScreen(state: AppState) {
             PrimaryButton(stringResource(R.string.btn_restore), enabled = phrase.isNotBlank()) { scope.launch { state.restore(phrase.trim()) } }
             // Sin el código no se puede seguir: al menos se puede salir y entrar con otra cuenta.
             TextButton(onClick = { state.appScope.launch { state.logout() } }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.logout), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(stringResource(R.string.logout), fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
             // Quien perdió el código puede empezar de cero con el mismo correo.
             TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -213,7 +210,7 @@ fun RecoveryPhraseScreen(state: AppState, phrase: String) {
                 }
             }
             TextButton(onClick = { state.recoverySaved() }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
-                Text(stringResource(R.string.recovery_written), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(stringResource(R.string.recovery_written), fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
             TextButton(onClick = { state.snoozeRecovery() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.recovery_later), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
@@ -221,10 +218,7 @@ fun RecoveryPhraseScreen(state: AppState, phrase: String) {
         }
     ) {
         MonoBox(RecoveryText.display(phrase), Modifier.padding(top = 8.dp))
-        FilledTonalButton(onClick = { copySecret(ctx, copied, phrase) }, shape = PillShape,
-            modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally)) {
-            Text(stringResource(R.string.copy_code), fontWeight = FontWeight.Bold)
-        }
+        QuietButton(stringResource(R.string.copy_code), color = MaterialTheme.colorScheme.primary) { copySecret(ctx, copied, phrase) }
         if (failed) ErrorText(stringResource(R.string.recovery_manager_failed))
     }
 }

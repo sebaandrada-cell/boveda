@@ -6,9 +6,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -29,11 +30,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Groups.kt — Lista de grupos. La lista ocupa el centro y se desplaza; las acciones (unirse con
- * código, crear grupo) quedan fijas abajo, al alcance del pulgar. Cerrar sesión y eliminar la
+ * código, crear grupo) quedan fijas abajo, al alcance del pulgar. El campo del código sale al pulsar
+ * «Tengo una invitación», o solo si ya hay un código dentro. Cerrar sesión y eliminar la
  * cuenta viven en el menú de arriba, lejos del botón principal.
  */
-private val ActionShape = RoundedCornerShape(20.dp)
-private val InputShape = RoundedCornerShape(18.dp)
 
 @Composable
 fun GroupsScreen(state: AppState) {
@@ -41,6 +41,9 @@ fun GroupsScreen(state: AppState) {
     val cs = MaterialTheme.colorScheme
     var newName by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
+    var joinOpen by remember { mutableStateOf(false) }
+    val joinShown = joinOpen || state.joinCode.isNotBlank()
+    BackHandler(enabled = creating || joinShown) { creating = false; joinOpen = false; state.joinCode = ""; state.error = null }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmNewCode by remember { mutableStateOf(false) }
     var showNews by remember { mutableStateOf(false) }
@@ -48,20 +51,17 @@ fun GroupsScreen(state: AppState) {
     val termsUrl = BuildConfig.BASE_URL + stringResource(R.string.terms_path)
     LaunchedEffect(Unit) { while (true) { state.refresh(); delay(5000) } }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) {
         GroupsTopBar(onLogout = { scope.launch { state.logout() } }, onNewCode = { confirmNewCode = true },
             onBlocked = { state.appScope.launch { state.showBlocked() } },
             onNews = { showNews = true },
             onTerms = { runCatching { links.openUri(termsUrl) } }, onDelete = { confirmDelete = true })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
-            if (state.recoveryPhraseToShow != null) StatusStrip(stringResource(R.string.recovery_pending), cs.primaryContainer,
-                cs.onPrimaryContainer, stringResource(R.string.recovery_pending_show), Modifier.padding(bottom = 10.dp)) { state.showRecoveryCode() }
-            Text(stringResource(R.string.groups_title), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
-            Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 15.sp,
-                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (state.recoveryPhraseToShow != null) StatusStrip(stringResource(R.string.recovery_pending), cs.primary,
+                stringResource(R.string.recovery_pending_show), Modifier) { state.showRecoveryCode() }
+            Spacer(Modifier.height(10.dp))
             if (state.vaults.isEmpty()) {
-                Text(stringResource(R.string.groups_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
-                    modifier = Modifier.padding(vertical = 8.dp))
+                Text(stringResource(R.string.groups_empty), fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(bottom = 18.dp))
             }
             state.vaults.forEach { v ->
                 GroupCard(v.name ?: stringResource(R.string.group_default_name),
@@ -70,33 +70,31 @@ fun GroupsScreen(state: AppState) {
                     state.appScope.launch { state.enterGroup(v.id) }
                 }
             }
+            HorizontalDivider(color = Hairline)
+            Text(stringResource(R.string.groups_subtitle), color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp,
+                modifier = Modifier.padding(vertical = 14.dp))
         }
         state.error?.let { ErrorText(it) }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (joinShown) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // Lo escrito se queda como está (cambiarlo a cada tecla pierde letras al escribir deprisa), salvo que ya haya un código dentro.
-            OutlinedTextField(state.joinCode, { if (it != state.joinCode) state.error = null; state.joinCode = InviteKey.find(it) ?: it }, label = { Text(stringResource(R.string.invite_code)) },
+            OutlinedTextField(state.joinCode, { if (it != state.joinCode) state.error = null; state.joinCode = InviteKey.find(it) ?: it; joinOpen = true },
+                label = { Text(stringResource(R.string.invite_code)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-                singleLine = true, shape = InputShape, colors = fieldColors(), modifier = Modifier.weight(1f))
-            FilledTonalButton(
+                singleLine = true, colors = fieldColors(), modifier = Modifier.weight(1f))
+            TextButton(
                 onClick = { state.appScope.launch { state.join() } },
-                enabled = state.joinCode.isNotBlank() && !state.joining, shape = InputShape, modifier = Modifier.height(56.dp)
-            ) { Text(stringResource(R.string.join), fontWeight = FontWeight.Bold) }
-        }
-        Spacer(Modifier.height(12.dp))
+                enabled = state.joinCode.isNotBlank() && !state.joining, modifier = Modifier.height(56.dp)
+            ) { Text(stringResource(R.string.join), fontWeight = FontWeight.Medium, fontSize = 16.sp) }
+        } else if (!creating) QuietButton(stringResource(R.string.have_invite)) { joinOpen = true }
+        Spacer(Modifier.height(8.dp))
         if (creating) {
             OutlinedTextField(newName, { newName = it }, label = { Text(stringResource(R.string.group_name_label)) },
-                singleLine = true, shape = InputShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth())
-            Button(
-                onClick = { val n = newName; newName = ""; creating = false; state.appScope.launch { state.createGroup(n) } },
-                enabled = newName.isNotBlank(), shape = ActionShape,
-                modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 8.dp)
-            ) { Text(stringResource(R.string.create_group), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-        } else {
-            Button(onClick = { creating = true }, shape = ActionShape, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                Text(stringResource(R.string.new_group), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                singleLine = true, colors = fieldColors(), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(stringResource(R.string.create_group), enabled = newName.isNotBlank()) {
+                val n = newName; newName = ""; creating = false; state.appScope.launch { state.createGroup(n) }
             }
-        }
+        } else PrimaryButton(stringResource(R.string.new_group)) { creating = true }
         Spacer(Modifier.height(20.dp))
     }
 
@@ -181,11 +179,10 @@ private fun GroupsTopBar(onLogout: () -> Unit, onNewCode: () -> Unit, onNews: ()
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val more = stringResource(R.string.menu_more)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        VaultLogo(doorSize = 26.dp)
-        Text(stringResource(R.string.app_name), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.weight(1f))
-        Box {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.groups_title), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        Box(Modifier.offset(x = 12.dp)) {
             IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = more }) {
                 Text("⋮", fontSize = 24.sp, color = cs.onSurfaceVariant)
             }

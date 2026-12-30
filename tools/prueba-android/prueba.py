@@ -208,7 +208,7 @@ def crea_grupo_viejo():
 def pega_mensaje():
     sh("input keyevent 4"); busca("Nuevo grupo"); c = otro["codigo"] = ctl("grupo", nombre="Cena")["codigo"]
     malo = c[:-1] + ("A" if c[-1] != "A" else "B")
-    escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
+    toca("Tengo una invitación"); escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
     exige(hay(malo), f"al fallar borra lo escrito: {textos()}")
     reescribe(malo, "Te invito a mi grupo: " + enlace_de(c)); exige(hay(c), f"no saca el código del mensaje: {textos()}"); foto("18c-mensaje-pegado")
     return "el código equivocado se queda para corregirlo y del mensaje entero saca el código"
@@ -253,12 +253,12 @@ def orden_y_miniaturas():
     exige(c[-1].startswith(TAPADA + "Lucía"), f"la de hace tres días no sale la última: {c}")
     exige(all(re.search(r", \d{1,2}:\d\d", x) for x in c), f"no dice la hora: {c}")
     t = textos(); exige("Hoy" in t and any(re.search(r"^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo),? \d", x) for x in t), f"no separa por días: {t}")
-    toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3.", exacto=False)
+    toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3")
     antes = pedidas(); desliza(); busca("Tú · Hoy", exacto=False); busca("Ver foto"); exige(pedidas() == antes, "al pasar descarga una foto tapada")
     toca("Ver foto"); espera_color(VERDE, 40); foto("11c-siguiente")
     normal = color(VERDE); ampliada = amplia(lambda v: v > normal + 5); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
     amplia(lambda v: v < normal + 3)
-    desliza(); busca("3 de 3.", exacto=False); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
+    desliza(); busca("3 de 3"); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
     desliza(False); toca("Ver foto"); v = espera_color(MAGENTA, 40); toca("Cerrar"); time.sleep(1)
     exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva")
     antes, minis = pedidas(), pedidas("/thumb 200"); muestra(); espera_color(CIAN, 1); espera_color(VERDE, 1); espera_color(MAGENTA, 1); foto("11d-miniaturas")

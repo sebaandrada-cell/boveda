@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Typography
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -66,12 +68,19 @@ private val AppColors = darkColorScheme(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),   // campos de texto
-    small      = RoundedCornerShape(16.dp),
-    medium     = RoundedCornerShape(20.dp),
-    large      = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(28.dp),   // diálogos y hojas
+    extraSmall = RoundedCornerShape(8.dp) ,   // campos de texto
+    small      = RoundedCornerShape(8.dp),
+    medium     = RoundedCornerShape(10.dp),
+    large      = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(16.dp),   // diálogos y hojas
 )
+
+/** Sin el espacio extra entre letras que trae Material 3 por defecto. */
+private val AppType = Typography().run {
+    copy(titleLarge = titleLarge.copy(letterSpacing = 0.sp), bodyLarge = bodyLarge.copy(letterSpacing = 0.sp),
+        bodyMedium = bodyMedium.copy(letterSpacing = 0.sp), bodySmall = bodySmall.copy(letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(letterSpacing = 0.sp))
+}
 
 class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por BiometricPrompt
     private lateinit var updater: Updater
@@ -109,7 +118,7 @@ class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por Bi
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takeInvite(intent)
 
         setContent {
-            MaterialTheme(colorScheme = AppColors, shapes = AppShapes) {
+            MaterialTheme(colorScheme = AppColors, shapes = AppShapes, typography = AppType) {
                 Surface(
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
@@ -123,7 +132,7 @@ class MainActivity : FragmentActivity() {  // FragmentActivity: requerido por Bi
                         val msg = updater.stage.textRes()
                         if (msg != null) {
                             Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                                StatusStrip(stringResource(msg), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                                StatusStrip(stringResource(msg), MaterialTheme.colorScheme.primary,
                                     updater.stage.actionRes()?.let { stringResource(it) }) { updater.act(launcher) }
                             }
                         }

@@ -4,6 +4,15 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.29.0 (versionCode 39)
+Estilo más sobrio, con las mismas funciones.
+- Sin cajas: listas con líneas finas, avisos en una línea y un solo botón relleno por pantalla. El verde queda para la acción principal y para lo nuevo.
+- La cuadrícula de fotos aprovecha mejor el ancho. En el visor, «Denunciar» y «Borrar esta foto» pasan abajo, al alcance del pulgar.
+- El campo del código de invitación sale al pulsar «Tengo una invitación». Los enlaces de invitación siguen abriendo la app como antes.
+- Dentro de la app, el logotipo es un dibujo de línea. El icono no cambia.
+- El botón Atrás cierra el campo del código o el de crear grupo sin salir de la app.
+- Sin cambios en el cifrado, el servidor ni los permisos.
+
 ## iOS 0.2.0, sin publicar (30/12/2026)
 La app de iPhone, al día con Android 0.27.0. No cambia el servidor ni el cifrado.
 - Clave del grupo por versiones: funciona en grupos de los que alguien ha salido y abre las fotos anteriores.
