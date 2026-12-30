@@ -76,6 +76,18 @@ class TokenStore(context: Context) {
         get() = runCatching { JSONObject(prefs.getString("news_seen", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } }.getOrDefault(emptyMap())
         set(v) = prefs.edit().putString("news_seen", JSONObject(v).toString()).apply()
 
+    // Recuperar la sesión en un móvil nuevo (ver Restore.kt). [restoreId]: la llave que este móvil dio de alta.
+    var restoreId: String?
+        get() = prefs.getString("restore_id", null)
+        set(v) = prefs.edit().apply { if (v == null) remove("restore_id") else putString("restore_id", v) }.apply()
+    var restoreSince: Long
+        get() = prefs.getLong("restore_since", 0L)
+        set(v) = prefs.edit().putLong("restore_since", v).apply()
+    /** Ya se miró si este móvil traía una llave. Solo se mira una vez, recién instalada la app: cerrar sesión no la reabre. */
+    var restoreChecked: Boolean
+        get() = prefs.getBoolean("restore_checked", false)
+        set(v) = prefs.edit().putBoolean("restore_checked", v).apply()
+
     /** Borra solo los tokens de sesión; conserva la clave privada X25519. */
-    fun clear() { prefs.edit().remove("news_token").remove("news_told").remove("news_seen").remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
+    fun clear() { prefs.edit().remove("restore_id").remove("restore_since").remove("news_token").remove("news_told").remove("news_seen").remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
 }

@@ -21,9 +21,9 @@ android {
     defaultConfig {
         applicationId = "com.boveda.app.apk"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 39
-        versionName = "0.29.0"
+        targetSdk = 37
+        versionCode = 40
+        versionName = "0.30.0"
     }
 
     buildFeatures { compose = true; buildConfig = true }

@@ -142,10 +142,24 @@ const acciones = {
   },
   async estado({ email }) {
     const u = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    return { llaves: u ? db.prepare("SELECT COUNT(*) c FROM news_tokens WHERE user_id=?").get(u.id).c : 0, existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
+    return { restaurar: u ? db.prepare("SELECT COUNT(*) c FROM restore_keys WHERE user_id=?").get(u.id).c : 0, llaves: u ? db.prepare("SELECT COUNT(*) c FROM news_tokens WHERE user_id=?").get(u.id).c : 0, existe: !!u, verificado: !!u?.email_verified, terminos: u?.terms_version ?? null, copia: !!u?.wrapped_private_key, sesiones: u ? db.prepare("SELECT COUNT(*) c FROM refresh_tokens WHERE user_id=?").get(u.id).c : 0,
       cuentas: db.prepare("SELECT COUNT(*) c FROM users").get().c, fotos: items().length, miniaturas: items().filter(i => i.thumb_path).length, fotosSuyas: items().filter(i => i.uploader !== S.id).length,
       archivos: fs.existsSync(BLOB_DIR) ? fs.readdirSync(BLOB_DIR, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0,
       integrantes: db.prepare("SELECT COUNT(DISTINCT user_id) c FROM vault_members").get().c, denuncias: db.prepare("SELECT reason, details, item_id IS NOT NULL foto, target = ? aLucia FROM reports").all(S.id ?? "") };
+  },
+  // Un álbum presentable para las capturas de la ficha de Play: fotos de Lucía y de la dueña del móvil, de varios días.
+  async album({ carpeta, email }) {
+    const yo = (await api("POST", "/auth/login", null, { email, password: "ejemplo-1234" })).token;
+    for (const { id } of items()) { db.prepare("DELETE FROM item_confirmations WHERE item_id = ?").run(id); db.prepare("DELETE FROM items WHERE id = ?").run(id); }   // las de un solo color
+    const fotos = fs.readdirSync(carpeta).filter(f => !f.includes("mini")).sort(), dias = [0, 0, 0, 0, 0, 1, 1, 1, 1, 4, 4, 4];
+    for (const [i, f] of fotos.entries()) {
+      const tok = i % 3 === 1 ? yo : S.tok, lee = (n) => cc.encryptPhoto(S.dek, fs.readFileSync(path.join(carpeta, n)));
+      const { itemId } = await api("POST", "/vault/items?vaultId=" + S.vid, tok, lee(f));
+      await api("POST", `/vault/items/${itemId}/thumb?vaultId=${S.vid}`, tok, lee(f.replace(".jpg", ".mini.jpg")));
+      for (const t of [yo, S.tok]) await api("POST", `/vault/items/${itemId}/confirm?vaultId=${S.vid}`, t);
+      db.prepare("UPDATE items SET created_at = created_at - ? WHERE id = ?").run((dias[i] ?? 4) * 86400000 + i * 60000, itemId);
+    }
+    return { fotos: fotos.length };
   },
   async peticiones() { return { lista: peticiones }; },
 };

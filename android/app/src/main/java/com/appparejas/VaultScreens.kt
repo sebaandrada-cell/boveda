@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -155,7 +156,8 @@ fun VaultScreen(state: AppState) {
     val you = stringResource(R.string.member_you)
     val memberTemplate = stringResource(R.string.member_n, 0)   // «Member 0»: solo para saber dónde va el número
     val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
-    Scaffold(containerColor = cs.background, topBar = {
+    // Con una foto abierta, lo de debajo no existe para los lectores de pantalla.
+    Scaffold(if (viewing != null) Modifier.clearAndSetSemantics {} else Modifier, containerColor = cs.background, topBar = {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
             title = {
@@ -246,7 +248,7 @@ fun VaultScreen(state: AppState) {
                 Box(Modifier.weight(1f)) {
                     if (state.items.isEmpty() && !solo) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
-                    LazyVerticalGrid(GridCells.Fixed(3), state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                    LazyVerticalGrid(PhotoColumns, state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (solo) item(span = { GridItemSpan(maxLineSpan) }) { SoloCard(state) }
                         if (solo && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -292,6 +294,15 @@ fun VaultScreen(state: AppState) {
         confirmButton = { TextButton(onClick = { uncovered = true; confirmingUncover = false }) { Text(stringResource(R.string.photos_show_all)) } },
         dismissButton = { TextButton(onClick = { confirmingUncover = false }) { Text(stringResource(R.string.cancel)) } }
     )
+}
+
+/** Tres columnas en un teléfono y más en un plegable abierto, una tableta o en apaisado, sin que las fotos crezcan sin fin. */
+private object PhotoColumns : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val n = maxOf(3, (availableSize + spacing) / (140.dp.roundToPx() + spacing))
+        val free = availableSize - spacing * (n - 1)
+        return List(n) { free / n + if (it < free % n) 1 else 0 }
+    }
 }
 
 /** Quién subió la foto, para enseñarlo: «Tú», su nombre o, si ya no está en el grupo, «Alguien». */
@@ -364,7 +375,7 @@ fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, covered: Bool
 
 /**
  * Las fotos a pantalla completa, empezando por [startId]; deslizando se pasa a la siguiente, en el orden del grupo.
- * Ventana sin capturas. Cada foto tapada pide su «Ver foto»; hasta entonces ni se descarga ni se descifra. Con
+ * Cada foto tapada pide su «Ver foto»; hasta entonces ni se descarga ni se descifra. Con
  * [allUncovered] se pasan sin tapar, menos las nuevas: «Ver foto» es también lo que las acepta.
  */
 @Composable
@@ -380,13 +391,10 @@ fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClos
     val current = photos.getOrNull(pager.currentPage.coerceAtMost(photos.lastIndex)) ?: return
     fun covered(item: Api.Item) = item.id !in opened && !(allUncovered && item.status == "shared")
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Encima de la pantalla y no en una ventana aparte: esa se cerraba al abrir un plegable. Las capturas las bloquea MainActivity.
+    BackHandler(onBack = onClose)
+    run {
+        Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { photos.getOrNull(it)?.id ?: it }, userScrollEnabled = !zoomed) { page ->
                 photos.getOrNull(page)?.let { item ->
                     if (covered(item)) Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -399,14 +407,15 @@ fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClos
                 }
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color(0xB3000000))
-                .safeDrawingPadding().padding(start = 8.dp, end = 20.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 8.dp, end = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = Color.White) }
                 Spacer(Modifier.weight(1f))
                 if (photos.size > 1) Text(stringResource(R.string.viewer_position, photos.indexOf(current) + 1, photos.size),
                     fontSize = 14.sp, color = Color(0xFFCCCCCC))
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000)).navigationBarsPadding()
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) {
                 val zone = ZoneId.systemDefault()
                 val at = current.createdAt?.let { dayLabel(ctx, Timeline.day(it, zone), LocalDate.now(zone)) + ", " + timeLabel(ctx, it) }

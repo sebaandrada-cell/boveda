@@ -38,7 +38,8 @@ jobs:
               t = f.read_text(); assert a in t, (f, a); f.write_text(t.replace(a, b))
           t, k = re.subn(r"window\.setFlags\([^)]*\)", "", (src/"MainActivity.kt").read_text()); assert k == 1
           (src/"MainActivity.kt").write_text(t)
-          cambia(src/"VaultScreens.kt", "SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff")
+          v = src/"VaultScreens.kt"   # hasta la 0.29.0 el visor era una ventana aparte, con su propio bloqueo
+          v.write_text(v.read_text().replace("SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff"))
           cambia(pathlib.Path("app/build.gradle.kts"), "https://parejas.duckdns.org", "http://10.0.2.2:3000")
           PY
           mkdir -p /tmp/apks; git worktree add -q /tmp/anterior v0.20.1
@@ -47,6 +48,10 @@ jobs:
           done
           cp android/app/build/outputs/apk/release/*.apk /tmp/apks/prueba.apk
           cp /tmp/anterior/android/app/build/outputs/apk/release/*.apk /tmp/apks/anterior.apk
+          # Otra copia en la que la prueba puede borrar los datos de la app sin borrar la llave de la sesión.
+          sed -i '0,/getByName("release") {/s//&\n            isDebuggable = true/' android/app/build.gradle.kts
+          (cd android && ./gradlew :app:assembleRelease --no-daemon -q)
+          cp android/app/build/outputs/apk/release/*.apk /tmp/apks/llave.apk
       - name: Versión publicada, medir el DEX y pasarla a APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +76,10 @@ jobs:
       matrix:
         api: [26, 34, 36]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
         modo: [completa]
-        include: [{ api: 34, modo: actualizar }]   # instalar encima de la 0.20.1, la del APK de GitHub
+        include:
+          - { api: 34, modo: capturas }     # las de plegable de la ficha de Play
+          - { api: 34, modo: actualizar }   # instalar encima de la 0.20.1, la del APK de GitHub
+          - { api: 36, modo: llave, imagen: google_apis_playstore }   # recuperar la sesión: solo funciona con Google Play
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -90,11 +98,22 @@ jobs:
           (cd backend && npm ci --silent)
           nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/magenta.jpg /tmp/cian.jpg > /tmp/salida/servidor.txt 2>&1 &
           for _ in $(seq 40); do grep -q listo /tmp/salida/servidor.txt && break; sleep 1; done; tail -3 /tmp/salida/servidor.txt
+      - name: Fotos de ejemplo para la ficha (Unsplash, a través de picsum.photos; no se guardan en el repositorio)
+        if: matrix.modo == 'capturas'
+        run: |
+          mkdir -p /tmp/fotos; n=0
+          for i in 164 1047 431 124 488 128 237 1018 365 401 835 787; do n=$((n+1))
+            curl -sfL --retry 3 "https://picsum.photos/id/$i/1200/1600" -o "/tmp/fotos/$(printf %02d $n)-$i.jpg"
+            curl -sfL "https://picsum.photos/id/$i/info"; echo; done
+          python3 -c "
+          import glob
+          from PIL import Image
+          for f in glob.glob('/tmp/fotos/*.jpg'): i = Image.open(f); i.thumbnail((480, 640)); i.save(f.replace('.jpg', '.mini.jpg'))"
       - name: Recorrer la app
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.imagen || 'google_apis' }}
           arch: x86_64
           profile: pixel_2
           disable-animations: true

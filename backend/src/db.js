@@ -48,6 +48,16 @@ db.exec(`
     created_at  INTEGER NOT NULL
   );
 
+  -- Llaves para recuperar la sesión en un móvil nuevo (src/restore.js). Solo la clave PÚBLICA; no abren fotos.
+  CREATE TABLE IF NOT EXISTS restore_keys (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    public_key  TEXT NOT NULL,               -- P-256, SPKI en base64
+    origin      TEXT NOT NULL,               -- firma de la app que la creó
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS restore_keys_user ON restore_keys (user_id);
+
   CREATE TABLE IF NOT EXISTS vaults (
     id           TEXT PRIMARY KEY,
     name         TEXT,                        -- nombre del grupo (ej. "Pareja", "Familia", "Equipo")

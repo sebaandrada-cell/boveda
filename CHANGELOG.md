@@ -4,6 +4,17 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.30.0 (versionCode 40)
+Recuperar la sesión al cambiar de móvil. Google Play lo exige desde abril de 2027.
+- Al configurar un móvil Android nuevo con los datos del anterior, Bóveda se abre con la sesión iniciada, sin escribir la contraseña. Para ver las fotos se sigue pidiendo el código de recuperación.
+- La llave que lo permite la guardan los servicios de Google Play, y el servidor solo tiene su parte pública. Abre la sesión, no las fotos: no lleva la clave privada ni el código de recuperación. Deja de valer al cerrar sesión, cambiar la contraseña, suspender o borrar la cuenta, o si pasa un año sin abrir la app.
+- Hace falta Android 9 o posterior con servicios de Google Play. En los demás se entra como siempre.
+- Servidor: rutas nuevas `/me/restore` y `/auth/restore`, y Node 26 en lugar de 22. Las versiones anteriores de la app siguen funcionando. Sin cambios en el cifrado.
+- Política de privacidad (es/en) actualizada.
+- Declara Android 17 (`targetSdk` 37), que Google Play exigirá en agosto de 2027.
+- En un plegable abierto, una tableta o en apaisado caben más fotos por fila. La bienvenida ya no sale cortada en apaisado.
+- Abrir o cerrar un plegable ya no cierra la foto que se está viendo.
+
 ## 0.29.0 (versionCode 39)
 Estilo más sobrio, con las mismas funciones.
 - Sin cajas: listas con líneas finas, avisos en una línea y un solo botón relleno por pantalla. El verde queda para la acción principal y para lo nuevo.

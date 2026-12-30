@@ -1,4 +1,4 @@
-"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar] (con adb y la app instalada).
+"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar|llave|capturas] (con adb y la app instalada).
 
 Las fotos de prueba son de un solo color: así se puede saber, mirando los píxeles, si una foto se ve o está tapada.
 Un paso que falla no corta el resto. Deja SALIDA/resultado.json y una captura por paso."""
@@ -56,7 +56,8 @@ def escribe(campo, texto, **k):
     """Escribe en un campo; si ya tenía algo (la app recuerda el correo al volver atrás), lo quita antes."""
     toca(campo, **k); sh("input keyevent " + " ".join(["67"]*30 + ["112"]*30)); teclea(texto); teclado_fuera()
 def reescribe(texto_actual_o_campo, texto):
-    toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40)); teclea(texto); teclado_fuera()
+    toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40 + ["112"]*40)); teclea(texto)   # hacia los dos lados: si ocupa dos líneas, «fin» es el de la línea
+    teclado_fuera()
 def baja(): sh("input swipe 540 1700 540 700 400"); time.sleep(1)
 def imagen(): return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
 def color(c, img=None):
@@ -210,7 +211,15 @@ def pega_mensaje():
     malo = c[:-1] + ("A" if c[-1] != "A" else "B")
     toca("Tengo una invitación"); escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
     exige(hay(malo), f"al fallar borra lo escrito: {textos()}")
-    reescribe(malo, "Te invito a mi grupo: " + enlace_de(c)); exige(hay(c), f"no saca el código del mensaje: {textos()}"); foto("18c-mensaje-pegado")
+    # `input text` manda teclas sueltas, no pega: a veces la última llega dos veces, justo cuando la app cambia el campo por el código.
+    actual = malo
+    for intento in range(3):
+        reescribe(actual, "Te invito a mi grupo: " + enlace_de(c))
+        if hay(c): break
+        actual = next((t for t in textos() if t.startswith(c)), None)
+        exige(actual and intento < 2, f"no saca el código del mensaje: {textos()}")
+        print(f"tecla repetida al escribir el mensaje, intento {intento + 1}: {actual}")
+    foto("18c-mensaje-pegado")
     return "el código equivocado se queda para corregirlo y del mensaje entero saca el código"
 otro = {}
 def abre_enlace(): sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'boveda://invite/{otro['codigo']}' {PKG}")
@@ -239,12 +248,15 @@ def muestra(): toca("Mostrar todas las fotos"); toca("Mostrar")
 def cuadros(): return [n["content-desc"] for n in nodos() if (n.get("content-desc") or "").startswith(("Foto tapada. ", "Foto nueva. ", "Foto compartida. "))]
 def desliza(a_la_siguiente=True): x = (900, 150) if a_la_siguiente else (150, 900); sh(f"input swipe {x[0]} 1000 {x[1]} 1000 250"); time.sleep(1.5)
 
-def amplia(listo):
+def ampliada():
+    """La foto de prueba, sin ampliar, no llega a la franja de arriba, que deja ver lo que tiene debajo."""
+    return imagen().getpixel((540, 150))[1] > 40
+def amplia(si):
     """Doble toque. Cada «input» tarda en arrancar, así que se lanzan los dos casi a la vez y se repite si no salió."""
-    for _ in range(8):
-        sh("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait"); time.sleep(1.5)
-        if listo(v := color(VERDE)): return v
-    raise Fallo(f"el doble toque no amplía ni reduce la foto ({v} %)")
+    for i in range(12):
+        sh(f"input tap 540 1000 & sleep {(.12, .2, .05)[i % 3]}; input tap 540 1000; wait"); time.sleep(1.5)
+        if ampliada() == si: return
+    raise Fallo(f"el doble toque no {'amplía' if si else 'reduce'} la foto")
 
 # --- lo nuevo arriba, miniaturas y pasar de una a otra ---
 def orden_y_miniaturas():
@@ -256,8 +268,8 @@ def orden_y_miniaturas():
     toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3")
     antes = pedidas(); desliza(); busca("Tú · Hoy", exacto=False); busca("Ver foto"); exige(pedidas() == antes, "al pasar descarga una foto tapada")
     toca("Ver foto"); espera_color(VERDE, 40); foto("11c-siguiente")
-    normal = color(VERDE); ampliada = amplia(lambda v: v > normal + 5); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
-    amplia(lambda v: v < normal + 3)
+    exige(not ampliada(), "la foto sale ya ampliada"); amplia(True); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
+    amplia(False)
     desliza(); busca("3 de 3"); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
     desliza(False); toca("Ver foto"); v = espera_color(MAGENTA, 40); toca("Cerrar"); time.sleep(1)
     exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva")
@@ -265,7 +277,7 @@ def orden_y_miniaturas():
     exige(pedidas("/thumb 200") - minis == 2, f"miniaturas pedidas: {pedidas('/thumb 200') - minis}, tendrían que ser 2")
     exige(pedidas() - antes <= 1, f"la cuadrícula descarga fotos enteras teniendo miniatura: {pedidas() - antes}")
     toca("Foto compartida. Lucía", exacto=False); espera_color(MAGENTA, 40); desliza(); espera_color(VERDE, 40); toca("Cerrar"); toca("Tapar las fotos")
-    return f"por días y con autor y hora; con todas a la vista se pasan sin tapar; ampliada {ampliada} %"
+    return f"por días y con autor y hora; con todas a la vista se pasan sin tapar; el doble toque amplía y reduce"
 
 # --- subir ---
 def comprueba_subida(antes):
@@ -442,10 +454,20 @@ def al_inicio():
     for _ in range(3):
         if hay("Crear cuenta con correo"): return
         sh("input keyevent 4"); time.sleep(1)
+def entra_como_nuevo(clave):
+    """Abre la app sin datos. True si entra sola, porque los servicios de Google aún tenían la llave de la sesión."""
+    llaves = ctl("estado", email=MAIL)["restaurar"]; abre()
+    for _ in range(30):
+        if hay("Ya tengo cuenta") or hay("Recupera el acceso"): break
+        time.sleep(1)
+    sola = hay("Recupera el acceso"); print("llaves de sesión en el servidor:", llaves, "| entra sola:", sola, flush=True)
+    if not sola: entra(clave); toca("Acepto")
+    return sola
 def movil_nuevo():
     sh(f"pm clear {PKG}")
     if API >= 33: sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
-    abre(); busca("Ya tengo cuenta", espera=60); entra(CLAVE2); toca("Acepto"); busca("Recupera el acceso"); foto("20-recuperar")
+    sola = entra_como_nuevo(CLAVE2)
+    busca("Recupera el acceso"); foto("20-recuperar")
     escribe("Código de recuperación", "AAAAAAAAAAAAAAAAAAAAAA=="); toca("Recuperar"); busca("Ese código de recuperación no corresponde a esta cuenta.")
     reescribe("AAAAAAAAAAAAAAAAAAAAAA==", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas"); busca(TAPADA, exacto=False)
     muestra(); espera_color(VERDE, 1); foto("21-recuperadas")
@@ -453,7 +475,7 @@ def movil_nuevo():
         if color(MAGENTA) >= 1: break
         sh("input swipe 540 1300 540 800 500"); time.sleep(2)
     espera_color(MAGENTA, 1); foto("21b-recuperadas-abajo")
-    return "con el código vuelven el grupo y las fotos; con uno falso, no"
+    return f"con el código vuelven el grupo y las fotos; con uno falso, no. Entra sola con la llave de Google: {'sí' if sola else 'no'}"
 def borrar_cuenta():
     antes = ctl("estado", email=MAIL)
     sh("input keyevent 4"); busca("Nuevo grupo"); toca("Más opciones"); toca("Eliminar mi cuenta"); busca("Eliminar tu cuenta"); foto("22-eliminar")
@@ -463,6 +485,32 @@ def borrar_cuenta():
     exige(not d["existe"] and d["fotosSuyas"] == 0 and d["integrantes"] == 1 and d["archivos"] == d["fotos"] + d["miniaturas"], f"quedan restos: {d}")
     entra(CLAVE2); busca("Correo o contraseña incorrectos.")
     return f"borradas la cuenta y sus {antes['fotosSuyas']} fotos, también los archivos; lo de la otra persona sigue"
+# --- plegables, tabletas y girar: Google Play exige desde abril de 2027 llenar la pantalla y no perder lo que está a medias ---
+PANTALLAS = {"plegado": ("1080x1728", 420), "abierto-1a1": ("2076x2076", 390), "abierto-4a3": ("2208x1656", 380), "apaisado": ("1920x1080", 420)}
+def con_pantallas(nombre, comprueba):
+    """Pasa por cada pantalla sin cerrar la app (cambian el tamaño y la densidad, como al abrir un plegable)."""
+    mal = []
+    try:
+        for p, (medida, dpi) in PANTALLAS.items():
+            sh(f"wm size {medida}; wm density {dpi}"); time.sleep(4); foto(f"p-{nombre}-{p}")
+            ancho, alto = map(int, medida.split("x"))
+            cajas = [caja(n) for n in nodos() if n.get("package") == PKG]
+            barra = 48 * dpi / 160 if ancho > alto else 0   # en apaisado, la barra de botones de un teléfono va a un lado
+            if not cajas or max(c[2] for c in cajas) - min(c[0] for c in cajas) < ancho * .97 - barra: mal.append(f"{p}: no llena el ancho")
+            m = comprueba()
+            if m: mal.append(f"{p}: {m}")
+    finally: sh("wm size reset; wm density reset"); time.sleep(4)
+    exige(not mal, "; ".join(mal))
+def plegable_grupo():
+    con_pantallas("grupo", lambda: "" if hay("Hacer foto") and hay("Escapadas") else f"se pierde el grupo o el botón: {textos()}")
+    toca(TAPADA, exacto=False); busca("Ver foto")
+    con_pantallas("visor", lambda: "" if hay("Ver foto") and hay("Cerrar") else f"se pierde el visor: {textos()}")
+    toca("Cerrar")
+def plegable_registro():
+    al_inicio(); con_pantallas("bienvenida", lambda: "" if hay("Crear cuenta con correo") and hay("Ya tengo cuenta") else f"faltan botones: {textos()}")
+    toca("Crear cuenta con correo"); escribe("Correo", "a-medias@example.com")
+    teclado_fuera()
+    con_pantallas("registro", lambda: "" if hay("a-medias@example.com") else f"se pierde lo escrito: {textos()}")
 def ingles():
     sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales en-GB"); abre(); busca("Continue with Google", espera=40); foto("24-ingles")
 
@@ -496,7 +544,7 @@ def recupera_tras_actualizar():
     if nuevo:
         sh("input keyevent 4"); busca("Nuevo grupo"); toca("Más opciones"); toca("Nuevo código de recuperación"); time.sleep(1); toca("Continuar")
         busca("Guarda tu código de recuperación"); recuperacion["codigo"] = codigo_en_pantalla(NUEVO); toca("Ya lo tengo guardado"); busca("Nuevo grupo")
-    sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); abre(); entra(CLAVE); toca("Acepto")
+    sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); entra_como_nuevo(CLAVE)
     busca("Recupera el acceso"); escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas")
     toca(TAPADA, exacto=False); toca("Ver foto"); espera_color(MAGENTA, 40)
     return "con un código nuevo, pedido desde el menú" if nuevo else "con el código que enseñó la 0.20.1"
@@ -508,6 +556,69 @@ if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
     paso("Instalar la nueva encima", instala_encima, critico=True)
     paso("Conserva sesión, clave y foto", conserva)
     paso("Recuperar la cuenta después en otro móvil", recupera_tras_actualizar)
+    sys.exit(cierre())
+
+# --- recuperar la sesión con la llave que guardan los servicios de Google: solo con la imagen que lleva Google Play ---
+def espera_llaves(n):
+    for _ in range(120):          # la app insiste a los 20 s y al minuto si los servicios de Google fallan
+        if (v := ctl("estado", email=MAIL)["restaurar"]) == n: return
+        time.sleep(1)
+    raise Fallo(f"llaves en el servidor: {v}, se esperaban {n}. Registro: {sh('logcat -d -s RestoreKey | tail -5')}")
+def olvida_la_app():
+    """Como un móvil nuevo: la app sin datos y la llave en los servicios de Google. «pm clear» se llevaría también la llave."""
+    sh(f"am force-stop {PKG}"); r = sh(f"run-as {PKG} rm -r shared_prefs && echo hecho"); exige("hecho" in r, r)
+def llave_se_crea():
+    espera_llaves(1); return "servicios de Google " + re.search(r"versionName=(\S+)", sh("dumpsys package com.google.android.gms")).group(1)
+def llave_abre():
+    olvida_la_app(); abre(); busca("Recupera el acceso", espera=40); foto("30-sesion-recuperada")
+    exige(not hay("Nuevo grupo"), "entra sin pedir el código de recuperación")
+    escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); busca("Nuevo grupo")
+    return "sin escribir correo ni contraseña; el código de recuperación se sigue pidiendo"
+def llave_se_borra():
+    cierra_sesion(); espera_llaves(0); olvida_la_app(); abre(); busca("Ya tengo cuenta", espera=40)
+if len(sys.argv) > 2 and sys.argv[2] == "llave":
+    paso("Abre y sale la bienvenida", bienvenida, critico=True)
+    paso("Registro con correo", registro, critico=True)
+    paso("Código por correo", lambda: (escribe("Código", ctl("correo", para=MAIL)["codigo"]), toca("Verificar"), toca("Acepto"), None)[-1], critico=True)
+    paso("Código de recuperación", lambda: exige(guarda_codigo(), "no sale"), critico=True)
+    paso("La app crea la llave de la sesión", llave_se_crea, critico=True)
+    paso("Móvil nuevo con la llave: entra sola", llave_abre)
+    paso("Cerrar sesión borra la llave", llave_se_borra)
+    print(sh("logcat -d -s RestoreKey | tail -20")); sys.exit(cierre())
+
+# --- capturas de plegable para la ficha de Play: 10:16 plegado, 1:1 y 4:3 abierto; en español y en inglés ---
+def textos_de(idioma):
+    r = ET.parse(os.path.join(os.path.dirname(os.path.abspath(__file__)), f"../../android/app/src/main/res/values-{idioma}/strings.xml")).getroot()
+    return {s.get("name"): (s.text or "").replace("\\'", "'") for s in r.iter("string")}
+def demo(c): sh("am broadcast -a com.android.systemui.demo -e command " + c)
+def barra_limpia():
+    demo("enter"); demo("clock -e hhmm " + sh("date +%H%M")); demo("battery -e level 80 -e plugged false"); demo("notifications -e visible false")
+    demo("network -e wifi show -e level 4 -e fully true"); demo("network -e mobile hide")
+def album():
+    nuevo_grupo(); busca("¿Con quién lo compartes?"); toca("Enseñar QR o código"); busca("Añadir a alguien")
+    ctl("entra", codigo=codigo_en_pantalla(r"[0-9A-Z]{24}")); al_grupo(); busca(NUEVA + "Lucía", exacto=False)
+    exige(ctl("album", carpeta="/tmp/fotos", email=MAIL)["fotos"] >= 9, "faltan fotos de ejemplo")
+    sh("settings put global sysui_demo_allowed 1"); sh("settings put system time_12_24 24")
+    sh("pm disable-user --user 0 com.google.android.apps.nexuslauncher")      # sin la barra de aplicaciones de Google debajo
+def tienda(idioma, region):
+    t = textos_de(idioma)
+    sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales {region}"); abre()
+    toca("Escapadas"); toca(t["photos_uncover"]); toca(t["photos_show_all"]); time.sleep(6)
+    try:
+        for escena in ("grupo", "foto"):
+            if escena == "foto": toca(t["viewer_photo_desc"], exacto=False, n=1); time.sleep(3)
+            for p in ("plegado", "abierto-1a1", "abierto-4a3"):
+                medida, dpi = PANTALLAS[p]; sh(f"wm size {medida}; wm density {dpi}"); time.sleep(5); barra_limpia(); foto(f"tienda-{idioma}-{escena}-{p}")
+            sh("wm size reset; wm density reset"); time.sleep(4)
+    finally: sh("wm size reset; wm density reset"); demo("exit")
+if len(sys.argv) > 2 and sys.argv[2] == "capturas":
+    paso("Abre y sale la bienvenida", bienvenida, critico=True)
+    paso("Registro con correo", registro, critico=True)
+    paso("Código por correo", lambda: (escribe("Código", ctl("correo", para=MAIL)["codigo"]), toca("Verificar"), toca("Acepto"), None)[-1], critico=True)
+    paso("Código de recuperación", lambda: exige(guarda_codigo(), "no sale"), critico=True)
+    paso("Grupo con fotos de ejemplo", album, critico=True)
+    paso("Capturas en español", lambda: tienda("es", "es-ES"))
+    paso("Capturas en inglés", lambda: tienda("en", "en-GB"))
     sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).
@@ -532,10 +643,12 @@ paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
 paso("Avisos sin contenido", avisos); al_grupo()
+paso("Plegable, tableta y girar: el grupo y el visor", plegable_grupo); al_grupo()
 paso("Aviso de versión nueva sin Google Play", version_nueva); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)
 paso("Eliminar la cuenta", borrar_cuenta)
+paso("Plegable, tableta y girar: un formulario a medias", plegable_registro)
 if API >= 33: paso("En inglés", ingles)
 sys.exit(cierre())
