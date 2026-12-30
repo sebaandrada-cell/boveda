@@ -98,7 +98,7 @@ jobs:
           time xcrun simctl bootstatus "$UDID" -b | tail -3
           TEST_RUNNER_BOVEDA_SERVIDOR=1 xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasTests \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
+            -collect-test-diagnostics never -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -derivedDataPath DerivedData | tee test.log
 
       # Con el servidor vacío otra vez: son dos recorridos distintos con los mismos correos.
@@ -112,7 +112,7 @@ jobs:
           xcrun simctl addmedia "$UDID" /tmp/fotos/verde.jpg /tmp/fotos/ocre.jpg
           TEST_RUNNER_BOVEDA_CAPTURAS=/tmp/capturas xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasUITests \
-            -parallel-testing-enabled NO \
+            -collect-test-diagnostics never -parallel-testing-enabled NO \
             -derivedDataPath DerivedData | tee ui.log
 
       - name: Capturas en el registro

@@ -17,6 +17,7 @@ final class FlowTests: XCTestCase {
         for _ in 0..<300 where a.sending?.running == true { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertNil(a.sending?.stopped)
         XCTAssertNil(a.sending)
+        await a.refresh()
     }
 
     func testRecorrido() async throws {

@@ -626,9 +626,14 @@ final class Session {
                 }
                 if Task.isCancelled { return }
                 sending = sending?.after(last)
+                if sending?.running != true { break }
                 if currentVaultId == vid { await refresh() }
             }
-            guard !Task.isCancelled, let end = sending, end.left.isEmpty else { return }
+            guard !Task.isCancelled, let end = sending else { return }
+            // Se cierra la cola antes de volver a esperar: en cuanto no está en marcha se puede lanzar otra, y si esta siguiera
+            // mirándola subirían las mismas fotos las dos.
+            defer { if currentVaultId == vid { Task { await refresh() } } }
+            guard end.left.isEmpty else { return }
             sending = nil
             if end.total == 1, end.skipped == 1 { error = s(last == .tooBig ? "upload_too_big" : "photo_err_process") }
             else if end.skipped > 0 { error = plural("upload_skipped", end.skipped) }
