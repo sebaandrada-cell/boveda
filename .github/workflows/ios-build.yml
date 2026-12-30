@@ -43,6 +43,19 @@ jobs:
           unzip -q /tmp/xcodegen.zip -d /tmp
           /tmp/xcodegen/bin/xcodegen generate
 
+      # Se enciende ya, para que esté listo cuando toquen las pruebas.
+      - name: Encender el simulador
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          por_sistema = json.load(sys.stdin)["devices"]
+          ios = [(tuple(map(int, s.split("iOS-")[1].split("-"))), d["udid"])
+                 for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
+                 for d in ds if d["name"].startswith("iPhone")]
+          print(max(ios)[1])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
       # Release usa la dirección de producción y el compilador optimizado: es lo que iría a un iPhone.
       - name: Compilar en Release para iPhone, sin firma
         run: |
@@ -78,24 +91,20 @@ jobs:
 
       # Sin CODE_SIGNING_ALLOWED=NO: el simulador necesita la firma local para poder usar el llavero.
       - name: Pruebas en el simulador
+        timeout-minutes: 20
         run: |
           set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          por_sistema = json.load(sys.stdin)["devices"]
-          ios = [(tuple(map(int, s.split("iOS-")[1].split("-"))), d["udid"])
-                 for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
-                 for d in ds if d["name"].startswith("iPhone")]
-          print(max(ios)[1])')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
           (cd .. && bash /tmp/servidor.sh)
+          time xcrun simctl bootstatus "$UDID" -b | tail -3
           TEST_RUNNER_BOVEDA_SERVIDOR=1 xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasTests \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -derivedDataPath DerivedData | tee test.log
 
       # Con el servidor vacío otra vez: son dos recorridos distintos con los mismos correos.
       - name: Recorrer la app en el simulador, con capturas
         if: ${{ !cancelled() && env.UDID != '' }}
+        timeout-minutes: 25
         run: |
           set -o pipefail
           (cd .. && bash /tmp/servidor.sh)
@@ -103,6 +112,7 @@ jobs:
           xcrun simctl addmedia "$UDID" /tmp/fotos/verde.jpg /tmp/fotos/ocre.jpg
           TEST_RUNNER_BOVEDA_CAPTURAS=/tmp/capturas xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasUITests \
+            -parallel-testing-enabled NO \
             -derivedDataPath DerivedData | tee ui.log
 
       - name: Capturas en el registro
