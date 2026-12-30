@@ -1,4 +1,4 @@
-"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar|llave] (con adb y la app instalada).
+"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar|llave|capturas] (con adb y la app instalada).
 
 Las fotos de prueba son de un solo color: así se puede saber, mirando los píxeles, si una foto se ve o está tapada.
 Un paso que falla no corta el resto. Deja SALIDA/resultado.json y una captura por paso."""
@@ -581,6 +581,41 @@ if len(sys.argv) > 2 and sys.argv[2] == "llave":
     paso("Móvil nuevo con la llave: entra sola", llave_abre)
     paso("Cerrar sesión borra la llave", llave_se_borra)
     print(sh("logcat -d -s RestoreKey | tail -20")); sys.exit(cierre())
+
+# --- capturas de plegable para la ficha de Play: 10:16 plegado, 1:1 y 4:3 abierto; en español y en inglés ---
+def textos_de(idioma):
+    r = ET.parse(os.path.join(os.path.dirname(os.path.abspath(__file__)), f"../../android/app/src/main/res/values-{idioma}/strings.xml")).getroot()
+    return {s.get("name"): (s.text or "").replace("\\'", "'") for s in r.iter("string")}
+def demo(c): sh("am broadcast -a com.android.systemui.demo -e command " + c)
+def barra_limpia():
+    demo("enter"); demo("clock -e hhmm 1130"); demo("battery -e level 80 -e plugged false"); demo("notifications -e visible false")
+    demo("network -e wifi show -e level 4 -e fully true"); demo("network -e mobile hide")
+def album():
+    nuevo_grupo(); busca("¿Con quién lo compartes?"); toca("Enseñar QR o código"); busca("Añadir a alguien")
+    ctl("entra", codigo=codigo_en_pantalla(r"[0-9A-Z]{24}")); al_grupo(); busca(NUEVA + "Lucía", exacto=False)
+    exige(ctl("album", carpeta="/tmp/fotos", email=MAIL)["fotos"] >= 9, "faltan fotos de ejemplo")
+    sh("settings put global sysui_demo_allowed 1"); sh("settings put system time_12_24 24")
+    sh("pm disable-user --user 0 com.google.android.apps.nexuslauncher")      # sin la barra de aplicaciones de Google debajo
+def tienda(idioma, region):
+    t = textos_de(idioma)
+    sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales {region}"); abre()
+    toca("Escapadas"); toca(t["photos_uncover"]); toca(t["photos_show_all"]); time.sleep(6)
+    try:
+        for escena in ("grupo", "foto"):
+            if escena == "foto": toca(t["viewer_photo_desc"], exacto=False, n=1); time.sleep(3)
+            for p in ("plegado", "abierto-1a1", "abierto-4a3"):
+                medida, dpi = PANTALLAS[p]; sh(f"wm size {medida}; wm density {dpi}"); time.sleep(5); barra_limpia(); foto(f"tienda-{idioma}-{escena}-{p}")
+            sh("wm size reset; wm density reset"); time.sleep(4)
+    finally: sh("wm size reset; wm density reset"); demo("exit")
+if len(sys.argv) > 2 and sys.argv[2] == "capturas":
+    paso("Abre y sale la bienvenida", bienvenida, critico=True)
+    paso("Registro con correo", registro, critico=True)
+    paso("Código por correo", lambda: (escribe("Código", ctl("correo", para=MAIL)["codigo"]), toca("Verificar"), toca("Acepto"), None)[-1], critico=True)
+    paso("Código de recuperación", lambda: exige(guarda_codigo(), "no sale"), critico=True)
+    paso("Grupo con fotos de ejemplo", album, critico=True)
+    paso("Capturas en español", lambda: tienda("es", "es-ES"))
+    paso("Capturas en inglés", lambda: tienda("en", "en-GB"))
+    sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).
 paso("Abre y sale la bienvenida", bienvenida, critico=True)
