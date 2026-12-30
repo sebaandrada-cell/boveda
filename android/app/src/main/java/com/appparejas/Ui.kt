@@ -216,7 +216,15 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     /** Con la sesión abierta, deja una llave al día para el próximo móvil. Si falla, se reintenta al volver a abrir la app. */
     suspend fun keepRestoreKey() {
-        if (!loggedIn || !RestoreTiming.renew(store.restoreId, store.restoreSince, System.currentTimeMillis())) return
+        if (!RestoreKey.supported) return
+        // Los servicios de Google a veces fallan recién encendido el móvil: se insiste un poco y, si no, al volver a abrir la app.
+        for (wait in RestoreTiming.RETRY_MS) {
+            delay(wait)
+            if (!loggedIn || !RestoreTiming.renew(store.restoreId, store.restoreSince, System.currentTimeMillis())) return
+            makeRestoreKey()
+        }
+    }
+    private suspend fun makeRestoreKey() {
         store.restoreChecked = true
         restoreLock.withLock {
             try {
@@ -224,7 +232,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
                 val id = api.saveRestoreKey(made, store.restoreId)
                 store.restoreId = id; store.restoreSince = System.currentTimeMillis()
             } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { RestoreKey.failed("no se creó", e) }   // se intenta otra vez al volver a abrir la app
+            } catch (e: Exception) { RestoreKey.failed("no se creó", e) }
             if (!loggedIn) { store.restoreId = null; RestoreKey.forget(ctx) }   // se cerró la sesión entretanto
         }
     }

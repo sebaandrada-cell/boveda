@@ -13,9 +13,11 @@ import androidx.credentials.RestoreCredential
 import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.restorecredential.E2eeUnavailableException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Restore.kt — Llave para recuperar la sesión al cambiar de móvil. La guardan los servicios de Google Play, que la
@@ -24,7 +26,7 @@ import kotlinx.coroutines.CancellationException
  */
 object RestoreKey {
     // Antes de Android 9 o sin servicios de Google no la hay: se entra como siempre.
-    private val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
     /** Crea la llave con lo que pide el servidor. Sustituye a la que hubiera en el móvil. Devuelve la respuesta para el servidor. */
     suspend fun create(ctx: Context, options: String): String? {
@@ -39,8 +41,11 @@ object RestoreKey {
     /** Firma el reto del servidor con la llave que trajo el móvil nuevo. null = no hay ninguna. */
     suspend fun sign(ctx: Context, options: String): String? {
         if (!supported) return null
+        val cm = CredentialManager.create(ctx)
+        val ask = GetCredentialRequest(listOf(GetRestoreCredentialOption(options)))
         return try {
-            val r = CredentialManager.create(ctx).getCredential(ctx, GetCredentialRequest(listOf(GetRestoreCredentialOption(options))))
+            val r = try { cm.getCredential(ctx, ask) }
+                catch (e: GetCredentialUnknownException) { delay(2000); cm.getCredential(ctx, ask) }   // recién encendido el móvil
             (r.credential as? RestoreCredential)?.authenticationResponseJson
         } catch (e: NoCredentialException) { null }
     }

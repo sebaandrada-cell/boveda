@@ -556,7 +556,7 @@ if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
 
 # --- recuperar la sesión con la llave que guardan los servicios de Google: solo con la imagen que lleva Google Play ---
 def espera_llaves(n):
-    for _ in range(40):
+    for _ in range(120):          # la app insiste a los 20 s y al minuto si los servicios de Google fallan
         if (v := ctl("estado", email=MAIL)["restaurar"]) == n: return
         time.sleep(1)
     raise Fallo(f"llaves en el servidor: {v}, se esperaban {n}. Registro: {sh('logcat -d -s RestoreKey | tail -5')}")

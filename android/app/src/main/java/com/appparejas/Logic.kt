@@ -384,5 +384,7 @@ object RestoreTiming {
     const val RENEW_MS = 30L * 24 * 60 * 60 * 1000
     /** Lo más que espera la primera pantalla a saber si hay una. */
     const val WAIT_MS = 10_000L
+    /** Esperas antes de cada intento de crearla. */
+    val RETRY_MS = listOf(0L, 20_000L, 60_000L)
     fun renew(id: String?, since: Long, now: Long): Boolean = id == null || now < since || now - since > RENEW_MS
 }
