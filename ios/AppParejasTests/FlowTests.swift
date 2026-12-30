@@ -104,8 +104,8 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(ana.error, s("join_err_unknown")); XCTAssertEqual(ana.joinCode, before)
 
         // Entrar en el grupo de Lucía pegando el mensaje entero, denunciarla y bloquearla.
-        let group = try await control("grupo?nombre=De Lucía")
-        let theirs = try XCTUnwrap(group["codigo"] as? String)
+        let hers = try await control("grupo?nombre=De Lucía")
+        let theirs = try XCTUnwrap(hers["codigo"] as? String)
         ana.joinCode = inviteMessage(theirs, expiresAt: nil)
         await ana.join()
         XCTAssertNil(ana.error); XCTAssertNotNil(ana.currentVaultId); XCTAssertFalse(ana.waitingForKey); XCTAssertEqual(ana.joinCode, "")
