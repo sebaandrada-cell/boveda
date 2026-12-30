@@ -117,14 +117,14 @@ final class RecorridoTests: XCTestCase {
         app.swipeLeft(); sleep(1); shot("visor siguiente")
         tapVisible("Cerrar")
 
-        tap("Mostrar todas las fotos"); shot("aviso destapar"); tap("Mostrar")
+        tap("Mostrar todas las fotos"); sleep(1); shot("aviso destapar"); tap("Mostrar")
         sleep(3); shot("fotos destapadas")
 
         // Volver tras un rato fuera las tapa otra vez
-        XCUIDevice.shared.press(.home); sleep(32); app.activate()
+        XCUIDevice.shared.press(.home); sleep(35); app.activate()
         XCTAssertTrue(button("Mostrar todas las fotos", 20).exists); shot("al volver")
 
-        tap("Más opciones"); shot("menu"); tap("Ajustes")
+        tap("Más opciones"); sleep(1); shot("menu"); tap("Ajustes")
         see("Integrantes"); shot("ajustes")
         app.swipeUp(); shot("ajustes abajo")
         tap("Denunciar"); see("Denunciar a Lucía"); tap("Aparece un menor"); shot("denunciar"); tap("Cancelar")

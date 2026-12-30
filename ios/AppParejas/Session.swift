@@ -34,6 +34,7 @@ func inBackground<T>(_ work: @escaping () -> T) async -> T { await Task.detached
 final class Session {
     // MARK: Estado de la cuenta
     private(set) var loggedIn = false
+    private(set) var locks = 0                 // cuántas veces se ha bloqueado: cada una rehace la pantalla del grupo
     var unlocked = true                       // al reabrir la app con sesión se pide Face ID
     private(set) var termsOk = false
     private(set) var needsRecovery = false    // este teléfono no tiene la clave de la cuenta
@@ -174,7 +175,7 @@ final class Session {
     func onForeground() {
         if !tokensLoaded { loadTokens() }
         if tokensUnsaved { saveTokens() }
-        if loggedIn, Relock.needed(away: leftAt.map { ContinuousClock.now - $0 }) { unlocked = false }
+        if loggedIn, Relock.needed(away: leftAt.map { ContinuousClock.now - $0 }) { unlocked = false; locks += 1 }
         leftAt = nil
         if recoverySnoozed { recoverySnoozed = snoozeActive }
     }

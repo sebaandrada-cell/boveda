@@ -43,7 +43,8 @@ struct RootView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).screen()
             }
             else if session.vault?.status == "pending_destroy" { PendingDestroyView() }
-            else { VaultView() }
+            // En un teléfono sin código el bloqueo se quita en el acto y esta pantalla no llegaría a cerrarse: se rehace siempre.
+            else { VaultView().id(session.locks) }
         }
         .task(id: session.loggedIn) { await session.refresh() }
     }
