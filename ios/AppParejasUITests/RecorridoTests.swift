@@ -140,8 +140,8 @@ final class RecorridoTests: XCTestCase {
         tap("Más opciones"); sleep(1); shot("menu"); tap("Ajustes")
         see("Integrantes"); shot("ajustes")
         app.swipeUp(); shot("ajustes abajo")
-        tap("Denunciar"); see("Denunciar a Lucía"); tap("Aparece un menor"); shot("denunciar"); tap("Cancelar")
-        tap("Sacar"); shot("sacar"); app.alerts.buttons["Sacar"].tap()
+        tap("Denunciar"); see("Denunciar a Lucía"); tap("Aparece un menor"); sleep(1); shot("denunciar"); tap("Cancelar")
+        tap("Sacar"); sleep(1); shot("sacar"); app.alerts.buttons["Sacar"].tap()
         sleep(3); shot("ajustes tras sacar")
         for _ in 0..<3 { app.swipeDown(velocity: .fast) }        // sube al principio y cierra la hoja
         see("Sacaste a Lucía del grupo.", 20); shot("tras sacar")
