@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel   # los Mac arm64 gratuitos llevan horas sin sitio libre
+    runs-on: macos-26
     timeout-minutes: 75
     defaults:
       run:
@@ -42,19 +42,6 @@ jobs:
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c
           unzip -q /tmp/xcodegen.zip -d /tmp
           /tmp/xcodegen/bin/xcodegen generate
-
-      # Se enciende ya, para que esté listo cuando toquen las pruebas.
-      - name: Encender el simulador
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          por_sistema = json.load(sys.stdin)["devices"]
-          ios = [(tuple(map(int, s.split("iOS-")[1].split("-"))), d["udid"])
-                 for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
-                 for d in ds if d["name"].startswith("iPhone")]
-          print(max(ios)[1])')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
 
       # Release usa la dirección de producción y el compilador optimizado: es lo que iría a un iPhone.
       - name: Compilar en Release para iPhone, sin firma
@@ -89,13 +76,25 @@ jobs:
           cat /tmp/servidor.txt; exit 1
           SH
 
+      - name: Encender el simulador
+        timeout-minutes: 15
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          por_sistema = json.load(sys.stdin)["devices"]
+          ios = [(tuple(map(int, s.split("iOS-")[1].split("-"))), d["udid"])
+                 for s, ds in por_sistema.items() if "SimRuntime.iOS-" in s
+                 for d in ds if d["name"].startswith("iPhone")]
+          print(max(ios)[1])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b | tail -3
+
       # Sin CODE_SIGNING_ALLOWED=NO: el simulador necesita la firma local para poder usar el llavero.
       - name: Pruebas en el simulador
         timeout-minutes: 20
         run: |
           set -o pipefail
           (cd .. && bash /tmp/servidor.sh)
-          time xcrun simctl bootstatus "$UDID" -b | tail -3
           TEST_RUNNER_BOVEDA_SERVIDOR=1 xcodebuild test -project AppParejas.xcodeproj -scheme AppParejas \
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:AppParejasTests \
             -collect-test-diagnostics never -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
