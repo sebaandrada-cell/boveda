@@ -407,14 +407,15 @@ fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClos
                 }
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color(0xB3000000))
-                .safeDrawingPadding().padding(start = 8.dp, end = 20.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 8.dp, end = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = Color.White) }
                 Spacer(Modifier.weight(1f))
                 if (photos.size > 1) Text(stringResource(R.string.viewer_position, photos.indexOf(current) + 1, photos.size),
                     fontSize = 14.sp, color = Color(0xFFCCCCCC))
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000)).navigationBarsPadding()
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) {
                 val zone = ZoneId.systemDefault()
                 val at = current.createdAt?.let { dayLabel(ctx, Timeline.day(it, zone), LocalDate.now(zone)) + ", " + timeLabel(ctx, it) }

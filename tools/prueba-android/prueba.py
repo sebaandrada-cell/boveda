@@ -56,7 +56,8 @@ def escribe(campo, texto, **k):
     """Escribe en un campo; si ya tenía algo (la app recuerda el correo al volver atrás), lo quita antes."""
     toca(campo, **k); sh("input keyevent " + " ".join(["67"]*30 + ["112"]*30)); teclea(texto); teclado_fuera()
 def reescribe(texto_actual_o_campo, texto):
-    toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40)); teclea(texto); teclado_fuera()
+    toca(texto_actual_o_campo); sh("input keyevent 123"); sh("input keyevent " + " ".join(["67"]*40 + ["112"]*40)); teclea(texto)   # hacia los dos lados: si ocupa dos líneas, «fin» es el de la línea
+    teclado_fuera()
 def baja(): sh("input swipe 540 1700 540 700 400"); time.sleep(1)
 def imagen(): return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
 def color(c, img=None):
@@ -247,12 +248,15 @@ def muestra(): toca("Mostrar todas las fotos"); toca("Mostrar")
 def cuadros(): return [n["content-desc"] for n in nodos() if (n.get("content-desc") or "").startswith(("Foto tapada. ", "Foto nueva. ", "Foto compartida. "))]
 def desliza(a_la_siguiente=True): x = (900, 150) if a_la_siguiente else (150, 900); sh(f"input swipe {x[0]} 1000 {x[1]} 1000 250"); time.sleep(1.5)
 
-def amplia(listo):
+def ampliada():
+    """La foto de prueba, sin ampliar, no llega a la franja de arriba, que deja ver lo que tiene debajo."""
+    return imagen().getpixel((540, 150))[1] > 40
+def amplia(si):
     """Doble toque. Cada «input» tarda en arrancar, así que se lanzan los dos casi a la vez y se repite si no salió."""
-    for _ in range(8):
-        sh("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait"); time.sleep(1.5)
-        if listo(v := color(VERDE)): return v
-    raise Fallo(f"el doble toque no amplía ni reduce la foto ({v} %)")
+    for i in range(12):
+        sh(f"input tap 540 1000 & sleep {(.12, .2, .05)[i % 3]}; input tap 540 1000; wait"); time.sleep(1.5)
+        if ampliada() == si: return
+    raise Fallo(f"el doble toque no {'amplía' if si else 'reduce'} la foto")
 
 # --- lo nuevo arriba, miniaturas y pasar de una a otra ---
 def orden_y_miniaturas():
@@ -264,8 +268,8 @@ def orden_y_miniaturas():
     toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3")
     antes = pedidas(); desliza(); busca("Tú · Hoy", exacto=False); busca("Ver foto"); exige(pedidas() == antes, "al pasar descarga una foto tapada")
     toca("Ver foto"); espera_color(VERDE, 40); foto("11c-siguiente")
-    normal = color(VERDE); ampliada = amplia(lambda v: v > normal + 5); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
-    amplia(lambda v: v < normal + 3)
+    exige(not ampliada(), "la foto sale ya ampliada"); amplia(True); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
+    amplia(False)
     desliza(); busca("3 de 3"); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
     desliza(False); toca("Ver foto"); v = espera_color(MAGENTA, 40); toca("Cerrar"); time.sleep(1)
     exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva")
@@ -273,7 +277,7 @@ def orden_y_miniaturas():
     exige(pedidas("/thumb 200") - minis == 2, f"miniaturas pedidas: {pedidas('/thumb 200') - minis}, tendrían que ser 2")
     exige(pedidas() - antes <= 1, f"la cuadrícula descarga fotos enteras teniendo miniatura: {pedidas() - antes}")
     toca("Foto compartida. Lucía", exacto=False); espera_color(MAGENTA, 40); desliza(); espera_color(VERDE, 40); toca("Cerrar"); toca("Tapar las fotos")
-    return f"por días y con autor y hora; con todas a la vista se pasan sin tapar; ampliada {ampliada} %"
+    return f"por días y con autor y hora; con todas a la vista se pasan sin tapar; el doble toque amplía y reduce"
 
 # --- subir ---
 def comprueba_subida(antes):
@@ -588,7 +592,7 @@ def textos_de(idioma):
     return {s.get("name"): (s.text or "").replace("\\'", "'") for s in r.iter("string")}
 def demo(c): sh("am broadcast -a com.android.systemui.demo -e command " + c)
 def barra_limpia():
-    demo("enter"); demo("clock -e hhmm 1130"); demo("battery -e level 80 -e plugged false"); demo("notifications -e visible false")
+    demo("enter"); demo("clock -e hhmm " + sh("date +%H%M")); demo("battery -e level 80 -e plugged false"); demo("notifications -e visible false")
     demo("network -e wifi show -e level 4 -e fully true"); demo("network -e mobile hide")
 def album():
     nuevo_grupo(); busca("¿Con quién lo compartes?"); toca("Enseñar QR o código"); busca("Añadir a alguien")
