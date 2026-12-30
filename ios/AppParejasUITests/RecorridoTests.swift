@@ -45,8 +45,12 @@ final class RecorridoTests: XCTestCase {
     /// El que está a la vista: el visor puede tener preparadas también las fotos de al lado.
     private func tapVisible(_ name: String) {
         _ = button(name)
-        let found = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first { $0.isHittable }
-        XCTAssertNotNil(found, "«\(name)» no está a la vista"); found?.tap()
+        // Por el marco y no con isHittable, que da error con lo que queda fuera de la pantalla.
+        let screen = app.windows.firstMatch.frame
+        let found = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first {
+            !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+        }
+        XCTAssertNotNil(found, "«\(name)» no está a la vista"); if let found { touch(found) }
     }
     /// Lo del selector de fotos es de otro proceso y no se deja tocar por su nombre: se toca donde está.
     private func touch(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
