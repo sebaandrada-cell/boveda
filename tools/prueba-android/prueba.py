@@ -210,7 +210,15 @@ def pega_mensaje():
     malo = c[:-1] + ("A" if c[-1] != "A" else "B")
     toca("Tengo una invitación"); escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
     exige(hay(malo), f"al fallar borra lo escrito: {textos()}")
-    reescribe(malo, "Te invito a mi grupo: " + enlace_de(c)); exige(hay(c), f"no saca el código del mensaje: {textos()}"); foto("18c-mensaje-pegado")
+    # `input text` manda teclas sueltas, no pega: a veces la última llega dos veces, justo cuando la app cambia el campo por el código.
+    actual = malo
+    for intento in range(3):
+        reescribe(actual, "Te invito a mi grupo: " + enlace_de(c))
+        if hay(c): break
+        actual = next((t for t in textos() if t.startswith(c)), None)
+        exige(actual and intento < 2, f"no saca el código del mensaje: {textos()}")
+        print(f"tecla repetida al escribir el mensaje, intento {intento + 1}: {actual}")
+    foto("18c-mensaje-pegado")
     return "el código equivocado se queda para corregirlo y del mensaje entero saca el código"
 otro = {}
 def abre_enlace(): sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'boveda://invite/{otro['codigo']}' {PKG}")
