@@ -208,7 +208,7 @@ def crea_grupo_viejo():
 def pega_mensaje():
     sh("input keyevent 4"); busca("Nuevo grupo"); c = otro["codigo"] = ctl("grupo", nombre="Cena")["codigo"]
     malo = c[:-1] + ("A" if c[-1] != "A" else "B")
-    escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
+    toca("Tengo una invitación"); escribe("Código de invitación", malo); toca("Unirme"); busca("El código no es correcto", exacto=False); foto("18b-codigo-malo")
     exige(hay(malo), f"al fallar borra lo escrito: {textos()}")
     reescribe(malo, "Te invito a mi grupo: " + enlace_de(c)); exige(hay(c), f"no saca el código del mensaje: {textos()}"); foto("18c-mensaje-pegado")
     return "el código equivocado se queda para corregirlo y del mensaje entero saca el código"
@@ -253,12 +253,12 @@ def orden_y_miniaturas():
     exige(c[-1].startswith(TAPADA + "Lucía"), f"la de hace tres días no sale la última: {c}")
     exige(all(re.search(r", \d{1,2}:\d\d", x) for x in c), f"no dice la hora: {c}")
     t = textos(); exige("Hoy" in t and any(re.search(r"^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo),? \d", x) for x in t), f"no separa por días: {t}")
-    toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3.", exacto=False)
+    toca(NUEVA, exacto=False); busca("Ver foto"); busca("Lucía · Hoy", exacto=False); busca("1 de 3")
     antes = pedidas(); desliza(); busca("Tú · Hoy", exacto=False); busca("Ver foto"); exige(pedidas() == antes, "al pasar descarga una foto tapada")
     toca("Ver foto"); espera_color(VERDE, 40); foto("11c-siguiente")
     normal = color(VERDE); ampliada = amplia(lambda v: v > normal + 5); desliza(); exige(hay("Tú · Hoy", exacto=False), "con la foto ampliada, arrastrar cambia de foto")
     amplia(lambda v: v < normal + 3)
-    desliza(); busca("3 de 3.", exacto=False); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
+    desliza(); busca("3 de 3"); busca("Ver foto"); desliza(False); busca("Tú · Hoy", exacto=False); espera_color(VERDE, 40)
     desliza(False); toca("Ver foto"); v = espera_color(MAGENTA, 40); toca("Cerrar"); time.sleep(1)
     exige(not hay(NUEVA, exacto=False), "después de verla sigue como nueva")
     antes, minis = pedidas(), pedidas("/thumb 200"); muestra(); espera_color(CIAN, 1); espera_color(VERDE, 1); espera_color(MAGENTA, 1); foto("11d-miniaturas")
@@ -317,6 +317,61 @@ def varias():
     toca("Reintentar"); suyas(antes + 5); exige(not hay("sin subir", exacto=False), "sigue diciendo que faltan fotos")
     f = ctl("confirma")["fotos"][-5:]; exige(all(x["jpg"] and x["mini"] and not x["enClaro"] for x in f), f"alguna no se puede abrir: {f}")
     return "tres de una vez; con dos sin conexión, «Reintentar» sube solo esas"
+TAREA = f"cmd jobscheduler run -f {PKG} 1"      # la que pregunta si hay algo nuevo: se lanza sin esperar la media hora
+def aviso(): return next((b for b in re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact")) if re.match(rf"NotificationRecord\([^:]*: pkg={re.escape(PKG)} ", b)), None)   # solo los puestos: detrás va el historial
+def espera_aviso(espera=25):
+    fin = time.time() + espera
+    while not (a := aviso()):
+        if time.time() > fin: return None
+        time.sleep(1)
+    return a
+def espera_sin_aviso(espera=15):
+    """Al abrir la app el aviso se quita, pero el sistema tarda un momento en hacerlo."""
+    fin = time.time() + espera
+    while (a := aviso()):
+        if time.time() > fin:
+            donde = [l.strip() for l in sh("dumpsys notification --noredact").splitlines() if l.strip().endswith("List:") or f"pkg={PKG}" in l]
+            raise Fallo(f"el aviso sigue ahí tras abrir la app · {donde} · {a[:600]}")
+        time.sleep(1)
+def a_los_grupos():
+    if not hay("Nuevo grupo"): sh("input keyevent 4")
+    busca("Nuevo grupo")
+def avisos():
+    a_los_grupos(); toca("Más opciones"); toca("Avisos"); busca("Solo dice «Hay novedades»", exacto=False); foto("24a-avisos"); toca("Activar"); time.sleep(2)
+    if API >= 33:
+        b = next((n for n in nodos() if (n.get("text") or "").strip().lower() in ("allow", "permitir")), None)
+        exige(b, f"Android no pide permiso: {textos()}"); pulsa(b)
+    fin = time.time() + 20
+    while ctl("estado", email=MAIL)["llaves"] != 1: exige(time.time() < fin, f"no se activan: {textos()}"); time.sleep(1)
+    time.sleep(6); exige(not hay("Novedades"), "marca novedades sin haberlas")
+    ctl("novedad"); time.sleep(8); exige(hay("Novedades"), f"la lista no marca el grupo: {textos()}"); foto("24b-lista-novedades")
+    sh("input keyevent 3"); time.sleep(3); sh(TAREA); time.sleep(8); exige(not aviso(), "avisa de algo que ya se vio con la app abierta")
+    ctl("novedad"); r = sh(TAREA); a = espera_aviso(); exige(a, f"no llega el aviso ({r})")
+    exige("Hay novedades" in a and not re.search("Lucía|Escapadas|Marta", a), f"el aviso dice de más: {a[:900]}")
+    sh("cmd statusbar expand-notifications"); time.sleep(3); foto("24c-aviso"); toca("Hay novedades"); busca("Nuevo grupo", espera=40)
+    espera_sin_aviso()
+    toca("Escapadas"); busca("Hacer foto"); time.sleep(5); sh("input keyevent 4"); busca("Nuevo grupo"); time.sleep(6); exige(not hay("Novedades"), "el grupo sigue marcado tras abrirlo")
+    # con la app cerrada del todo por el sistema también llega
+    sh("input keyevent 3"); time.sleep(3); ctl("novedad"); sh(f"am kill {PKG}"); time.sleep(2); sh(TAREA); exige(espera_aviso(), "con la app cerrada no llega")
+    abre(); busca("Nuevo grupo"); espera_sin_aviso()
+    toca("Más opciones"); toca("Avisos"); toca("Desactivar"); time.sleep(4)
+    exige(ctl("estado", email=MAIL)["llaves"] == 0, "la llave sigue en el servidor al desactivarlos")
+    ctl("novedad"); sh("input keyevent 3"); time.sleep(3); r = sh(TAREA + " 2>&1"); time.sleep(8); exige(not aviso(), f"avisa después de desactivarlos ({r})")
+    abre(); return "llega con la app en segundo plano y cerrada, no dice nada más, y al desactivarlos se acaba"
+def version_nueva():
+    aviso_v = "Hay una versión nueva de Bóveda"; exige(not hay(aviso_v), "avisa de una versión más vieja")
+    ctl("publica", version="9.9.9"); sh(f"am force-stop {PKG}"); abre()
+    try:
+        busca(aviso_v, espera=40); foto("24d-version-nueva"); toca("Descargar"); time.sleep(6)
+        d = delante(); exige(PKG not in d, f"no abre el navegador: {d}")
+        # Chrome puede enseñar antes su bienvenida y perder la dirección: vale con lo que pidió la app
+        pedido = sh("logcat -d -b all | grep 'START u0' | grep android.intent.action.VIEW | tail -3")
+        exige("github.com" in pedido + sh("dumpsys activity activities"), f"no abre la página de descarga: {pedido[-300:]}")
+        if hay("Chrome"): sh("input keyevent 4"); time.sleep(1)   # Android 8 pregunta antes con qué navegador
+        sh("input keyevent 3"); time.sleep(2); abre(); busca(aviso_v)
+    finally: ctl("publica", version="0.1.0")
+    sh(f"am force-stop {PKG}"); abre(); busca("Nuevo grupo", espera=40); time.sleep(6)
+    exige(not hay(aviso_v), "el aviso sigue ahí sin versión nueva"); return "solo avisa si es más nueva, y el botón abre la página de descarga"
 def camara():
     antes = ctl("estado", email=MAIL)["fotosSuyas"]; toca("Hacer foto"); time.sleep(6)
     for _ in range(6):                                     # permisos y avisos de la primera vez
@@ -476,6 +531,8 @@ paso("Código equivocado y mensaje entero pegado", pega_mensaje)
 paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
+paso("Avisos sin contenido", avisos); al_grupo()
+paso("Aviso de versión nueva sin Google Play", version_nueva); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)

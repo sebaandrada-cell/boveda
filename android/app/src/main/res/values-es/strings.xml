@@ -45,6 +45,7 @@
     <string name="group_members">%1$d de %2$d miembros</string>
     <string name="invite_code">Código de invitación</string>
     <string name="join">Unirme</string>
+    <string name="have_invite">Tengo una invitación</string>
     <string name="new_group">Nuevo grupo</string>
     <string name="group_name_label">Nombre del grupo (pareja, familia, equipo…)</string>
     <string name="create_group">Crear grupo</string>
@@ -158,7 +159,7 @@
     <string name="day_today">Hoy</string>
     <string name="day_yesterday">Ayer</string>
     <string name="photos_uncover">Mostrar todas las fotos</string>
-    <string name="viewer_position">%1$d de %2$d.</string>
+    <string name="viewer_position">%1$d de %2$d</string>
     <string name="photos_show_all">Mostrar</string>
     <string name="photos_cover">Tapar las fotos</string>
     <string name="photos_show_title">¿Mostrar todas las fotos?</string>
@@ -225,6 +226,7 @@
     <string name="update_ready">Actualización descargada</string>
     <string name="update_action">Actualizar</string>
     <string name="update_restart">Reiniciar</string>
+    <string name="update_download">Descargar</string>
 
     <string name="upload_progress">Subiendo %1$d de %2$d</string>
     <string name="upload_retry">Reintentar</string>
@@ -354,4 +356,14 @@
     <string name="recovery_later">Recordármelo mañana</string>
     <string name="recovery_pending">Falta guardar tu código de recuperación</string>
     <string name="recovery_pending_show">Ver</string>
+    <!-- Avisos sin contenido -->
+    <string name="news_title">Avisos</string>
+    <string name="news_text">Recibe un aviso cuando alguien suba una foto o entre en un grupo. Solo dice «Hay novedades»: ni quién, ni qué, ni en qué grupo.\n\nEl móvil lo mira cada media hora, más o menos, sin pasar por Google. Si lleva un rato quieto, el aviso puede tardar más.</string>
+    <string name="news_on">Activar</string>
+    <string name="news_off">Desactivar</string>
+    <string name="news_blocked">Android tiene bloqueados los avisos de esta app. Permite las notificaciones en sus ajustes y después activa los avisos aquí.</string>
+    <string name="news_settings">Abrir ajustes</string>
+    <string name="news_failed">No se han podido activar los avisos. Comprueba la conexión e inténtalo otra vez.</string>
+    <string name="news_notice">Hay novedades</string>
+    <string name="group_news">Novedades</string>
 </resources>

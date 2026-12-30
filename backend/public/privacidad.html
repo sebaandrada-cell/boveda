@@ -115,6 +115,11 @@
         <td>Se registra el evento (grupo, usuario y momento), no el contenido.</td>
       </tr>
       <tr>
+        <td>Avisos de novedades (opcionales, apagados de entrada)</td>
+        <td>Avisarte de que hay algo nuevo sin tener la app abierta</td>
+        <td>Si los activás, el móvil pregunta a nuestro servidor cada media hora, más o menos, si hay algo nuevo. Lo hace con una llave que solo sirve para eso y de la que guardamos solo su hash. El aviso dice «Hay novedades»: ni quién, ni qué, ni en qué grupo. No pasa por los servicios de notificaciones de Google ni de Apple.</td>
+      </tr>
+      <tr>
         <td>Denuncias y bloqueos</td>
         <td>Atender lo que denunciás y evitar que vuelvas a coincidir con quien bloqueaste</td>
         <td>De una denuncia guardamos quién la hace, contra quién, el grupo, el identificador de la foto, el motivo y tu comentario. <strong>Nunca la foto.</strong> De un bloqueo, a quién bloqueaste y su nombre visible.</td>
@@ -144,6 +149,7 @@
     <li><strong>Internet:</strong> para comunicar la app con el servidor.</li>
     <li><strong>Cámara:</strong> la captura se hace a través de la app de cámara del sistema. La foto se guarda temporalmente y se elimina del dispositivo tras subirse cifrada; no queda en tu galería.</li>
     <li><strong>Galería:</strong> si preferís fotos que ya tenés, las elegís con el selector del teléfono. La app recibe solo las que elijas, no el resto de tu galería, y las originales se quedan donde estaban.</li>
+    <li><strong>Notificaciones:</strong> solo si activás los avisos. Los apagás en la app o en los ajustes de Android.</li>
     <li><strong>Copia de seguridad de Android:</strong> la app no se incluye en la copia de seguridad del sistema ni en la transferencia a otro móvil. Para entrar en un móvil nuevo usás tu código de recuperación.</li>
   </ul>
   <p class="muted">No solicitamos permisos de ubicación, contactos, micrófono ni acceso a tus archivos personales.</p>
@@ -153,7 +159,7 @@
   <ul>
     <li><strong>Proveedor de alojamiento (hosting):</strong> ejecuta el servidor y almacena los datos (incluido el contenido cifrado que no puede descifrar).</li>
     <li><strong>Google y Apple:</strong> solo si usás el inicio de sesión con esos proveedores.</li>
-    <li><strong>GitHub:</strong> aloja la página que abre un enlace de invitación. Al abrirla, GitHub recibe datos técnicos como tu dirección IP. El código va detrás del <code>#</code> del enlace, una parte que el navegador no envía, así que no lo reciben ni GitHub ni nuestro servidor.</li>
+    <li><strong>GitHub:</strong> aloja la página que abre un enlace de invitación. Al abrirla, GitHub recibe datos técnicos como tu dirección IP. El código va detrás del <code>#</code> del enlace, una parte que el navegador no envía, así que no lo reciben ni GitHub ni nuestro servidor. También aloja el APK, para quien no instala desde Google Play: recibe esos mismos datos técnicos si abres la página de descarga.</li>
     <li><strong>Proveedor de almacenamiento de copias de seguridad:</strong> guarda una copia cifrada que no puede abrir.</li>
     <li><strong>Proveedor de envío de email (SMTP):</strong> para entregarte los códigos y los avisos de seguridad.</li>
     <li><strong>Proveedor de verificación de edad/identidad:</strong> si en el futuro se integra uno para reforzar la verificación 18+. En ese caso, conservaríamos solo el veredicto y un identificador de verificación, no tus documentos ni datos biométricos.</li>

@@ -115,6 +115,11 @@
         <td>The event is recorded (group, user and time), not the content.</td>
       </tr>
       <tr>
+        <td>Alerts about new activity (optional, off by default)</td>
+        <td>Let you know there is something new without having the app open</td>
+        <td>If you turn them on, your phone asks our server roughly every half hour whether there is anything new. It uses a key that only works for that, and we store only its hash. The alert says "Something new": not who, what or in which group. It does not go through Google's or Apple's notification services.</td>
+      </tr>
+      <tr>
         <td>Reports and blocks</td>
         <td>Deal with what you report and keep you from ending up in a group with someone you blocked</td>
         <td>For a report we keep who makes it, who it is about, the group, the photo's identifier, the reason and your comment. <strong>Never the photo.</strong> For a block, who you blocked and their visible name.</td>
@@ -144,6 +149,7 @@
     <li><strong>Internet:</strong> to connect the app to the server.</li>
     <li><strong>Camera:</strong> photos are captured through the system camera app. The photo is stored temporarily and removed from your device after it is uploaded encrypted; it does not stay in your gallery.</li>
     <li><strong>Gallery:</strong> if you prefer photos you already have, you choose them with the phone's picker. The app receives only the ones you choose, not the rest of your gallery, and the originals stay where they were.</li>
+    <li><strong>Notifications:</strong> only if you turn on alerts. You can turn them off in the app or in Android settings.</li>
     <li><strong>Android backup:</strong> the app is excluded from the system backup and from device-to-device transfer. To sign in on a new phone you use your recovery code.</li>
   </ul>
   <p class="muted">We do not request location, contacts, microphone or access to your personal files.</p>
@@ -153,7 +159,7 @@
   <ul>
     <li><strong>Hosting provider:</strong> runs the server and stores the data (including encrypted content it cannot decrypt).</li>
     <li><strong>Google and Apple:</strong> only if you use sign-in with those providers.</li>
-    <li><strong>GitHub:</strong> hosts the page that opens an invitation link. When you open it, GitHub receives technical data such as your IP address. The code goes after the <code>#</code> in the link, a part the browser does not send, so neither GitHub nor our server receives it.</li>
+    <li><strong>GitHub:</strong> hosts the page that opens an invitation link. When you open it, GitHub receives technical data such as your IP address. The code goes after the <code>#</code> in the link, a part the browser does not send, so neither GitHub nor our server receives it. It also hosts the APK, for anyone not installing from Google Play: it receives the same technical data if you open the download page.</li>
     <li><strong>Backup storage provider:</strong> keeps an encrypted copy it cannot open.</li>
     <li><strong>Email delivery provider (SMTP):</strong> to deliver codes and security notices to you.</li>
     <li><strong>Age/identity verification provider:</strong> if one is integrated in the future to strengthen the 18+ check. In that case we would keep only the result and a verification identifier, not your documents or biometric data.</li>

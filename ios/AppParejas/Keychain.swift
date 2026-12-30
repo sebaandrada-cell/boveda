@@ -1,43 +1,34 @@
-// Keychain.swift — Almacenamiento seguro de los tokens en el Keychain de iOS.
-// El Keychain cifra los valores y sobrevive reinicios; nunca guardar tokens en UserDefaults.
+// Keychain.swift — Lo secreto que se guarda en el teléfono: sesión, clave privada y código de recuperación sin confirmar.
+// Solo se puede leer con el iPhone desbloqueado; no se sincroniza con iCloud ni pasa a otro teléfono con una copia.
 
 import Foundation
 import Security
 
 enum Keychain {
-    private static let service = "com.appparejas.tokens"
+    enum Key: String { case access, refresh, privateKey = "x25519_priv", pendingRecovery = "pending_recovery" }
+    struct Failure: Error { let status: OSStatus }
 
-    static func set(_ value: String?, for key: String) {
-        // Borrar cualquier valor previo.
-        let base: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-        ]
-        SecItemDelete(base as CFDictionary)
-        guard let value, let data = value.data(using: .utf8) else { return }
-        var add = base
-        add[kSecValueData as String] = data
-        // Accesible solo cuando el dispositivo esta desbloqueado; no se sincroniza ni respalda fuera del device.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+    private static func query(_ key: Key) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.appparejas.tokens", kSecAttrAccount as String: key.rawValue]
     }
 
-    static func get(_ key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data else { return nil }
+    /// nil si no hay nada guardado. Lanza si lo hay o podría haberlo pero no se puede leer.
+    static func read(_ key: Key) throws -> String? {
+        var q = query(key), out: CFTypeRef?
+        q[kSecReturnData as String] = true
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = out as? Data else { throw Failure(status: status) }
         return String(data: data, encoding: .utf8)
     }
 
-    static func clear() {
-        set(nil, for: "access"); set(nil, for: "refresh")
+    /// Guarda el valor; nil lo borra. Cambia el que hubiera sin borrarlo antes, para no perderlo si algo falla.
+    static func write(_ value: String?, _ key: Key) throws {
+        guard let value else { SecItemDelete(query(key) as CFDictionary); return }
+        let attrs: [String: Any] = [kSecValueData as String: Data(value.utf8),
+                                    kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        var status = SecItemUpdate(query(key) as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound { status = SecItemAdd(query(key).merging(attrs) { $1 } as CFDictionary, nil) }
+        guard status == errSecSuccess else { throw Failure(status: status) }
     }
 }

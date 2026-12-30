@@ -1,0 +1,17 @@
+{
+  "info": {
+    "CFBundleDisplayName": {"es": "Bóveda", "en": "Our Vault"},
+    "NSCameraUsageDescription": {"es": "Para hacer fotos dentro de la app. Se cifran y van directas a tu grupo; no se guardan en tu fototeca.", "en": "To take photos inside the app. They are encrypted and go straight to your group; they are not saved to your photo library."},
+    "NSFaceIDUsageDescription": {"es": "Para desbloquear Bóveda con Face ID al abrir la app.", "en": "To unlock Our Vault with Face ID when you open the app."}
+  },
+  "textos": {
+    "unlock_body": {"es": "Usa Face ID, Touch ID o el código del iPhone para entrar.", "en": "Use Face ID, Touch ID or your iPhone passcode to get in."},
+    "settings_screenshots": {"es": "El iPhone no deja bloquear las capturas de pantalla. Si alguien captura una foto destapada, el grupo lo ve.", "en": "iPhone does not let apps block screenshots. If someone captures a photo while it is showing, the group is told."},
+    "settings_privacy_link": {"es": "Política de privacidad", "en": "Privacy policy"},
+    "viewer_captured": {"es": "Mientras se graba o se comparte la pantalla, las fotos no se enseñan.", "en": "Photos are not shown while the screen is being recorded or shared."},
+    "login_google_hint": {"es": "¿Creaste la cuenta con Google? Escribe ese correo, toca «Olvidé mi contraseña» y elige una para entrar aquí.", "en": "Did you create your account with Google? Enter that email, tap “Forgot my password” and choose one to sign in here."},
+    "birth_choose": {"es": "Elegir fecha", "en": "Choose date"},
+    "viewer_position": {"es": "%1$ld de %2$ld.", "en": "%1$ld of %2$ld."},
+    "event_removed_you": {"es": "Sacaste a %1$@ del grupo.", "en": "You removed %1$@ from the group."}
+  }
+}

@@ -46,6 +46,7 @@
     <string name="group_members">%1$d of %2$d members</string>
     <string name="invite_code">Invitation code</string>
     <string name="join">Join</string>
+    <string name="have_invite">I have an invitation</string>
     <string name="new_group">New group</string>
     <string name="group_name_label">Group name (couple, family, team…)</string>
     <string name="create_group">Create group</string>
@@ -159,7 +160,7 @@
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="photos_uncover">Show all photos</string>
-    <string name="viewer_position">%1$d of %2$d.</string>
+    <string name="viewer_position">%1$d of %2$d</string>
     <string name="photos_show_all">Show</string>
     <string name="photos_cover">Hide photos</string>
     <string name="photos_show_title">Show all photos?</string>
@@ -226,6 +227,7 @@
     <string name="update_ready">Update downloaded</string>
     <string name="update_action">Update</string>
     <string name="update_restart">Restart</string>
+    <string name="update_download">Download</string>
 
     <string name="upload_progress">Uploading %1$d of %2$d</string>
     <string name="upload_retry">Retry</string>
@@ -351,4 +353,14 @@
     <string name="recovery_later">Remind me tomorrow</string>
     <string name="recovery_pending">Your recovery code isn\'t saved yet</string>
     <string name="recovery_pending_show">Show</string>
+    <!-- Avisos sin contenido -->
+    <string name="news_title">Alerts</string>
+    <string name="news_text">Get an alert when someone uploads a photo or joins a group. It only says \"Something new\": not who, what or in which group.\n\nYour phone checks roughly every half hour, without going through Google. If it has been idle for a while, the alert may take longer.</string>
+    <string name="news_on">Turn on</string>
+    <string name="news_off">Turn off</string>
+    <string name="news_blocked">Android is blocking alerts from this app. Allow notifications in its settings, then turn alerts on here.</string>
+    <string name="news_settings">Open settings</string>
+    <string name="news_failed">Alerts couldn\'t be turned on. Check your connection and try again.</string>
+    <string name="news_notice">Something new</string>
+    <string name="group_news">New</string>
 </resources>

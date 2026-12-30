@@ -32,7 +32,7 @@ fun UploadResult.res(): Int = when (this) {
 
 fun UpdateStage.textRes(): Int? = when (this) {
     UpdateStage.NONE -> null
-    UpdateStage.AVAILABLE -> R.string.update_available
+    UpdateStage.AVAILABLE, UpdateStage.DOWNLOAD -> R.string.update_available
     UpdateStage.DOWNLOADING -> R.string.update_downloading
     UpdateStage.READY -> R.string.update_ready
 }
@@ -40,6 +40,7 @@ fun UpdateStage.textRes(): Int? = when (this) {
 fun UpdateStage.actionRes(): Int? = when (this) {
     UpdateStage.AVAILABLE -> R.string.update_action
     UpdateStage.READY -> R.string.update_restart
+    UpdateStage.DOWNLOAD -> R.string.update_download
     else -> null
 }
 

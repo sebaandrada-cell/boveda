@@ -41,6 +41,13 @@ db.exec(`
     created_at  INTEGER NOT NULL
   );
 
+  -- Avisos: llaves que solo sirven para preguntar si hay algo nuevo (GET /news). Se guarda SOLO el hash.
+  CREATE TABLE IF NOT EXISTS news_tokens (
+    token_hash  TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS vaults (
     id           TEXT PRIMARY KEY,
     name         TEXT,                        -- nombre del grupo (ej. "Pareja", "Familia", "Equipo")

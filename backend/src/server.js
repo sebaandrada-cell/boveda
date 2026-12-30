@@ -185,6 +185,12 @@ function issueTokens(userId) {
   return { token: signAccess(userId), refreshToken: refresh, expiresIn: 900 };
 }
 
+// Cierra las sesiones de una cuenta y sus avisos en todos sus móviles.
+function closeSessions(userId) {
+  db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(userId);
+  db.prepare("DELETE FROM news_tokens WHERE user_id = ?").run(userId);
+}
+
 // Limites: hasta 5 integrantes por grupo, hasta 5 grupos por usuario.
 const MAX_MEMBERS = Number(process.env.MAX_MEMBERS || 5);
 const MAX_VAULTS = Number(process.env.MAX_VAULTS || 5);
@@ -488,7 +494,7 @@ app.post("/auth/sso", wrap(async (req, res) => {
     db.prepare(`UPDATE users SET email_verified=1, password_hash=NULL, public_key=?, wrapped_private_key=NULL,
                 wrapped_private_key_pw=NULL, pw_salt=NULL, verify_code=NULL, verify_expires=NULL, display_name=NULL
                 WHERE id=?`).run(publicKey || null, user.id);
-    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(user.id);
+    closeSessions(user.id);
     user = db.prepare("SELECT * FROM users WHERE id = ?").get(user.id);
   } else if (publicKey && !user.public_key) {
     db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, user.id);
@@ -546,7 +552,7 @@ app.post("/auth/password/reset-confirm", (req, res) => {
   db.prepare("UPDATE users SET password_hash=?, verify_code=NULL, verify_expires=NULL WHERE id=?")
     .run(hashPassword(newPassword), user.id);
   // Cierra las sesiones abiertas: quien tuviera una no puede renovarla (el token de acceso dura 15 min).
-  db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(user.id);
+  closeSessions(user.id);
 
   res.json({ ok: true });
 });
@@ -592,7 +598,8 @@ app.post("/auth/refresh", (req, res) => {
 });
 
 app.post("/auth/logout", (req, res) => {
-  const { refreshToken } = req.body || {};
+  const { refreshToken, newsToken } = req.body || {};
+  if (newsToken) dropNewsToken(newsToken);
   if (refreshToken) db.prepare("DELETE FROM refresh_tokens WHERE token_hash = ?").run(hashRefresh(refreshToken));
   res.json({ ok: true });
 });
@@ -605,7 +612,7 @@ function deleteUser(uid) {
   for (const vid of myVaults) dropMember(vid, uid, uid, "left", true);
   db.prepare("DELETE FROM item_confirmations WHERE user_id = ?").run(uid);
   db.prepare("DELETE FROM screenshot_alerts WHERE user_id = ?").run(uid);
-  db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(uid);
+  closeSessions(uid);
   db.prepare("DELETE FROM invites WHERE inviter = ?").run(uid);
   db.prepare("DELETE FROM blocks WHERE user_id = ? OR blocked_id = ?").run(uid, uid);
   db.prepare("UPDATE reports SET reporter = NULL WHERE reporter = ?").run(uid);   // la denuncia sigue, sin quién la hizo
@@ -660,8 +667,46 @@ app.get("/vaults", auth, (req, res) => {
   const vaults = vaultsOf(req.user.id).map(v => ({
     id: v.id, name: v.name, status: v.status,
     memberCount: membersOf(v.id).length, maxMembers: MAX_MEMBERS,
+    latestAt: latestNews(v.id, req.user.id),
   }));
   res.json({ vaults, maxVaults: MAX_VAULTS });
+});
+
+// ---------- avisos sin contenido ----------
+// El móvil pregunta cada cierto tiempo si hay algo nuevo; nadie más interviene (ni Google ni Apple). Pregunta con una
+// llave aparte, que solo sirve para eso: no abre la sesión ni enseña grupos, nombres o fotos.
+const NEWS_TTL_MS = REFRESH_TTL * 1000;   // la app pide otra llave al abrirse; sin abrirla, los avisos se acaban
+const MAX_NEWS_TOKENS = 10;               // por cuenta: uno por móvil y de sobra
+
+// Cuándo pasó lo último que hizo otra persona del grupo: subir una foto (que siga ahí) o entrar. 0 = nada.
+function latestNews(vaultId, userId) {
+  const photo = db.prepare("SELECT MAX(created_at) m FROM items WHERE vault_id = ? AND uploader <> ? AND delete_at IS NULL").get(vaultId, userId).m;
+  const join = db.prepare("SELECT MAX(created_at) m FROM vault_events WHERE vault_id = ? AND kind = 'joined' AND target <> ?").get(vaultId, userId).m;
+  return Math.max(photo ?? 0, join ?? 0);
+}
+const dropNewsToken = (t) => db.prepare("DELETE FROM news_tokens WHERE token_hash = ?").run(hashRefresh(String(t)));
+
+// Activar los avisos en este móvil, o cambiar la llave que ya tenía ({ old }).
+app.post("/me/news-token", auth, limit({ name: "news-token", windowMs: HOUR, max: 20, key: byUser }), (req, res) => {
+  if (req.body?.old) dropNewsToken(req.body.old);
+  const token = newRefreshToken();
+  db.prepare("INSERT INTO news_tokens (token_hash,user_id,created_at) VALUES (?,?,?)").run(hashRefresh(token), req.user.id, now());
+  db.prepare(`DELETE FROM news_tokens WHERE user_id = ? AND rowid NOT IN
+              (SELECT rowid FROM news_tokens WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)`)
+    .run(req.user.id, req.user.id, MAX_NEWS_TOKENS);
+  res.json({ token });
+});
+// Desactivarlos. Basta con tener la llave, como al cerrar sesión.
+app.post("/news/off", (req, res) => {
+  if (req.body?.token) dropNewsToken(req.body.token);
+  res.json({ ok: true });
+});
+app.get("/news", limit({ name: "news", windowMs: HOUR, max: 60, key: (req) => hashRefresh(String(req.headers.authorization || "")) }), (req, res) => {
+  const h = String(req.headers.authorization || "");
+  const row = h.startsWith("Bearer ") && db.prepare(`SELECT n.user_id FROM news_tokens n JOIN users u ON u.id = n.user_id
+    WHERE n.token_hash = ? AND n.created_at > ? AND u.suspended_at IS NULL`).get(hashRefresh(h.slice(7)), now() - NEWS_TTL_MS);
+  if (!row) return res.status(401).json({ error: "invalid_news_token" });
+  res.json({ latest: Math.max(0, ...vaultsOf(row.user_id).map(v => latestNews(v.id, row.user_id))) });
 });
 
 // Codigo de invitacion de un grupo (para sumar gente, hasta MAX_MEMBERS). Reusable hasta llenarlo.
@@ -1182,6 +1227,24 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, backup: at === undefined ? undefined : now() - at < 36 * HOUR ? "ok" : "old" });
 });
 
+// Última versión publicada del APK, para quien no instaló desde Google Play. Se la pregunta el servidor a GitHub y la
+// guarda unas horas: así el móvil no habla con GitHub hasta que la persona decide descargarla.
+const APK_LATEST_URL = process.env.APK_LATEST_URL || "https://api.github.com/repos/sebaandrada-cell/boveda/releases/latest";
+const APK_LATEST_TTL_MS = Number(process.env.APK_LATEST_TTL_MS || 6 * HOUR);
+const apk = { version: null, until: 0, asking: null };
+async function askApk() {
+  try {
+    const r = await fetch(APK_LATEST_URL, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(5000) });
+    const v = r.ok && /^v?(\d{1,4}\.\d{1,4}\.\d{1,4})$/.exec(String((await r.json())?.tag_name));
+    if (!v) throw new Error("sin versión");
+    apk.version = v[1]; apk.until = now() + APK_LATEST_TTL_MS;
+  } catch { apk.until = now() + Math.min(30 * MIN, APK_LATEST_TTL_MS); }   // se queda la última conocida
+}
+app.get("/app/latest", async (_req, res) => {
+  if (now() >= apk.until) await (apk.asking ??= askApk().finally(() => { apk.asking = null; }));
+  res.json({ version: apk.version });
+});
+
 // --- Admin: borrar TODOS los usuarios y sus datos (reset de pruebas). ---
 // Protegido por ADMIN_TOKEN (definilo en el .env). Llamada:
 //   curl -X POST https://parejas.duckdns.org/admin/wipe-users -H "X-Admin-Token: TU_TOKEN"
@@ -1206,6 +1269,7 @@ app.post("/admin/wipe-users", (req, res) => {
     DELETE FROM vaults;
     DELETE FROM screenshot_alerts;
     DELETE FROM refresh_tokens;
+    DELETE FROM news_tokens;
     DELETE FROM invites;
     DELETE FROM reports;
     DELETE FROM blocks;
@@ -1260,6 +1324,8 @@ if (process.env.NODE_ENV !== "test") {
     catch (e) { console.error("barredor: fallo en grupos", e.message); }
     try { db.prepare("DELETE FROM reports WHERE created_at < ?").run(now() - REPORT_TTL_MS); }
     catch (e) { console.error("barredor: fallo en denuncias", e.message); }
+    try { db.prepare("DELETE FROM news_tokens WHERE created_at < ?").run(now() - NEWS_TTL_MS); }
+    catch (e) { console.error("barredor: fallo en avisos", e.message); }
   }, every).unref();
 }
 

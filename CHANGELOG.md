@@ -4,6 +4,37 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.29.0 (versionCode 39)
+Estilo más sobrio, con las mismas funciones.
+- Sin cajas: listas con líneas finas, avisos en una línea y un solo botón relleno por pantalla. El verde queda para la acción principal y para lo nuevo.
+- La cuadrícula de fotos aprovecha mejor el ancho. En el visor, «Denunciar» y «Borrar esta foto» pasan abajo, al alcance del pulgar.
+- El campo del código de invitación sale al pulsar «Tengo una invitación». Los enlaces de invitación siguen abriendo la app como antes.
+- Dentro de la app, el logotipo es un dibujo de línea. El icono no cambia.
+- El botón Atrás cierra el campo del código o el de crear grupo sin salir de la app.
+- Sin cambios en el cifrado, el servidor ni los permisos.
+
+## iOS 0.2.0, sin publicar (30/12/2026)
+La app de iPhone, al día con Android 0.27.0. No cambia el servidor ni el cifrado.
+- Clave del grupo por versiones: funciona en grupos de los que alguien ha salido y abre las fotos anteriores.
+- Invitar con enlace, QR y código con la clave dentro, y anular la invitación.
+- Términos, denunciar, bloquear, sacar a alguien y salir del grupo.
+- Fotos tapadas, visor con zoom, miniaturas, orden por días y subir hasta 20 de una vez.
+- Todos los textos en español e inglés, generados desde los de Android.
+- La prueba automática recorre la app entera en un iPhone virtual. Sin probar en uno de verdad: cámara, Face ID y capturas de pantalla.
+- No tiene los avisos de la 0.28.0 ni entrar con Google o Apple.
+
+## 0.28.0 (versionCode 38)
+Avisos sin contenido, y aviso de versión nueva para quien usa el APK.
+- Avisos opcionales, apagados de entrada (⋮ > «Avisos»). Cuando alguien sube una foto o entra en un grupo, el móvil dice «Hay novedades» y nada más: ni quién, ni qué, ni en qué grupo.
+- No pasan por Google: el móvil pregunta al servidor cada media hora, más o menos. Android lo retrasa si el móvil lleva un rato quieto o ahorra batería.
+- La lista de grupos marca con «Novedades» los que tienen algo nuevo desde la última vez que se abrieron.
+- El móvil pregunta con una llave que solo sirve para eso y que caduca al mes sin abrir la app. No usa ni renueva la sesión. Deja de valer al desactivar los avisos, cerrar sesión, cambiar la contraseña o borrar la cuenta.
+- Quien instaló el APK de GitHub ve al abrir la app que hay una versión nueva, con un botón que lleva a la descarga. Se instala a mano. La versión la dice nuestro servidor: el móvil no habla con GitHub hasta pulsar «Descargar». Con Google Play sigue avisando Play.
+- Permisos nuevos: notificaciones (Android lo pregunta al activar los avisos), estado de la red y arranque del móvil.
+- Servidor (desplegar antes de publicar la app): `POST /me/news-token`, `GET /news`, `POST /news/off` y `GET /app/latest` (pregunta la versión a GitHub, como mucho cada seis horas); `GET /vaults` añade `latestAt`. Las apps anteriores siguen funcionando.
+- Política de privacidad (es/en): qué hacen los avisos.
+- iOS: no los tiene.
+
 ## 0.27.0 (versionCode 37)
 Subir varias fotos de una vez.
 - «Galería» deja elegir hasta 20 fotos. Se cifran y se suben de una en una, y arriba se ve por cuál va. «Cancelar» quita las que aún esperan.

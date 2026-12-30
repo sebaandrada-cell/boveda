@@ -79,9 +79,8 @@ private fun SoloCard(state: AppState) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     var busy by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(24.dp), color = cs.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Text(stringResource(R.string.solo_title), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+            Text(stringResource(R.string.solo_title), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
             Text(stringResource(R.string.solo_body), color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
                 modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
             PrimaryButton(stringResource(R.string.invite_send), enabled = !busy) {
@@ -90,10 +89,7 @@ private fun SoloCard(state: AppState) {
                     try { state.fetchInviteCode()?.let { shareInvite(ctx, it, state.inviteExpiresAt) } } finally { busy = false }
                 }
             }
-            TextButton(onClick = { state.appScope.launch { state.showInviteCode() } }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
-                Text(stringResource(R.string.solo_show_code), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            }
-        }
+            QuietButton(stringResource(R.string.solo_show_code), Modifier.padding(top = 4.dp)) { state.appScope.launch { state.showInviteCode() } }
     }
 }
 
@@ -164,8 +160,8 @@ fun VaultScreen(state: AppState) {
             colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
             title = {
                 Column {
-                    Text(state.vault?.name ?: stringResource(R.string.group_default_name), fontWeight = FontWeight.ExtraBold,
-                        fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.vault?.name ?: stringResource(R.string.group_default_name), fontWeight = FontWeight.Medium,
+                        fontSize = 19.sp, lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (solo) Text(stringResource(R.string.solo_subtitle), fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1)
                     else if (state.members.isNotEmpty()) Text(Names.header(state.members, state.myUserId, you, memberLabel),
                         fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -197,20 +193,20 @@ fun VaultScreen(state: AppState) {
                 StatusKind.DELETING -> StatusStrip(
                     pluralStringResource(R.plurals.status_deleting, deleting.size, deleting.size,
                         Labels.remaining(deleting.minOf { it.deleteAt!! }, now)),
-                    cs.errorContainer, cs.error, stringResource(R.string.undo)) { scope.launch { state.undoDeletes() } }
-                StatusKind.SCREENSHOT -> StatusStrip(stringResource(R.string.status_screenshot), Color(0xFF2D2612), cs.tertiary)
-                StatusKind.NOTICE -> StatusStrip(state.notice ?: "", cs.primaryContainer, cs.onPrimaryContainer)
-                StatusKind.NAME_HINT -> StatusStrip(stringResource(R.string.status_name_hint), cs.surfaceVariant, cs.onSurface,
+                    cs.error, stringResource(R.string.undo)) { scope.launch { state.undoDeletes() } }
+                StatusKind.SCREENSHOT -> StatusStrip(stringResource(R.string.status_screenshot), cs.tertiary)
+                StatusKind.NOTICE -> StatusStrip(state.notice ?: "", cs.primary)
+                StatusKind.NAME_HINT -> StatusStrip(stringResource(R.string.status_name_hint), null,
                     stringResource(R.string.add)) { showSettings = true }
                 StatusKind.NONE -> {}
             }
             state.error?.let { ErrorText(it, Modifier.padding(horizontal = 16.dp)) }
             if (sending != null && sending.running && (sending.total > 1 || sending.group != state.currentVaultId))
-                StatusStrip(stringResource(R.string.upload_progress, sending.position, sending.total), cs.surfaceVariant, cs.onSurface,
+                StatusStrip(stringResource(R.string.upload_progress, sending.position, sending.total), cs.primary,
                     if (sending.left.size > 1) stringResource(R.string.cancel) else null) { state.cancelUploads() }
             sending?.stopped?.takeIf { sending.group == state.currentVaultId }?.let { why ->
                 StatusStrip(pluralStringResource(R.plurals.upload_left, sending.left.size, sending.left.size) + " " + stringResource(why.res()),
-                    cs.errorContainer, cs.error, stringResource(R.string.upload_retry)) { state.retryUploads() }
+                    cs.error, stringResource(R.string.upload_retry)) { state.retryUploads() }
             }
             // Quién entró, salió o fue sacado (últimas 24 h). Lo ve todo el grupo.
             GroupEvents.latest(state.events, now, state.myUserId)?.let { e ->
@@ -221,12 +217,12 @@ fun VaultScreen(state: AppState) {
                 } else if (e.kind == "joined") {
                     stringResource(R.string.event_joined, e.name?.takeIf { it.isNotBlank() } ?: Names.of(state.members, e.userId, memberLabel))
                 } else stringResource(R.string.event_left, gone)
-                StatusStrip(text, cs.surfaceVariant, cs.onSurface)
+                StatusStrip(text)
             }
             // Quien se unió y espera la clave: se aprueba a mano, nunca se le da sola.
             state.pendingMembers.forEach { uid ->
                 StatusStrip(stringResource(R.string.key_request, Names.of(state.members, uid, memberLabel)),
-                    cs.primaryContainer, cs.onPrimaryContainer, stringResource(R.string.key_grant)) {
+                    cs.primary, stringResource(R.string.key_grant)) {
                     scope.launch { state.grantKey(uid) }
                 }
             }
@@ -250,17 +246,17 @@ fun VaultScreen(state: AppState) {
                 Box(Modifier.weight(1f)) {
                     if (state.items.isEmpty() && !solo) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
-                    LazyVerticalGrid(GridCells.Fixed(3), state = grid, contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyVerticalGrid(GridCells.Fixed(3), state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (solo) item(span = { GridItemSpan(maxLineSpan) }) { SoloCard(state) }
                         if (solo && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(stringResource(R.string.solo_empty), color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
-                                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp))
+                                modifier = Modifier.padding(vertical = 16.dp))
                         }
                         days.forEach { day ->
                             if (day.date != null) item(key = "dia " + day.date, span = { GridItemSpan(maxLineSpan) }) {
-                                Text(dayLabel(context, day.date, today), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                                Text(dayLabel(context, day.date, today), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() })
                             }
                             items(day.items, key = { it.id }) { item ->
                                 Tile(state, item, state.vault?.memberCount ?: 0, now, covered = !uncovered) { viewing = item.id }
@@ -272,14 +268,15 @@ fun VaultScreen(state: AppState) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { state.error = null; launchCamera() }, enabled = !uploading && !state.waitingForKey,
-                    shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f).height(58.dp)) {
+                    shape = PillShape, modifier = Modifier.weight(1f).height(52.dp)) {
                     if (uploading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = cs.onPrimary)
-                    else Text(stringResource(R.string.take_photo), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    else Text(stringResource(R.string.take_photo), fontWeight = FontWeight.Medium, fontSize = 16.sp)
                 }
-                FilledTonalButton(
+                TextButton(
                     onClick = { state.error = null; state.pickingPhoto = true; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = !uploading && !state.waitingForKey, shape = RoundedCornerShape(22.dp), modifier = Modifier.height(58.dp)) {
-                    Text(stringResource(R.string.gallery), fontWeight = FontWeight.Bold)
+                    enabled = !uploading && !state.waitingForKey, shape = PillShape,
+                    colors = ButtonDefaults.textButtonColors(contentColor = cs.onSurface), modifier = Modifier.height(52.dp).widthIn(min = 100.dp)) {
+                    Text(stringResource(R.string.gallery), fontWeight = FontWeight.Medium, fontSize = 16.sp)
                 }
             }
         }
@@ -347,17 +344,18 @@ fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, covered: Bool
         shown -> stringResource(R.string.viewer_photo_desc)
         else -> stringResource(R.string.tile_covered)
     } + ". " + who + (if (kind == TileKind.TAP || kind == TileKind.PHOTO) time?.let { ", $it" } ?: "" else ", $detail")
-    val (bg, detailColor) = when (kind) {
-        TileKind.TAP -> cs.primaryContainer to cs.onPrimaryContainer
-        TileKind.DELETING -> cs.errorContainer to cs.error
-        else -> cs.surfaceVariant to cs.onSurfaceVariant
+    // El color va en el texto, no en el cuadro: verde lo nuevo, rojo lo que se está borrando.
+    val (nameColor, detailColor) = when (kind) {
+        TileKind.TAP -> cs.primary to cs.primary
+        TileKind.DELETING -> cs.onSurface to cs.error
+        else -> cs.onSurface to cs.onSurfaceVariant
     }
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = bg,
+    Surface(onClick = onClick, shape = RoundedCornerShape(6.dp), color = cs.surfaceVariant,
         modifier = Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = description }) {
         Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
             if (shown) PhotoThumb(state, item, Modifier.fillMaxSize())
             else Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                Text(who, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(who, fontSize = 14.sp, lineHeight = 18.sp, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(detail, fontSize = 12.5.sp, lineHeight = 17.sp, color = detailColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -394,34 +392,35 @@ fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClos
                     if (covered(item)) Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
                         Text(stringResource(R.string.viewer_covered), fontSize = 16.sp, lineHeight = 23.sp, color = Color.White, textAlign = TextAlign.Center)
-                        Button(onClick = { opened += item.id }, shape = RoundedCornerShape(18.dp)) {
-                            Text(stringResource(R.string.viewer_show), fontWeight = FontWeight.Bold)
+                        Button(onClick = { opened += item.id }, shape = PillShape, contentPadding = PaddingValues(horizontal = 32.dp), modifier = Modifier.height(48.dp)) {
+                            Text(stringResource(R.string.viewer_show), fontWeight = FontWeight.Medium)
                         }
                     } else ViewerPhoto(state, item) { zoomed = it }
                 }
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color(0xB3000000))
-                .safeDrawingPadding().padding(horizontal = 8.dp),
+                .safeDrawingPadding().padding(start = 8.dp, end = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.close), color = Color.White, fontWeight = FontWeight.SemiBold) }
+                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = Color.White) }
                 Spacer(Modifier.weight(1f))
-                if (current.uploader != state.myUserId) TextButton(onClick = { reporting = current }) {
-                    Text(stringResource(R.string.report), color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(onClick = { state.appScope.launch { state.deleteItem(current.id) }; onClose() }) {
-                    Text(stringResource(R.string.viewer_delete), color = cs.error, fontWeight = FontWeight.SemiBold)
-                }
+                if (photos.size > 1) Text(stringResource(R.string.viewer_position, photos.indexOf(current) + 1, photos.size),
+                    fontSize = 14.sp, color = Color(0xFFCCCCCC))
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding().padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000)).navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) {
                 val zone = ZoneId.systemDefault()
                 val at = current.createdAt?.let { dayLabel(ctx, Timeline.day(it, zone), LocalDate.now(zone)) + ", " + timeLabel(ctx, it) }
-                Text(listOfNotNull(uploaderName(state, current.uploader), at).joinToString(" · "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = Color.White, textAlign = TextAlign.Center)
-                val position = if (photos.size > 1) stringResource(R.string.viewer_position, photos.indexOf(current) + 1, photos.size) else null
-                val hint = if (covered(current)) null else stringResource(R.string.viewer_hint)
-                listOfNotNull(position, hint).takeIf { it.isNotEmpty() }?.let {
-                    Text(it.joinToString(" "), fontSize = 12.5.sp, color = Color(0xFFCCCCCC), textAlign = TextAlign.Center)
+                Text(listOfNotNull(uploaderName(state, current.uploader), at).joinToString(" · "), fontSize = 15.sp, lineHeight = 21.sp, color = Color.White)
+                if (!covered(current)) Text(stringResource(R.string.viewer_hint), fontSize = 13.sp, lineHeight = 19.sp, color = Color(0xFFCCCCCC))
+                HorizontalDivider(Modifier.padding(top = 10.dp), color = Color(0xFF3A3F42))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (current.uploader != state.myUserId) TextButton(onClick = { reporting = current }, contentPadding = PaddingValues(end = 16.dp)) {
+                        Text(stringResource(R.string.report), color = Color(0xFFCCCCCC), fontWeight = FontWeight.Normal, fontSize = 16.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { state.appScope.launch { state.deleteItem(current.id) }; onClose() }, contentPadding = PaddingValues(start = 16.dp)) {
+                        Text(stringResource(R.string.viewer_delete), color = cs.error, fontWeight = FontWeight.Normal, fontSize = 16.sp)
+                    }
                 }
             }
             reporting?.let { item ->
@@ -551,7 +550,7 @@ fun ReportDialog(state: AppState, itemId: String?, userId: String, who: String, 
 /** Título pequeño de un bloque de los ajustes. */
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
 }
 
@@ -574,22 +573,22 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
     var reportingMember by remember { mutableStateOf<Api.Member?>(null) }
     val memberTemplate = stringResource(R.string.member_n, 0)
     val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = cs.surface,
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = cs.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.settings), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.settings), fontSize = 24.sp, fontWeight = FontWeight.Medium)
 
             OutlinedTextField(nameInput, { nameInput = it.take(Names.MAX) },
                 label = { Text(stringResource(R.string.settings_name_label)) }, singleLine = true, colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
             val cleaned = Names.clean(nameInput)
             if (cleaned.isNotEmpty() && cleaned != state.myName) {
-                FilledTonalButton(onClick = { scope.launch { state.saveName(nameInput) } }, shape = PillShape,
-                    modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.save_name), fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { scope.launch { state.saveName(nameInput) } }, shape = PillShape,
+                    modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.save_name), fontWeight = FontWeight.Medium) }
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.settings_grace), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.settings_grace), fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Switch(state.graceEnabled, { state.setGrace(it) })
             }
             Text(stringResource(if (state.graceEnabled) R.string.settings_grace_on else R.string.settings_grace_off),
@@ -610,18 +609,20 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
                         modifier = Modifier.padding(top = 6.dp))
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { reportingMember = m }) { Text(stringResource(R.string.report), fontWeight = FontWeight.SemiBold) }
-                        TextButton(onClick = { blocking = m }) { Text(stringResource(R.string.block), color = cs.error, fontWeight = FontWeight.SemiBold) }
-                        TextButton(onClick = { removing = m }) { Text(stringResource(R.string.member_remove), color = cs.error, fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = { reportingMember = m }) { Text(stringResource(R.string.report), fontWeight = FontWeight.Medium) }
+                        TextButton(onClick = { blocking = m }) { Text(stringResource(R.string.block), color = cs.error, fontWeight = FontWeight.Medium) }
+                        TextButton(onClick = { removing = m }) { Text(stringResource(R.string.member_remove), color = cs.error, fontWeight = FontWeight.Medium) }
                     }
                 }
             }
 
-            HorizontalDivider(Modifier.padding(top = 22.dp), color = cs.outline)
+            HorizontalDivider(Modifier.padding(top = 22.dp), color = Hairline)
             SectionTitle(stringResource(R.string.settings_delete_title))
-            DangerButton(stringResource(R.string.settings_leave), Modifier.padding(bottom = 10.dp)) { deleteMine = true; confirmingLeave = true }
+            DangerButton(stringResource(R.string.settings_leave)) { deleteMine = true; confirmingLeave = true }
+            HorizontalDivider(color = Hairline)
             DangerButton(stringResource(R.string.settings_clear)) { confirmingClear = true }
-            DangerButton(stringResource(R.string.settings_destroy), Modifier.padding(top = 10.dp)) { confirmingGroup = true }
+            HorizontalDivider(color = Hairline)
+            DangerButton(stringResource(R.string.settings_destroy)) { confirmingGroup = true }
         }
     }
     reportingMember?.let { m ->
@@ -727,7 +728,7 @@ fun PendingDestroyScreen(state: AppState) {
         Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             Text(if (remaining > 0) "$remaining" else stringResource(R.string.destroy_deleting),
-                fontSize = if (remaining > 0) 72.sp else 34.sp, fontWeight = FontWeight.ExtraBold, color = cs.error)
+                fontSize = if (remaining > 0) 72.sp else 34.sp, fontWeight = FontWeight.Medium, color = cs.error)
             Text(stringResource(if (mine) R.string.destroy_mine else R.string.destroy_theirs),
                 color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 16.dp, start = 12.dp, end = 12.dp))

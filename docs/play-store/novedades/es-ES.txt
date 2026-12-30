@@ -1,3 +1,3 @@
-- Elige hasta 20 fotos de la galería y súbelas de una vez. Ves por cuál va y puedes cancelar las que faltan.
-- Si se corta la conexión, las que faltan esperan: pulsa «Reintentar» y se suben solo esas.
-- Una foto hecha con la cámara ya no se pierde si falla la subida.
+- Un estilo más sobrio: sin cajas, con líneas finas y un solo botón destacado en cada pantalla. No falta ninguna función.
+- Para unirte con un código, pulsa «Tengo una invitación».
+- En una foto, «Denunciar» y «Borrar» están ahora abajo.

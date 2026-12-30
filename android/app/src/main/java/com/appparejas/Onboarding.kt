@@ -3,7 +3,6 @@ package com.appparejas
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -30,8 +29,6 @@ import kotlinx.coroutines.launch
  * Los elementos de desarrollador (prueba de conexión, URL del servidor) solo salen en debug.
  */
 private enum class Step { WELCOME, REGISTER, LOGIN }
-
-private val ButtonShape = RoundedCornerShape(20.dp)
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -80,26 +77,19 @@ private fun ConnectionNotice(state: AppState) {
 @Composable
 private fun ColumnScope.WelcomeStep(state: AppState, onEmail: () -> Unit, onLogin: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center) {
-        VaultLogo(doorSize = 120.dp)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.app_name), fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+    Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.Bottom) {
+        VaultMark(44.dp)
+        Text(stringResource(R.string.app_name), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))
         Text(stringResource(R.string.welcome_tagline), color = cs.onSurfaceVariant, fontSize = 16.sp, lineHeight = 24.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 12.dp, end = 12.dp))
+            modifier = Modifier.padding(top = 10.dp).widthIn(max = 340.dp))
     }
     if (InviteLink.pending != null) InfoText(stringResource(R.string.link_welcome))
     state.error?.let { ErrorText(it) }
     GoogleButton(state)
-    OutlinedButton(onClick = onEmail, shape = ButtonShape, border = outlinedBorder(),
-        modifier = Modifier.fillMaxWidth().height(54.dp)) {
-        Text(stringResource(R.string.create_with_email), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-    }
-    TextButton(onClick = onLogin, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
-        Text(stringResource(R.string.have_account), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    }
-    Text(stringResource(R.string.adults_only), color = cs.onSurfaceVariant, fontSize = 12.sp,
-        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+    QuietButton(stringResource(R.string.create_with_email), onClick = onEmail)
+    QuietButton(stringResource(R.string.have_account), onClick = onLogin)
+    Text(stringResource(R.string.adults_only), color = cs.onSurfaceVariant, fontSize = 13.sp,
+        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
     if (BuildConfig.DEBUG) DebugFooter(state)
 }
 
@@ -118,9 +108,9 @@ private fun GoogleButton(state: AppState) {
                 else if (err != null) state.error = err   // err == null: la persona canceló, sin mensaje
             }
         },
-        enabled = !busy && activity != null, shape = ButtonShape,
-        modifier = Modifier.fillMaxWidth().height(54.dp)
-    ) { Text(stringResource(R.string.continue_google), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+        enabled = !busy && activity != null, shape = PillShape,
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) { Text(stringResource(R.string.continue_google), fontWeight = FontWeight.Medium, fontSize = 16.sp) }
     Spacer(Modifier.height(12.dp))
 }
 
@@ -146,7 +136,7 @@ private fun ColumnScope.RegisterStep(
     val birthIso = isoFromDigits(birth)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         BackRow(onBack)
-        Text(stringResource(R.string.create_account_title), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text(stringResource(R.string.create_account_title), fontSize = 28.sp, fontWeight = FontWeight.Medium)
         Text(stringResource(R.string.create_account_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
         OutlinedTextField(name, { name = it.take(Names.MAX) }, label = { Text(stringResource(R.string.field_name)) },
@@ -161,10 +151,10 @@ private fun ColumnScope.RegisterStep(
     Button(
         onClick = { scope.launch { state.register(email, password, birthIso!!, name) } },
         enabled = email.isNotBlank() && password.length >= 8 && birthIso != null && name.isNotBlank(),
-        shape = ButtonShape, modifier = Modifier.fillMaxWidth().height(54.dp)
-    ) { Text(stringResource(R.string.btn_create), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+        shape = PillShape, modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) { Text(stringResource(R.string.btn_create), fontWeight = FontWeight.Medium, fontSize = 16.sp) }
     TextButton(onClick = onLogin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-        Text(stringResource(R.string.have_account), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(stringResource(R.string.have_account), fontWeight = FontWeight.Medium, fontSize = 15.sp)
     }
 }
 
@@ -177,7 +167,7 @@ private fun ColumnScope.LoginStep(
     val needEmail = stringResource(R.string.enter_email_recover)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         BackRow(onBack)
-        Text(stringResource(R.string.login_title), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
+        Text(stringResource(R.string.login_title), fontSize = 28.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 10.dp))
         EmailField(email, onEmail)
         PasswordField(password, onPassword, newPassword = false, helper = null)
@@ -189,16 +179,16 @@ private fun ColumnScope.LoginStep(
     Button(
         onClick = { scope.launch { state.login(email, password) } },
         enabled = email.isNotBlank() && password.isNotBlank(),
-        shape = ButtonShape, modifier = Modifier.fillMaxWidth().height(54.dp)
-    ) { Text(stringResource(R.string.btn_login), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+        shape = PillShape, modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) { Text(stringResource(R.string.btn_login), fontWeight = FontWeight.Medium, fontSize = 16.sp) }
     TextButton(onClick = onRegister, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-        Text(stringResource(R.string.need_account), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(stringResource(R.string.need_account), fontWeight = FontWeight.Medium, fontSize = 15.sp)
     }
 }
 
 @Composable
 private fun BackRow(onBack: () -> Unit) {
-    TextButton(onClick = onBack) { Text("←  " + stringResource(R.string.back), fontSize = 15.sp) }
+    BackArrow(onBack)
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
