@@ -416,9 +416,24 @@ class Api(
     suspend fun cancelDeleteItem(vid: String?, id: String) { withRefresh { rawPostJson(vp(Endpoints.cancelDeleteItem(id), vid), JSONObject()) } }
     suspend fun cancelDestroy(vid: String?) { withRefresh { rawPostJson(vp("/vault/destroy/cancel", vid), JSONObject()) } }
 
+    // Recuperar la sesión en un móvil nuevo (ver Restore.kt).
+    suspend fun newRestoreOptions(): String = withRefresh { rawPostJson("/me/restore/options", JSONObject()).toString() }
+    /** Da de alta la llave y quita la anterior de este móvil. Devuelve su id. */
+    suspend fun saveRestoreKey(credential: String, old: String?): String = withRefresh {
+        rawPostJson("/me/restore", JSONObject().put("credential", credential).put("restoreId", old).put("refreshToken", store?.refresh)).getString("restoreId")
+    }
+    suspend fun restoreOptions(): String = rawPostJson("/auth/restore/options", JSONObject()).toString()
+    /** Entra con la llave. Los términos ya aceptados en esta cuenta no se vuelven a pedir. */
+    suspend fun restoreSession(credential: String) {
+        val r = rawPostJson("/auth/restore", JSONObject().put("credential", credential))
+        myUserId = r.getString("userId")
+        store?.terms = if (r.isNull("termsVersion")) null else r.getString("termsVersion")
+        store?.refresh = r.getString("refreshToken"); store?.access = r.getString("token")
+    }
+
     suspend fun logout() {
         store?.refresh?.let { rt ->
-            try { rawPostJson("/auth/logout", JSONObject().put("refreshToken", rt).put("newsToken", store.newsToken)) } catch (_: Exception) {}
+            try { rawPostJson("/auth/logout", JSONObject().put("refreshToken", rt).put("newsToken", store.newsToken).put("restoreId", store.restoreId)) } catch (_: Exception) {}
         }
         store?.clear()
     }

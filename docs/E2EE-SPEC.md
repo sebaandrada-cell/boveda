@@ -106,6 +106,8 @@ Base64  = AAECAwQFBgcICQoLDA0ODw==            // formato anterior
 
 En Android el código sin guardar queda en el teléfono, cifrado con el Keystore, hasta que la persona dice que lo guardó. Puede copiarlo (marcado como contenido sensible) o guardarlo en su gestor de contraseñas con Credential Manager; en ese caso queda donde ese gestor lo sincronice.
 
+**Recuperar la sesión no recupera la clave.** Desde la 0.30.0, Android deja en los servicios de Google Play una llave WebAuthn (Restore Credentials) con la que un móvil nuevo inicia sesión solo. Es un par P-256 aparte, sin relación con la clave X25519. Nunca se le añade la clave privada, la DEK ni el código de recuperación: hacerlo daría a quien controle esa copia acceso a las fotos. Tras entrar así, el móvil no tiene la clave de la cuenta y pide el código, igual que al entrar con la contraseña.
+
 ## Sacar a un integrante: rotación de la DEK
 
 Cuando alguien sale del grupo (lo sacan con `POST /vaults/:id/members/:userId/remove`, se va con `POST /vaults/:id/leave` o borra su cuenta), el servidor borra su DEK envuelta, sus confirmaciones y los códigos de invitación del grupo, y marca el grupo con `rekey_needed`. Desde ese momento no acepta fotos nuevas (`409 rekey_required`) hasta que un integrante que tiene la DEK la rote:

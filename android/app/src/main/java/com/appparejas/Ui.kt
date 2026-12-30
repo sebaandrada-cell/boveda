@@ -62,6 +62,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 
 /**
  * Ui.kt — Compose screens for the main flow and a minimal state-based ViewModel.
@@ -187,6 +189,44 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     private fun forgetNews() { store.newsOn = false; store.newsToken = null; newsOn = false; newsReady = false; NewsAlerts.cancel(ctx) }
 
+    // Recuperar la sesión al cambiar de móvil (ver Restore.kt).
+    /** Recién instalada, mientras se mira si el móvil trae una llave: aún no se enseña la entrada. */
+    var restoring by mutableStateOf(store.access == null && !store.restoreChecked)
+        private set
+    private val restoreLock = Mutex()   // crear y borrar la llave, nunca a la vez
+    suspend fun restoreSession() {
+        if (!restoring) return
+        try {
+            withTimeoutOrNull(RestoreTiming.WAIT_MS) {
+                val signed = RestoreKey.sign(ctx, api.restoreOptions())
+                if (signed != null) api.restoreSession(signed)
+                store.restoreChecked = true
+            }
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) {
+            // La llave ya no vale: se entra como siempre. Sin conexión no se sabe, y se mira otra vez al volver a abrir.
+            if (e is Api.HttpError && e.code == 401) { store.restoreChecked = true; restoreLock.withLock { RestoreKey.forget(ctx) } }
+        }
+        if (store.access != null) {
+            // Sin pedir el bloqueo de pantalla: aquí no hay fotos ni clave, y lo siguiente es escribir el código de recuperación.
+            termsOk = Terms.accepted(store.terms); myUserId = api.myUserId; unlocked = true; loggedIn = true
+        }
+        restoring = false
+    }
+    /** Con la sesión abierta, deja una llave al día para el próximo móvil. Si falla, se reintenta al volver a abrir la app. */
+    suspend fun keepRestoreKey() {
+        if (!loggedIn || !RestoreTiming.renew(store.restoreId, store.restoreSince, System.currentTimeMillis())) return
+        store.restoreChecked = true
+        restoreLock.withLock {
+            quiet<Unit> {
+                val made = RestoreKey.create(ctx, api.newRestoreOptions()) ?: return@quiet
+                val id = api.saveRestoreKey(made, store.restoreId)
+                store.restoreId = id; store.restoreSince = System.currentTimeMillis()
+            }
+            if (!loggedIn) { store.restoreId = null; RestoreKey.forget(ctx) }   // se cerró la sesión entretanto
+        }
+    }
+
     /** El servidor ya no acepta la sesión (caducó o se cambió la contraseña): volver a la entrada. */
     private fun sessionClosed() {
         if (!loggedIn) return
@@ -202,6 +242,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         forgetKeys(); forgetPhotos(); loggedIn = false; unlocked = true; myUserId = null
         vaults = emptyList(); currentVaultId = null; inviteCode = null; vault = null; items = emptyList()
         newsSeen = emptyMap(); newsReady = false; NewsAlerts.clear(ctx)
+        store.restoreChecked = true; appScope.launch { restoreLock.withLock { if (!loggedIn) RestoreKey.forget(ctx) } }
         needsRecovery = false; recoveryPhraseToShow = null; cachedWrappedPrivateKey = null; identityChecked = false
         error = null; info = null
     }
@@ -779,6 +820,8 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
 fun AppRoot() {
     val context = LocalContext.current
     val state = remember { AppState(TokenStore(context), context.applicationContext) }
+    LaunchedEffect(Unit) { state.restoreSession() }
+    LaunchedEffect(state.loggedIn) { state.keepRestoreKey() }
     LaunchedEffect(state.loggedIn) { state.refresh() }   // al abrir la app y al entrar; aquí nadie lo cancela
     DisposableEffect(Unit) {
         val lifecycle = (context as? FragmentActivity)?.lifecycle
@@ -794,6 +837,7 @@ fun AppRoot() {
     }
 
     when {
+        state.restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         !state.loggedIn && state.ssoNeedsBirthdate -> SsoBirthdateScreen(state)
         !state.loggedIn && state.pendingVerifyEmail != null -> VerifyScreen(state)
         !state.loggedIn && state.pendingPasswordResetEmail != null -> PasswordResetScreen(state)

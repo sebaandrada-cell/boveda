@@ -378,3 +378,11 @@ object AppVersion {
     private fun parts(v: String?): List<Int>? =
         v?.split(".")?.map { it.toIntOrNull() ?: return null }?.takeIf { it.size == 3 }
 }
+
+/** Cuándo cambiar la llave que recupera la sesión en un móvil nuevo. El servidor la olvida al año de crearla. */
+object RestoreTiming {
+    const val RENEW_MS = 30L * 24 * 60 * 60 * 1000
+    /** Lo más que espera la primera pantalla a saber si hay una. */
+    const val WAIT_MS = 10_000L
+    fun renew(id: String?, since: Long, now: Long): Boolean = id == null || now < since || now - since > RENEW_MS
+}

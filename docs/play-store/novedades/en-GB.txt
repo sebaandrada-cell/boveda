@@ -1,3 +1,2 @@
-- A calmer look: no boxes, thin lines and a single main button on each screen. No features have gone.
-- To join with a code, tap "I have an invitation".
-- When viewing a photo, "Report" and "Delete" are now at the bottom.
+- When you change phones, Bóveda can open with you already signed in, with no password to type.
+- Your photos still need your recovery code. Make sure you have it saved before you change phones.

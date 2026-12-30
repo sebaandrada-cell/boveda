@@ -28,6 +28,7 @@ import {
 import { sendCode, sendAccountExists, sendSignupCancelled, sendReport, smtpConfigured } from "./mailer.js";
 import { pickLang } from "./lang.js";
 import { verifyIdToken, audienceFor } from "./sso.js";
+import * as restore from "./restore.js";
 import { limit, byEmail, byUser, sameSecret, bodyGuard } from "./ratelimit.js";
 
 const app = express();
@@ -70,7 +71,7 @@ app.use(express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES 
 // antes de las rutas, para que no llegue a SQLite ni al hash de la contraseña.
 const STRING_FIELDS = ["email", "password", "newPassword", "code", "birthDate", "name", "lang", "publicKey",
   "provider", "idToken", "refreshToken", "wrappedPrivateKey", "wrappedDek", "wrappedKey", "prevWrapped",
-  "forUserId", "vaultId", "token", "version", "userId", "itemId", "reason", "details"];
+  "forUserId", "vaultId", "token", "version", "userId", "itemId", "reason", "details", "credential", "restoreId"];
 app.use((req, res, next) => {
   const b = req.body;
   if (b && typeof b === "object" && !Buffer.isBuffer(b)) {
@@ -98,6 +99,7 @@ for (const p of ["/auth/resend", "/auth/password/reset-request", "/auth/delete-r
   app.use(p, limit({ name: p + "-ip", windowMs: HOUR, max: 10 }),
              limit({ name: p + "-email", windowMs: HOUR, max: 3, key: byEmail }));
 app.use("/auth/sso", limit({ name: "sso", windowMs: 15 * MIN, max: 20 }));
+app.use("/auth/restore", limit({ name: "restore", windowMs: 15 * MIN, max: 40 }));   // cada entrada son dos peticiones
 app.use("/admin", limit({ name: "admin", windowMs: 15 * MIN, max: 5 }));
 // Unirse a un grupo: el código corto se podría adivinar probando; con estos topes no sale a cuenta.
 app.use("/pair/", limit({ name: "pair-ip", windowMs: 15 * MIN, max: Number(process.env.RL_PAIR_PER_15MIN || 30) }));
@@ -185,10 +187,11 @@ function issueTokens(userId) {
   return { token: signAccess(userId), refreshToken: refresh, expiresIn: 900 };
 }
 
-// Cierra las sesiones de una cuenta y sus avisos en todos sus móviles.
+// Cierra las sesiones de una cuenta, sus avisos y sus llaves para recuperar la sesión, en todos sus móviles.
 function closeSessions(userId) {
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(userId);
   db.prepare("DELETE FROM news_tokens WHERE user_id = ?").run(userId);
+  db.prepare("DELETE FROM restore_keys WHERE user_id = ?").run(userId);
 }
 
 // Limites: hasta 5 integrantes por grupo, hasta 5 grupos por usuario.
@@ -598,10 +601,52 @@ app.post("/auth/refresh", (req, res) => {
 });
 
 app.post("/auth/logout", (req, res) => {
-  const { refreshToken, newsToken } = req.body || {};
+  const { refreshToken, newsToken, restoreId } = req.body || {};
   if (newsToken) dropNewsToken(newsToken);
+  if (restoreId) dropRestoreKey(restoreId);
   if (refreshToken) db.prepare("DELETE FROM refresh_tokens WHERE token_hash = ?").run(hashRefresh(refreshToken));
   res.json({ ok: true });
+});
+
+// =====================================================================
+// RECUPERAR LA SESIÓN AL CAMBIAR DE MÓVIL (src/restore.js)
+// =====================================================================
+const RESTORE_TTL_MS = 365 * 24 * 60 * 60 * 1000;   // la app crea otra cada mes mientras se use
+const MAX_RESTORE_KEYS = 10;                        // por cuenta
+// Como la llave de avisos: basta con conocer su id, que es largo y aleatorio, para darla de baja.
+const dropRestoreKey = (id) => db.prepare("DELETE FROM restore_keys WHERE id = ?").run(id);
+
+app.post("/me/restore/options", auth, (req, res) => res.json(restore.createOptions(req.user.id)));
+
+// Alta. Pide también el refresh token: con un token de acceso robado (dura 15 min) no se puede dejar una puerta abierta.
+app.post("/me/restore", auth, limit({ name: "restore-new", windowMs: HOUR, max: 20, key: byUser }), (req, res) => {
+  const { credential, refreshToken, restoreId } = req.body || {};
+  const session = refreshToken && db.prepare("SELECT 1 FROM refresh_tokens WHERE token_hash = ? AND user_id = ? AND expires_at > ?")
+    .get(hashRefresh(refreshToken), req.user.id, Math.floor(now() / 1000));
+  if (!session) return res.status(403).json({ error: "session_required" });
+  let key;
+  try { key = restore.verifyCreate(credential, req.user.id); }
+  catch { return res.status(400).json({ error: "invalid_restore_key" }); }
+  if (db.prepare("SELECT 1 FROM restore_keys WHERE id = ?").get(key.id)) return res.status(400).json({ error: "invalid_restore_key" });
+  if (restoreId) db.prepare("DELETE FROM restore_keys WHERE id = ? AND user_id = ?").run(restoreId, req.user.id);
+  db.prepare("INSERT INTO restore_keys (id,user_id,public_key,origin,created_at) VALUES (?,?,?,?,?)")
+    .run(key.id, req.user.id, key.publicKey, key.origin, now());
+  db.prepare(`DELETE FROM restore_keys WHERE user_id = ? AND rowid NOT IN
+              (SELECT rowid FROM restore_keys WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)`)
+    .run(req.user.id, req.user.id, MAX_RESTORE_KEYS);
+  res.json({ restoreId: key.id });
+});
+
+app.post("/auth/restore/options", (_req, res) => res.json(restore.getOptions()));
+app.post("/auth/restore", (req, res) => {
+  try {
+    const { credential } = req.body || {};
+    const key = db.prepare(`SELECT r.*, u.terms_version FROM restore_keys r JOIN users u ON u.id = r.user_id
+      WHERE r.id = ? AND r.created_at > ? AND u.suspended_at IS NULL`).get(restore.credentialId(credential), now() - RESTORE_TTL_MS);
+    if (!key) throw new Error("no existe");
+    restore.verifyGet(credential, key);
+    res.json({ userId: key.user_id, termsVersion: key.terms_version ?? null, ...issueTokens(key.user_id) });
+  } catch { res.status(401).json({ error: "invalid_restore_key" }); }
 });
 
 // Borrar la PROPIA cuenta y todo su rastro. Requiere estar autenticado.
@@ -1270,6 +1315,7 @@ app.post("/admin/wipe-users", (req, res) => {
     DELETE FROM screenshot_alerts;
     DELETE FROM refresh_tokens;
     DELETE FROM news_tokens;
+    DELETE FROM restore_keys;
     DELETE FROM invites;
     DELETE FROM reports;
     DELETE FROM blocks;
@@ -1324,6 +1370,8 @@ if (process.env.NODE_ENV !== "test") {
     catch (e) { console.error("barredor: fallo en grupos", e.message); }
     try { db.prepare("DELETE FROM reports WHERE created_at < ?").run(now() - REPORT_TTL_MS); }
     catch (e) { console.error("barredor: fallo en denuncias", e.message); }
+    try { db.prepare("DELETE FROM restore_keys WHERE created_at < ?").run(now() - RESTORE_TTL_MS); }
+    catch (e) { console.error("barredor: fallo en llaves de sesión", e.message); }
     try { db.prepare("DELETE FROM news_tokens WHERE created_at < ?").run(now() - NEWS_TTL_MS); }
     catch (e) { console.error("barredor: fallo en avisos", e.message); }
   }, every).unref();

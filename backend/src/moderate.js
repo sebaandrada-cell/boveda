@@ -25,6 +25,7 @@ if (cmd === "list") {
   const r = db.prepare("UPDATE users SET suspended_at = ? WHERE id = ?").run(Date.now(), id);
   db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(id);
   db.prepare("DELETE FROM news_tokens WHERE user_id = ?").run(id);
+  db.prepare("DELETE FROM restore_keys WHERE user_id = ?").run(id);
   changed(r, "cuenta suspendida");
 } else if (cmd === "unsuspend" && id) {
   changed(db.prepare("UPDATE users SET suspended_at = NULL WHERE id = ?").run(id), "cuenta activa otra vez");

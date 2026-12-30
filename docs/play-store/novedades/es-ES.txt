@@ -1,3 +1,2 @@
-- Un estilo más sobrio: sin cajas, con líneas finas y un solo botón destacado en cada pantalla. No falta ninguna función.
-- Para unirte con un código, pulsa «Tengo una invitación».
-- En una foto, «Denunciar» y «Borrar» están ahora abajo.
+- Al cambiar de móvil, Bóveda puede abrirse con tu sesión ya iniciada, sin escribir la contraseña.
+- Tus fotos siguen necesitando tu código de recuperación. Tenlo guardado antes de cambiar de móvil.

@@ -442,10 +442,20 @@ def al_inicio():
     for _ in range(3):
         if hay("Crear cuenta con correo"): return
         sh("input keyevent 4"); time.sleep(1)
+def entra_como_nuevo(clave):
+    """Abre la app sin datos. True si entra sola, porque los servicios de Google aún tenían la llave de la sesión."""
+    llaves = ctl("estado", email=MAIL)["restaurar"]; abre()
+    for _ in range(30):
+        if hay("Ya tengo cuenta") or hay("Recupera el acceso"): break
+        time.sleep(1)
+    sola = hay("Recupera el acceso"); print("llaves de sesión en el servidor:", llaves, "| entra sola:", sola, flush=True)
+    if not sola: entra(clave); toca("Acepto")
+    return sola
 def movil_nuevo():
     sh(f"pm clear {PKG}")
     if API >= 33: sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES")
-    abre(); busca("Ya tengo cuenta", espera=60); entra(CLAVE2); toca("Acepto"); busca("Recupera el acceso"); foto("20-recuperar")
+    sola = entra_como_nuevo(CLAVE2)
+    busca("Recupera el acceso"); foto("20-recuperar")
     escribe("Código de recuperación", "AAAAAAAAAAAAAAAAAAAAAA=="); toca("Recuperar"); busca("Ese código de recuperación no corresponde a esta cuenta.")
     reescribe("AAAAAAAAAAAAAAAAAAAAAA==", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas"); busca(TAPADA, exacto=False)
     muestra(); espera_color(VERDE, 1); foto("21-recuperadas")
@@ -453,7 +463,7 @@ def movil_nuevo():
         if color(MAGENTA) >= 1: break
         sh("input swipe 540 1300 540 800 500"); time.sleep(2)
     espera_color(MAGENTA, 1); foto("21b-recuperadas-abajo")
-    return "con el código vuelven el grupo y las fotos; con uno falso, no"
+    return f"con el código vuelven el grupo y las fotos; con uno falso, no. Entra sola con la llave de Google: {'sí' if sola else 'no'}"
 def borrar_cuenta():
     antes = ctl("estado", email=MAIL)
     sh("input keyevent 4"); busca("Nuevo grupo"); toca("Más opciones"); toca("Eliminar mi cuenta"); busca("Eliminar tu cuenta"); foto("22-eliminar")
@@ -496,7 +506,7 @@ def recupera_tras_actualizar():
     if nuevo:
         sh("input keyevent 4"); busca("Nuevo grupo"); toca("Más opciones"); toca("Nuevo código de recuperación"); time.sleep(1); toca("Continuar")
         busca("Guarda tu código de recuperación"); recuperacion["codigo"] = codigo_en_pantalla(NUEVO); toca("Ya lo tengo guardado"); busca("Nuevo grupo")
-    sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); abre(); entra(CLAVE); toca("Acepto")
+    sh(f"pm clear {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales es-ES"); entra_como_nuevo(CLAVE)
     busca("Recupera el acceso"); escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); toca("Escapadas")
     toca(TAPADA, exacto=False); toca("Ver foto"); espera_color(MAGENTA, 40)
     return "con un código nuevo, pedido desde el menú" if nuevo else "con el código que enseñó la 0.20.1"
