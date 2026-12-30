@@ -3,7 +3,8 @@
 cd "$(dirname "$0")"
 adb root > /dev/null; adb wait-for-device
 a=0; app=anterior
-if [ "$1" != actualizar ]; then app=prueba
+[ "$1" = llave ] && app=llave
+if [ "$1" != actualizar ] && [ "$1" != llave ]; then app=prueba
 adb install -r /tmp/apks/publicada.apk > /dev/null
 python3 publicada.py /tmp/apks/publicada.aab /tmp/apks/publicada.apk /tmp/salida 2>&1 | tee /tmp/salida/publicada.txt
 a=${PIPESTATUS[0]}

@@ -10,6 +10,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetRestoreCredentialOption
 import androidx.credentials.RestoreCredential
+import androidx.credentials.exceptions.ClearCredentialException
+import androidx.credentials.exceptions.CreateCredentialException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.restorecredential.E2eeUnavailableException
 import kotlinx.coroutines.CancellationException
@@ -42,11 +45,23 @@ object RestoreKey {
         } catch (e: NoCredentialException) { null }
     }
 
+    /** Al registro del móvil, solo la clase de fallo: ni la llave ni la cuenta. */
+    fun failed(what: String, e: Exception) {
+        val type = when (e) {
+            is CreateCredentialException -> e.type
+            is GetCredentialException -> e.type
+            is ClearCredentialException -> e.type
+            is Api.HttpError -> "HTTP ${e.code}"
+            else -> e.javaClass.simpleName
+        }
+        Log.w("RestoreKey", "$what: $type")
+    }
+
     /** La borra del móvil y de la copia de Google. */
     suspend fun forget(ctx: Context) {
         if (!supported) return
         try { CredentialManager.create(ctx).clearCredentialState(ClearCredentialStateRequest(ClearCredentialStateRequest.TYPE_CLEAR_RESTORE_CREDENTIAL)) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Log.w("RestoreKey", "no se borró: ${e.javaClass.simpleName}") }   // el servidor ya no la acepta
+        catch (e: Exception) { failed("no se borró", e) }   // el servidor ya no la acepta
     }
 }

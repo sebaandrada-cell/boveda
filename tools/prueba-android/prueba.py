@@ -1,4 +1,4 @@
-"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar] (con adb y la app instalada).
+"""Recorre la app en un emulador contra servidor.mjs y comprueba cada paso. Uso: prueba.py SALIDA [actualizar|llave] (con adb y la app instalada).
 
 Las fotos de prueba son de un solo color: así se puede saber, mirando los píxeles, si una foto se ve o está tapada.
 Un paso que falla no corta el resto. Deja SALIDA/resultado.json y una captura por paso."""
@@ -553,6 +553,34 @@ if len(sys.argv) > 2 and sys.argv[2] == "actualizar":
     paso("Conserva sesión, clave y foto", conserva)
     paso("Recuperar la cuenta después en otro móvil", recupera_tras_actualizar)
     sys.exit(cierre())
+
+# --- recuperar la sesión con la llave que guardan los servicios de Google: solo con la imagen que lleva Google Play ---
+def espera_llaves(n):
+    for _ in range(40):
+        if (v := ctl("estado", email=MAIL)["restaurar"]) == n: return
+        time.sleep(1)
+    raise Fallo(f"llaves en el servidor: {v}, se esperaban {n}. Registro: {sh('logcat -d -s RestoreKey | tail -5')}")
+def olvida_la_app():
+    """Como un móvil nuevo: la app sin datos y la llave en los servicios de Google. «pm clear» se llevaría también la llave."""
+    sh(f"am force-stop {PKG}"); r = sh(f"run-as {PKG} rm -r shared_prefs && echo hecho"); exige("hecho" in r, r)
+def llave_se_crea():
+    espera_llaves(1); return "servicios de Google " + re.search(r"versionName=(\S+)", sh("dumpsys package com.google.android.gms")).group(1)
+def llave_abre():
+    olvida_la_app(); abre(); busca("Recupera el acceso", espera=40); foto("30-sesion-recuperada")
+    exige(not hay("Nuevo grupo"), "entra sin pedir el código de recuperación")
+    escribe("Código de recuperación", recuperacion["codigo"]); toca("Recuperar"); busca("Nuevo grupo")
+    return "sin escribir correo ni contraseña; el código de recuperación se sigue pidiendo"
+def llave_se_borra():
+    cierra_sesion(); espera_llaves(0); olvida_la_app(); abre(); busca("Ya tengo cuenta", espera=40)
+if len(sys.argv) > 2 and sys.argv[2] == "llave":
+    paso("Abre y sale la bienvenida", bienvenida, critico=True)
+    paso("Registro con correo", registro, critico=True)
+    paso("Código por correo", lambda: (escribe("Código", ctl("correo", para=MAIL)["codigo"]), toca("Verificar"), toca("Acepto"), None)[-1], critico=True)
+    paso("Código de recuperación", lambda: exige(guarda_codigo(), "no sale"), critico=True)
+    paso("La app crea la llave de la sesión", llave_se_crea, critico=True)
+    paso("Móvil nuevo con la llave: entra sola", llave_abre)
+    paso("Cerrar sesión borra la llave", llave_se_borra)
+    print(sh("logcat -d -s RestoreKey | tail -20")); sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).
 paso("Abre y sale la bienvenida", bienvenida, critico=True)

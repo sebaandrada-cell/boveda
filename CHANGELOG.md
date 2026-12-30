@@ -13,6 +13,7 @@ Recuperar la sesión al cambiar de móvil. Google Play lo exige desde abril de 2
 - Política de privacidad (es/en) actualizada.
 - Declara Android 17 (`targetSdk` 37), que Google Play exigirá en agosto de 2027.
 - En un plegable abierto, una tableta o en apaisado caben más fotos por fila. La bienvenida ya no sale cortada en apaisado.
+- Abrir o cerrar un plegable ya no cierra la foto que se está viendo.
 
 ## 0.29.0 (versionCode 39)
 Estilo más sobrio, con las mismas funciones.

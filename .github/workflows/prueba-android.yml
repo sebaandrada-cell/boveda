@@ -38,7 +38,8 @@ jobs:
               t = f.read_text(); assert a in t, (f, a); f.write_text(t.replace(a, b))
           t, k = re.subn(r"window\.setFlags\([^)]*\)", "", (src/"MainActivity.kt").read_text()); assert k == 1
           (src/"MainActivity.kt").write_text(t)
-          cambia(src/"VaultScreens.kt", "SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff")
+          v = src/"VaultScreens.kt"   # hasta la 0.29.0 el visor era una ventana aparte, con su propio bloqueo
+          v.write_text(v.read_text().replace("SecureFlagPolicy.SecureOn", "SecureFlagPolicy.SecureOff"))
           cambia(pathlib.Path("app/build.gradle.kts"), "https://parejas.duckdns.org", "http://10.0.2.2:3000")
           PY
           mkdir -p /tmp/apks; git worktree add -q /tmp/anterior v0.20.1
@@ -47,6 +48,10 @@ jobs:
           done
           cp android/app/build/outputs/apk/release/*.apk /tmp/apks/prueba.apk
           cp /tmp/anterior/android/app/build/outputs/apk/release/*.apk /tmp/apks/anterior.apk
+          # Otra copia en la que la prueba puede borrar los datos de la app sin borrar la llave de la sesión.
+          sed -i '0,/getByName("release") {/s//&\n            isDebuggable = true/' android/app/build.gradle.kts
+          (cd android && ./gradlew :app:assembleRelease --no-daemon -q)
+          cp android/app/build/outputs/apk/release/*.apk /tmp/apks/llave.apk
       - name: Versión publicada, medir el DEX y pasarla a APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +76,9 @@ jobs:
       matrix:
         api: [26, 34, 36]   # la más antigua que admite la app, una intermedia y la que declara como objetivo
         modo: [completa]
-        include: [{ api: 34, modo: actualizar }]   # instalar encima de la 0.20.1, la del APK de GitHub
+        include:
+          - { api: 34, modo: actualizar }   # instalar encima de la 0.20.1, la del APK de GitHub
+          - { api: 36, modo: llave, imagen: google_apis_playstore }   # recuperar la sesión: solo funciona con Google Play
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -94,7 +101,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.imagen || 'google_apis' }}
           arch: x86_64
           profile: pixel_2
           disable-animations: true

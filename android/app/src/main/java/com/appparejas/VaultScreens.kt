@@ -156,7 +156,8 @@ fun VaultScreen(state: AppState) {
     val you = stringResource(R.string.member_you)
     val memberTemplate = stringResource(R.string.member_n, 0)   // «Member 0»: solo para saber dónde va el número
     val memberLabel: (Int) -> String = { n -> memberTemplate.replace("0", n.toString()) }
-    Scaffold(containerColor = cs.background, topBar = {
+    // Con una foto abierta, lo de debajo no existe para los lectores de pantalla.
+    Scaffold(if (viewing != null) Modifier.clearAndSetSemantics {} else Modifier, containerColor = cs.background, topBar = {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
             title = {
@@ -374,7 +375,7 @@ fun Tile(state: AppState, item: Api.Item, members: Int, now: Long, covered: Bool
 
 /**
  * Las fotos a pantalla completa, empezando por [startId]; deslizando se pasa a la siguiente, en el orden del grupo.
- * Ventana sin capturas. Cada foto tapada pide su «Ver foto»; hasta entonces ni se descarga ni se descifra. Con
+ * Cada foto tapada pide su «Ver foto»; hasta entonces ni se descarga ni se descifra. Con
  * [allUncovered] se pasan sin tapar, menos las nuevas: «Ver foto» es también lo que las acepta.
  */
 @Composable
@@ -390,13 +391,10 @@ fun ViewerDialog(state: AppState, startId: String, allUncovered: Boolean, onClos
     val current = photos.getOrNull(pager.currentPage.coerceAtMost(photos.lastIndex)) ?: return
     fun covered(item: Api.Item) = item.id !in opened && !(allUncovered && item.status == "shared")
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Encima de la pantalla y no en una ventana aparte: esa se cerraba al abrir un plegable. Las capturas las bloquea MainActivity.
+    BackHandler(onBack = onClose)
+    run {
+        Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { photos.getOrNull(it)?.id ?: it }, userScrollEnabled = !zoomed) { page ->
                 photos.getOrNull(page)?.let { item ->
                     if (covered(item)) Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,

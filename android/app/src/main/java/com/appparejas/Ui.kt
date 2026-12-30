@@ -205,6 +205,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
             // La llave ya no vale: se entra como siempre. Sin conexión no se sabe, y se mira otra vez al volver a abrir.
+            RestoreKey.failed("no se recuperó", e)
             if (e is Api.HttpError && e.code == 401) { store.restoreChecked = true; restoreLock.withLock { RestoreKey.forget(ctx) } }
         }
         if (store.access != null) {
@@ -218,11 +219,12 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         if (!loggedIn || !RestoreTiming.renew(store.restoreId, store.restoreSince, System.currentTimeMillis())) return
         store.restoreChecked = true
         restoreLock.withLock {
-            quiet<Unit> {
-                val made = RestoreKey.create(ctx, api.newRestoreOptions()) ?: return@quiet
+            try {
+                val made = RestoreKey.create(ctx, api.newRestoreOptions()) ?: return@withLock
                 val id = api.saveRestoreKey(made, store.restoreId)
                 store.restoreId = id; store.restoreSince = System.currentTimeMillis()
-            }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { RestoreKey.failed("no se creó", e) }   // se intenta otra vez al volver a abrir la app
             if (!loggedIn) { store.restoreId = null; RestoreKey.forget(ctx) }   // se cerró la sesión entretanto
         }
     }
