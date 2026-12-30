@@ -65,6 +65,14 @@ final class RecorridoTests: XCTestCase {
         f.typeText(text)
     }
 
+    /// La app pide el código del iPhone al abrirla y al volver tras un rato. En el simulador vale cualquiera. La pantalla es del sistema.
+    private func unlock(_ name: String) {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let field = system.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "no pide el código del iPhone"); shot(name)
+        field.tap(); field.typeText("1234\n")
+    }
+
     func testRecorrido() {
         open("es")
         see("Bóveda"); shot("bienvenida")
@@ -122,6 +130,7 @@ final class RecorridoTests: XCTestCase {
 
         // Volver tras un rato fuera las tapa otra vez
         XCUIDevice.shared.press(.home); sleep(35); app.activate()
+        unlock("bloqueada")
         XCTAssertTrue(button("Mostrar todas las fotos", 20).exists); shot("al volver")
 
         tap("Más opciones"); sleep(1); shot("menu"); tap("Ajustes")
@@ -136,6 +145,7 @@ final class RecorridoTests: XCTestCase {
 
         // En inglés
         open("en")
+        unlock("bloqueada en ingles")
         see("Your groups", 30); shot("grupos en ingles")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Nosotros'")).firstMatch.tap()
         XCTAssertTrue(button("More options").exists); sleep(3); shot("grupo en ingles")
