@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -246,7 +247,7 @@ fun VaultScreen(state: AppState) {
                 Box(Modifier.weight(1f)) {
                     if (state.items.isEmpty() && !solo) Text(stringResource(R.string.vault_empty), color = cs.onSurfaceVariant, fontSize = 15.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
-                    LazyVerticalGrid(GridCells.Fixed(3), state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                    LazyVerticalGrid(PhotoColumns, state = grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (solo) item(span = { GridItemSpan(maxLineSpan) }) { SoloCard(state) }
                         if (solo && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -292,6 +293,15 @@ fun VaultScreen(state: AppState) {
         confirmButton = { TextButton(onClick = { uncovered = true; confirmingUncover = false }) { Text(stringResource(R.string.photos_show_all)) } },
         dismissButton = { TextButton(onClick = { confirmingUncover = false }) { Text(stringResource(R.string.cancel)) } }
     )
+}
+
+/** Tres columnas en un teléfono y más en un plegable abierto, una tableta o en apaisado, sin que las fotos crezcan sin fin. */
+private object PhotoColumns : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val n = maxOf(3, (availableSize + spacing) / (140.dp.roundToPx() + spacing))
+        val free = availableSize - spacing * (n - 1)
+        return List(n) { free / n + if (it < free % n) 1 else 0 }
+    }
 }
 
 /** Quién subió la foto, para enseñarlo: «Tú», su nombre o, si ya no está en el grupo, «Alguien». */

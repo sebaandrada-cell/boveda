@@ -1,6 +1,8 @@
 package com.appparejas
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,7 +73,7 @@ fun BiometricGateScreen(state: AppState) {
     val ask = { activity?.let { Biometric.prompt(it) { ok -> if (ok) state.unlocked = true } }; Unit }
     LaunchedEffect(Unit) { ask() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 36.dp), verticalArrangement = Arrangement.Bottom) {
             VaultMark(44.dp)
             Text(stringResource(R.string.unlock_title, stringResource(R.string.app_name)), fontSize = 28.sp, lineHeight = 34.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))

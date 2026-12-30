@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -77,11 +78,13 @@ private fun ConnectionNotice(state: AppState) {
 @Composable
 private fun ColumnScope.WelcomeStep(state: AppState, onEmail: () -> Unit, onLogin: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.Bottom) {
-        VaultMark(44.dp)
-        Text(stringResource(R.string.app_name), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))
+    val short = LocalConfiguration.current.screenHeightDp < 480   // teléfono en apaisado: sin el dibujo cabe el texto
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = if (short) 12.dp else 36.dp),
+        verticalArrangement = Arrangement.Bottom) {
+        if (!short) VaultMark(44.dp, Modifier.padding(bottom = 20.dp))
+        Text(stringResource(R.string.app_name), fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium)
         Text(stringResource(R.string.welcome_tagline), color = cs.onSurfaceVariant, fontSize = 16.sp, lineHeight = 24.sp,
-            modifier = Modifier.padding(top = 10.dp).widthIn(max = 340.dp))
+            modifier = Modifier.padding(top = 10.dp).widthIn(max = if (short) 640.dp else 340.dp))
     }
     if (InviteLink.pending != null) InfoText(stringResource(R.string.link_welcome))
     state.error?.let { ErrorText(it) }

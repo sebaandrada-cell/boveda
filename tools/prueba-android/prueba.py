@@ -491,7 +491,8 @@ def con_pantallas(nombre, comprueba):
             sh(f"wm size {medida}; wm density {dpi}"); time.sleep(4); foto(f"p-{nombre}-{p}")
             ancho, alto = map(int, medida.split("x"))
             cajas = [caja(n) for n in nodos() if n.get("package") == PKG]
-            if not cajas or max(c[2] for c in cajas) - min(c[0] for c in cajas) < ancho * .97: mal.append(f"{p}: no llena el ancho")
+            barra = 48 * dpi / 160 if ancho > alto else 0   # en apaisado, la barra de botones de un teléfono va a un lado
+            if not cajas or max(c[2] for c in cajas) - min(c[0] for c in cajas) < ancho * .97 - barra: mal.append(f"{p}: no llena el ancho")
             m = comprueba()
             if m: mal.append(f"{p}: {m}")
     finally: sh("wm size reset; wm density reset"); time.sleep(4)
