@@ -49,9 +49,28 @@ final class CryptoTests: XCTestCase {
     // Recuperación: envolver y restaurar la clave privada con el mismo secreto.
     func testRecoveryRoundtrip() throws {
         let secret = E2EE.newRecoverySecret()
-        let pubBefore = E2EE.myPublicKeyB64()
+        let pubBefore = try E2EE.myPublicKeyB64()
         let wrapped = try E2EE.wrapPrivateKey(with: secret)
         try E2EE.restorePrivateKey(wrappedB64: wrapped, secret: secret)
-        XCTAssertEqual(E2EE.myPublicKeyB64(), pubBefore)   // misma identidad tras restaurar
+        XCTAssertEqual(try E2EE.myPublicKeyB64(), pubBefore)   // misma identidad tras restaurar
+    }
+
+    // El código de otra cuenta no abre la copia ni cambia la clave de este teléfono.
+    func testRecoveryWithTheWrongCodeChangesNothing() throws {
+        let before = try E2EE.myPublicKeyB64(), wrapped = try E2EE.wrapPrivateKey(with: E2EE.newRecoverySecret())
+        let other = E2EE.newRecoverySecret()
+        XCTAssertFalse(E2EE.opensRecovery(wrapped, secret: other))
+        XCTAssertThrowsError(try E2EE.restorePrivateKey(wrappedB64: wrapped, secret: other))
+        XCTAssertEqual(try E2EE.myPublicKeyB64(), before)
+    }
+
+    // Clave del grupo sellada para mí. Un sobre dañado o cortado falla, no da otra clave.
+    func testSealedBox() throws {
+        let dek = E2EE.newDEK(), sealed = try E2EE.seal(dek: dek, toPublicKeyB64: E2EE.myPublicKeyB64())
+        XCTAssertEqual(try E2EE.open(sealedB64: sealed), dek)
+        var raw = Data(base64Encoded: sealed)!
+        raw[raw.count - 1] ^= 1
+        XCTAssertThrowsError(try E2EE.open(sealedB64: raw.base64EncodedString()))
+        XCTAssertThrowsError(try E2EE.open(sealedB64: raw.prefix(40).base64EncodedString()))
     }
 }
