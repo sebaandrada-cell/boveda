@@ -473,6 +473,31 @@ def borrar_cuenta():
     exige(not d["existe"] and d["fotosSuyas"] == 0 and d["integrantes"] == 1 and d["archivos"] == d["fotos"] + d["miniaturas"], f"quedan restos: {d}")
     entra(CLAVE2); busca("Correo o contraseña incorrectos.")
     return f"borradas la cuenta y sus {antes['fotosSuyas']} fotos, también los archivos; lo de la otra persona sigue"
+# --- plegables, tabletas y girar: Google Play exige desde abril de 2027 llenar la pantalla y no perder lo que está a medias ---
+PANTALLAS = {"plegado": ("1080x1728", 420), "abierto-1a1": ("2076x2076", 390), "abierto-4a3": ("2208x1656", 380), "apaisado": ("1920x1080", 420)}
+def con_pantallas(nombre, comprueba):
+    """Pasa por cada pantalla sin cerrar la app (cambian el tamaño y la densidad, como al abrir un plegable)."""
+    mal = []
+    try:
+        for p, (medida, dpi) in PANTALLAS.items():
+            sh(f"wm size {medida}; wm density {dpi}"); time.sleep(4); foto(f"p-{nombre}-{p}")
+            ancho, alto = map(int, medida.split("x"))
+            cajas = [caja(n) for n in nodos() if n.get("package") == PKG]
+            if not cajas or max(c[2] for c in cajas) - min(c[0] for c in cajas) < ancho * .97: mal.append(f"{p}: no llena el ancho")
+            m = comprueba()
+            if m: mal.append(f"{p}: {m}")
+    finally: sh("wm size reset; wm density reset"); time.sleep(4)
+    exige(not mal, "; ".join(mal))
+def plegable_grupo():
+    con_pantallas("grupo", lambda: "" if hay("Hacer foto") and hay("Escapadas") else f"se pierde el grupo o el botón: {textos()}")
+    toca(TAPADA, exacto=False); busca("Ver foto")
+    con_pantallas("visor", lambda: "" if hay("Ver foto") and hay("Cerrar") else f"se pierde el visor: {textos()}")
+    toca("Cerrar")
+def plegable_registro():
+    al_inicio(); con_pantallas("bienvenida", lambda: "" if hay("Crear cuenta con correo") and hay("Ya tengo cuenta") else f"faltan botones: {textos()}")
+    toca("Crear cuenta con correo"); escribe("Correo", "a-medias@example.com")
+    teclado_fuera()
+    con_pantallas("registro", lambda: "" if hay("a-medias@example.com") else f"se pierde lo escrito: {textos()}")
 def ingles():
     sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales en-GB"); abre(); busca("Continue with Google", espera=40); foto("24-ingles")
 
@@ -542,10 +567,12 @@ paso("Entrar en un grupo con el enlace", entra_con_enlace); al_grupo()
 paso("Bloqueo al volver a la app", bloqueo); al_grupo()
 paso("Subir varias a la vez y reintentar sin conexión", varias); al_grupo()
 paso("Avisos sin contenido", avisos); al_grupo()
+paso("Plegable, tableta y girar: el grupo y el visor", plegable_grupo); al_grupo()
 paso("Aviso de versión nueva sin Google Play", version_nueva); al_grupo()
 print("memoria:", re.sub(r"\s+", " ", sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL ' | head -1")))
 paso("Cambiar la contraseña por correo", contrasena)
 paso("Móvil nuevo: recuperar la cuenta con el código", movil_nuevo)
 paso("Eliminar la cuenta", borrar_cuenta)
+paso("Plegable, tableta y girar: un formulario a medias", plegable_registro)
 if API >= 33: paso("En inglés", ingles)
 sys.exit(cierre())

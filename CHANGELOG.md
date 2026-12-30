@@ -11,6 +11,7 @@ Recuperar la sesión al cambiar de móvil. Google Play lo exige desde abril de 2
 - Hace falta Android 9 o posterior con servicios de Google Play. En los demás se entra como siempre.
 - Servidor: rutas nuevas `/me/restore` y `/auth/restore`, y Node 26 en lugar de 22. Las versiones anteriores de la app siguen funcionando. Sin cambios en el cifrado.
 - Política de privacidad (es/en) actualizada.
+- Declara Android 17 (`targetSdk` 37), que Google Play exigirá en agosto de 2027.
 
 ## 0.29.0 (versionCode 39)
 Estilo más sobrio, con las mismas funciones.
