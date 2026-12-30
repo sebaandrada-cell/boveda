@@ -1,6 +1,5 @@
-// CameraPicker.swift — Captura una foto con la CÁMARA dentro de la app (no desde la galería).
-// Principio de privacidad: la foto se crea acá y va directo a la bóveda cifrada; nunca se guarda
-// en el carrete. Funciona en dispositivo físico (el simulador no tiene cámara).
+// CameraPicker.swift — Hace una foto dentro de la app. Queda en memoria hasta cifrarla: no pasa por la fototeca ni por un
+// archivo. El simulador no tiene cámara; ahí abre las fotos.
 
 import SwiftUI
 import UIKit
@@ -12,7 +11,6 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let p = UIImagePickerController()
         p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
-        p.allowsEditing = false
         p.delegate = context.coordinator
         return p
     }
@@ -22,13 +20,17 @@ struct CameraPicker: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let parent: CameraPicker
         init(_ p: CameraPicker) { parent = p }
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let img = info[.originalImage] as? UIImage, let jpeg = img.jpegData(compressionQuality: 0.85) {
-                parent.onCapture(jpeg)   // se cifra y sube en la Session
-            }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let jpeg = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.95) { parent.onCapture(jpeg) }
             parent.dismiss()
         }
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
+}
+
+/// Hoja de compartir del sistema, para mandar la invitación.
+struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [text], applicationActivities: nil) }
+    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }

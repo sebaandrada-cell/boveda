@@ -13,6 +13,16 @@ Estilo más sobrio, con las mismas funciones.
 - El botón Atrás cierra el campo del código o el de crear grupo sin salir de la app.
 - Sin cambios en el cifrado, el servidor ni los permisos.
 
+## iOS 0.2.0, sin publicar (30/12/2026)
+La app de iPhone, al día con Android 0.27.0. No cambia el servidor ni el cifrado.
+- Clave del grupo por versiones: funciona en grupos de los que alguien ha salido y abre las fotos anteriores.
+- Invitar con enlace, QR y código con la clave dentro, y anular la invitación.
+- Términos, denunciar, bloquear, sacar a alguien y salir del grupo.
+- Fotos tapadas, visor con zoom, miniaturas, orden por días y subir hasta 20 de una vez.
+- Todos los textos en español e inglés, generados desde los de Android.
+- La prueba automática recorre la app entera en un iPhone virtual. Sin probar en uno de verdad: cámara, Face ID y capturas de pantalla.
+- No tiene los avisos de la 0.28.0 ni entrar con Google o Apple.
+
 ## 0.28.0 (versionCode 38)
 Avisos sin contenido, y aviso de versión nueva para quien usa el APK.
 - Avisos opcionales, apagados de entrada (⋮ > «Avisos»). Cuando alguien sube una foto o entra en un grupo, el móvil dice «Hay novedades» y nada más: ni quién, ni qué, ni en qué grupo.
