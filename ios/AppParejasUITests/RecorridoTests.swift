@@ -56,7 +56,9 @@ final class RecorridoTests: XCTestCase {
     private func type(_ field: String, _ text: String) {
         let f = app.textFields[field].firstMatch
         XCTAssertTrue(f.waitForExistence(timeout: 10), "no está el campo «\(field)»")
-        f.tap(); f.typeText(text)
+        f.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 20) { f.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20) }
+        f.typeText(text)
     }
 
     func testRecorrido() {

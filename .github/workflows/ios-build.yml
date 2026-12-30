@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel   # con los arm64 (macos-26) sin sitio libre durante horas el 30/12/2026
+    runs-on: macos-26   # arm64: en los Intel el simulador va tan lento que las peticiones caducan
     timeout-minutes: 75
     defaults:
       run:
