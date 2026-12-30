@@ -52,7 +52,7 @@ jobs:
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO | tee release.log
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 26 }
 
       - name: Backend local y fotos de prueba
         working-directory: .
