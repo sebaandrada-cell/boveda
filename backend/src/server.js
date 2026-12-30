@@ -645,7 +645,7 @@ app.post("/auth/restore", (req, res) => {
       WHERE r.id = ? AND r.created_at > ? AND u.suspended_at IS NULL`).get(restore.credentialId(credential), now() - RESTORE_TTL_MS);
     if (!key) throw new Error("no existe");
     restore.verifyGet(credential, key);
-    res.json({ userId: key.user_id, termsVersion: key.terms_version ?? null, ...issueTokens(key.user_id) });
+    res.json({ userId: key.user_id, restoreId: key.id, termsVersion: key.terms_version ?? null, ...issueTokens(key.user_id) });
   } catch { res.status(401).json({ error: "invalid_restore_key" }); }
 });
 

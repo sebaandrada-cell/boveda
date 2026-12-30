@@ -428,6 +428,7 @@ class Api(
         val r = rawPostJson("/auth/restore", JSONObject().put("credential", credential))
         myUserId = r.getString("userId")
         store?.terms = if (r.isNull("termsVersion")) null else r.getString("termsVersion")
+        store?.restoreId = r.getString("restoreId")   // la que vino del móvil anterior: al crear la de este, el servidor la quita
         store?.refresh = r.getString("refreshToken"); store?.access = r.getString("token")
     }
 

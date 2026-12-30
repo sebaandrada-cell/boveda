@@ -71,7 +71,8 @@ try {
   t("devuelve una sesión de la misma cuenta", r.status === 200 && r.data.userId === ana.userId);
   t("la sesión sirve y se puede renovar", (await fetch(base + "/vaults", { headers: { Authorization: "Bearer " + r.data.token } })).status === 200
     && (await post(null, "/auth/refresh", { refreshToken: r.data.refreshToken })).status === 200);
-  t("no trae ninguna clave de las fotos", Object.keys(r.data).sort().join() === "expiresIn,refreshToken,termsVersion,token,userId");
+  t("no trae ninguna clave de las fotos", Object.keys(r.data).sort().join() === "expiresIn,refreshToken,restoreId,termsVersion,token,userId");
+  t("dice con qué llave se entró, para que el móvil nuevo la sustituya", r.data.restoreId === k.restoreId);
   const una = sign(k, await reto());
   t("una respuesta sirve una sola vez", (await post(null, "/auth/restore", { credential: una })).status === 200 && (await post(null, "/auth/restore", { credential: una })).status === 401);
   t("un reto caducado no", (await post(null, "/auth/restore", { credential: sign(k, { ...await reto(), challenge: newChallenge("get", Date.now() - 3600_000) }) })).status === 401);
