@@ -118,7 +118,7 @@ jobs:
 
       - name: Capturas en el registro
         if: always()
-        run: python3 herramientas/capturas.py /tmp/capturas; tail -40 /tmp/servidor.txt || true
+        run: python3 herramientas/capturas.py /tmp/capturas; grep -v "GET /vault" /tmp/servidor.txt | tail -80; grep -c "SIN ENTREGAR" /tmp/servidor.txt || true
 
       - uses: actions/upload-artifact@v7
         if: always()

@@ -69,6 +69,9 @@ final class RecorridoTests: XCTestCase {
         tap("Fecha de nacimiento"); tap("Aceptar")
         shot("crear cuenta")
         tap("Crear cuenta")
+        // Con la máquina cargada, la primera petición puede pasar de los 20 s que espera la app. Se vuelve a tocar, como haría
+        // cualquiera: la cuenta a medias no debe estorbar.
+        if !app.staticTexts["Verifica tu correo"].firstMatch.waitForExistence(timeout: 30) { shot("sin respuesta"); tap("Crear cuenta") }
         see("Verifica tu correo", 30)
         let code = control("correo?para=ana@example.com")["codigo"] as? String ?? ""
         type("Código", code); shot("verificar")

@@ -53,6 +53,8 @@ const back = spawn(process.execPath, ["--experimental-sqlite", "src/server.js"],
 back.on("exit", c => { console.log("el backend se ha parado", c); process.exit(1); });
 const peticiones = [];
 http.createServer((q, r) => {
+  const t0 = Date.now();
+  r.on("close", () => console.log(new Date(t0).toISOString(), q.method, q.url.split("?")[0], r.statusCode, `${Date.now() - t0} ms`, r.writableFinished ? "" : "SIN ENTREGAR"));
   const p = http.request({ port: 3002, host: "127.0.0.1", method: q.method, path: q.url, headers: q.headers }, x => {
     peticiones.push(`${q.method} ${q.url.split("?")[0]} ${x.statusCode}`); r.writeHead(x.statusCode, x.headers); x.pipe(r);
   });
