@@ -1,2 +1,2 @@
-- Al cambiar de móvil, Bóveda puede abrirse con tu sesión ya iniciada, sin escribir la contraseña.
-- Tus fotos siguen necesitando tu código de recuperación. Tenlo guardado antes de cambiar de móvil.
+- Más protección para la clave del grupo: tu teléfono recuerda la clave de cada integrante y te avisa si cambia.
+- Mientras dure ese aviso, esa persona no recibe la clave del grupo.

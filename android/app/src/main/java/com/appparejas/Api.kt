@@ -313,7 +313,7 @@ class Api(
     /** Anula el código de invitación del grupo (el siguiente que se pida será otro). */
     suspend fun revokeInvite(vid: String) {
         withRefresh {
-            val c = open("/vaults/$vid/invite", "DELETE")
+            val c = open("/vaults/$vid/invite?rotate=1", "DELETE")
             val code = c.responseCode
             if (code !in 200..299) throw HttpError(code, String(readBody(c)))
         }
@@ -360,9 +360,9 @@ class Api(
         if (code !in 200..299) null else JSONObject(String(bytes)).optString("inviteCode", null)
     }
     /** Un miembro sube la clave del grupo envuelta con el secreto del código (el secreto no se envía). */
-    suspend fun postInviteKey(vid: String, code: String, wrappedKey: String, keyVersion: Int) {
+    suspend fun postInviteKey(vid: String, code: String, wrappedKey: String, keyVersion: Int, joinHash: String) {
         withRefresh { rawPostJson("/vaults/$vid/invite/key", JSONObject().put("code", code)
-            .put("wrappedKey", wrappedKey).put("keyVersion", keyVersion)) }
+            .put("wrappedKey", wrappedKey).put("keyVersion", keyVersion).put("joinHash", joinHash)) }
     }
     /** (HTTP, blob). blob null = código viejo sin clave. HTTP 404 = el código no existe. */
     suspend fun getInviteKey(code: String): Pair<Int, String?> = withRefresh {
@@ -371,8 +371,8 @@ class Api(
         else { val o = JSONObject(String(bytes)); Pair(http, if (o.isNull("inviteKey")) null else o.getString("inviteKey")) }
     }
     /** Unirse a un grupo por código; devuelve el vaultId. */
-    suspend fun accept(code: String): String? = withRefresh {
-        val r = rawPostJson("/pair/accept", JSONObject().put("code", code))
+    suspend fun accept(code: String, proof: String?): String? = withRefresh {
+        val r = rawPostJson("/pair/accept", JSONObject().put("code", code).apply { if (proof != null) put("proof", proof) })
         r.optString("vaultId", null)
     }
 

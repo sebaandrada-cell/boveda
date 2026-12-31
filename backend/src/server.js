@@ -81,7 +81,7 @@ app.use((req, res, next) => {
   }
   next();
 });
-// Express 4 no captura las promesas rechazadas de los handlers async: este envoltorio las pasa al
+// Pasa las promesas rechazadas de los handlers async (Express 5 ya lo hace; esto no depende de ello) al
 // manejador de errores del final en lugar de dejar que tiren el proceso.
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -809,6 +809,13 @@ app.post("/vaults/:id/invite/key", auth, (req, res) => {
   if (v.rekey_needed) return res.status(409).json({ error: "rekey_required" });
   if (!keyVersionMatches(v, req.body.keyVersion)) return res.status(409).json({ error: "stale_key", keyVersion: v.key_version });
   db.prepare("UPDATE invites SET wrapped_key = ? WHERE code = ? AND wrapped_key IS NULL").run(wrappedKey, inv.code);
+  // Con el blob llega el SHA-256 de la prueba de entrada, que sale del secreto del código. Desde entonces, para
+  // unirse hay que traer esa prueba: saber solo los 8 caracteres que ve el servidor no basta.
+  const { joinHash } = req.body;
+  if (joinHash !== undefined) {
+    if (!isHash(joinHash)) return res.status(400).json({ error: "bad_join_hash" });
+    db.prepare("UPDATE invites SET join_hash = ? WHERE code = ? AND join_hash IS NULL").run(joinHash, inv.code);
+  }
   res.json({ ok: true });
 });
 
@@ -821,11 +828,24 @@ app.get("/pair/invite-key/:code", auth, pairPerUser, (req, res) => {
   res.json({ inviteKey: inv.wrapped_key ?? null });
 });
 
+// 32 bytes en Base64.
+const isHash = (v) => typeof v === "string" && /^[A-Za-z0-9+/]{43}=$/.test(v);
+// La prueba de entrada es correcta si su SHA-256 es el que subió quien invita.
+function proofMatches(inv, proof) {
+  if (!isHash(proof)) return false;
+  const calc = crypto.createHash("sha256").update(Buffer.from(proof, "base64")).digest();
+  const want = Buffer.from(inv.join_hash, "base64");
+  return want.length === calc.length && crypto.timingSafeEqual(want, calc);
+}
+// INVITE_PROOF_REQUIRED=1: tampoco valen los códigos sin prueba (los de apps anteriores a la 0.31.0).
+const PROOF_REQUIRED = process.env.INVITE_PROOF_REQUIRED === "1";
+
 // Unirse a un grupo por codigo (reusable hasta MAX_MEMBERS).
 app.post("/pair/accept", auth, pairPerUser, (req, res) => {
-  const { code } = req.body || {};
+  const { code, proof } = req.body || {};
   const inv = liveInvite(code);
   if (!inv) return res.status(404).json({ error: "invalid_code" });
+  if (inv.join_hash ? !proofMatches(inv, proof) : PROOF_REQUIRED) return res.status(403).json({ error: "proof_required" });
   const members = membersOf(inv.vault_id);
   if (members.includes(req.user.id)) return res.status(409).json({ error: "already_member" });
   if (members.length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });
@@ -840,11 +860,21 @@ app.post("/pair/accept", auth, pairPerUser, (req, res) => {
 
 // Anular el código de invitación antes de que caduque. Cualquier integrante puede (cualquiera puede verlo
 // y compartirlo). Con él se va el blob con la clave; el próximo GET /vaults/:id/invite crea un código nuevo.
+// Con ?rotate=1 (apps desde la 0.31.0), si el código llevaba la clave, el grupo queda pendiente de cambiarla. Las
+// anteriores no lo piden: enseñan el código nuevo antes de rotar, y la rotación lo anularía.
 app.delete("/vaults/:id/invite", auth, (req, res) => {
   const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
   if (!v) return res.status(404).json({ error: "no_vault" });
-  const r = db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);
-  res.json({ ok: true, revoked: Number(r.changes) });
+  const rekey = req.query.rotate === "1" && v.status === "active" &&
+    !!db.prepare("SELECT 1 FROM invites WHERE vault_id = ? AND wrapped_key IS NOT NULL").get(v.id);
+  db.exec("BEGIN");
+  let r;
+  try {
+    r = db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);
+    if (rekey) db.prepare("UPDATE vaults SET rekey_needed = 1 WHERE id = ?").run(v.id);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  res.json({ ok: true, revoked: Number(r.changes), rekeyNeeded: rekey || !!v.rekey_needed });
 });
 
 // Sacar a otro integrante. Sus fotos se borran para todos. El grupo queda pendiente de rotar la clave (ver dropMember).

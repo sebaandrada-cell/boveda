@@ -36,7 +36,7 @@ struct VaultView: View {
         VStack(spacing: 0) {
             header
             strips
-            if session.waitingForKey { WaitingForKey() } else { grid }
+            if session.waitingForKey { WaitingForKey(lost: session.keyHolders == .nobody) } else { grid }
             actions
         }
         .screen()
@@ -63,7 +63,7 @@ struct VaultView: View {
         .fullScreenCover(isPresented: $showingCamera) { CameraPicker { session.send([.camera(UUID(), $0)]) }.ignoresSafeArea() }
         .fullScreenCover(item: $viewing) { ViewerView(start: $0.id, allUncovered: uncovered) }
         .sheet(isPresented: $showingSettings) { SettingsSheet() }
-        .sheet(isPresented: Binding { session.inviteCode != nil || session.inviteError != nil } set: {
+        .sheet(isPresented: Binding { session.renewingInvite || session.inviteCode != nil || session.inviteError != nil } set: {
             if !$0 { session.inviteCode = nil; session.inviteError = nil }
         }) { InviteSheet() }
         .share($sharing)
@@ -118,6 +118,8 @@ struct VaultView: View {
         }
         // Quién entró, salió o fue sacado en las últimas 24 horas. Lo ve todo el grupo.
         if let e = GroupEvents.latest(session.events, now: now, me: session.myUserId) { StatusStrip(text: text(e)) }
+        // La clave pública de alguien no es la que este teléfono recordaba: no recibe la clave del grupo.
+        ForEach(session.keyChanged, id: \.self) { id in StatusStrip(text: s("key_changed", session.nameOf(id)), tone: Theme.error) }
         // Quien entró y espera la clave: se aprueba a mano, nunca se le da sola.
         ForEach(session.pendingMembers, id: \.self) { id in
             StatusStrip(text: s("key_request", session.nameOf(id)), tone: Theme.primary, action: s("key_grant")) { Task { await session.grantKey(id) } }
@@ -275,13 +277,14 @@ private struct SoloCard: View {
 }
 
 private struct WaitingForKey: View {
+    let lost: Bool
     @State private var sharing: Shared?
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            ProgressView().controlSize(.large).tint(Theme.warm)
-            Text(s("waiting_key_title")).font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
-            Text(s("waiting_key_body")).font(.subheadline).foregroundStyle(Theme.secondary)
+            if !lost { ProgressView().controlSize(.large).tint(Theme.warm) }
+            Text(s(lost ? "lost_key_title" : "waiting_key_title")).font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
+            Text(s(lost ? "lost_key_body" : "waiting_key_body")).font(.subheadline).foregroundStyle(Theme.secondary)
             Button(s("waiting_key_ask")) { sharing = Shared(text: s("waiting_key_nudge")) }.buttonStyle(.wide(.tonal)).padding(.top, 6)
             Spacer()
         }

@@ -76,6 +76,13 @@ final class InviteKeyTests: XCTestCase {
         XCTAssertEqual(InviteKey.display("AB12CD34EFGHJKMNPQRSTVWX"), "AB12 CD34 EFGH\nJKMN PQRS TVWX")
     }
 
+    // Vector de docs/E2EE-SPEC.md: secreto 00..09, id AB12CD34.
+    func testPruebaDeEntrada() {
+        let proof = InviteKey.joinProof(secret: Data(0..<10), id: "AB12CD34")
+        XCTAssertEqual(proof, "7OKrEk9IBO0u5LQ3kWHoc9Ct8EHBvzwI+nLXzgdAhck=")
+        XCTAssertEqual(InviteKey.joinHash(proof), "+FEDYakW/boCyEum45LE/0ZuExsoUUIOnwMTm0xqPO4=")
+    }
+
     func testQueHacerAlEntrar() throws {
         let blob = try InviteKey.wrap(dek, secret: secret, id: id)
         XCTAssertEqual(InviteKey.plan("AB12", http: 200, blob: nil), .badFormat)

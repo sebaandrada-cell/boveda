@@ -65,6 +65,11 @@ final class CryptoTests: XCTestCase {
     }
 
     // Clave del grupo sellada para mí. Un sobre dañado o cortado falla, no da otra clave.
+    func testNoSellaParaUnaClavePublicaDeOrdenBajo() {
+        XCTAssertThrowsError(try E2EE.seal(dek: E2EE.newDEK(), toPublicKeyB64: Data(count: 32).base64EncodedString()))
+        XCTAssertThrowsError(try E2EE.seal(dek: E2EE.newDEK(), toPublicKeyB64: Data(count: 31).base64EncodedString()))
+    }
+
     func testSealedBox() throws {
         let dek = E2EE.newDEK(), sealed = try E2EE.seal(dek: dek, toPublicKeyB64: E2EE.myPublicKeyB64())
         XCTAssertEqual(try E2EE.open(sealedB64: sealed), dek)

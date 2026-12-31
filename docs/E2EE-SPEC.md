@@ -35,6 +35,16 @@ sealed  = E(32) || iv(12) || tag(16) || ct(32)           // total 92 bytes
 
 `sealed` se envía al servidor como Base64. El destinatario lo abre con su clave privada `r` recomputando `shared = X25519(r, E)` y la misma `K` (usando su propia pública como `R`).
 
+### A qué clave pública se sella
+Las claves públicas de los demás llegan por el servidor (`GET /vault/members`). Para que no pueda cambiarlas después:
+
+- El servidor fija la clave pública de una cuenta la primera vez (`POST /auth/public-key` devuelve `409 public_key_exists` si ya hay otra).
+- Cada teléfono recuerda la primera clave pública que vio de cada integrante (id de la cuenta → clave), en su almacén cifrado. Si el servidor da después otra distinta para esa persona, la app no le sella nada: ni «Dar acceso» ni la rotación, que no se hace mientras esa persona tenga la DEK. Lo avisa en el grupo; la salida es sacarla.
+- Para uno mismo se usa la clave pública calculada en el teléfono, nunca la que diga el servidor.
+- No se sella para una clave que no mida 32 bytes ni para una de orden bajo (secreto X25519 todo ceros).
+
+Límite: la primera vez que un teléfono ve a alguien se fía de lo que diga el servidor. Las apps no enseñan todavía una huella de la clave para compararla en persona, así que «Dar acceso» protege de un desconocido que entra con el código, no de un servidor que mienta desde el principio.
+
 ## Cifrado de foto con la DEK
 
 ```
@@ -153,6 +163,7 @@ https://sebaandrada-cell.github.io/boveda-web/i/#<id>-<secreto>
 - La página no está en el servidor de Bóveda a propósito: si lo estuviera, quien lo controlase podría cambiarla para leer el secreto. Quien controle la página sí podría leer los enlaces que se abran desde entonces; el código escrito a mano o dictado no pasa por ella.
 - Su botón abre `boveda://invite/<código>` con el paquete de la app fijado, para que no lo reciba otra app con el mismo esquema. No se usa el «referrer» de Play: Google vería el secreto.
 - La app no entra sola en el grupo: pregunta, y solo con la sesión abierta, desbloqueada y la clave de la cuenta comprobada.
+- Para entrar hay que demostrar que se tiene el código completo (desde la 0.31.0). `prueba = HKDF-SHA256(ikm = secreto, salt = "AppParejas-invite-join-v1", info = id, 32 bytes)`. Quien invita sube `joinHash = SHA-256(prueba)` junto al blob (`POST /vaults/:id/invite/key`), y quien entra manda `proof` en `POST /pair/accept`; sin ella, o con otra, `403 proof_required`. El servidor no puede sacar la prueba de su hash (el secreto tiene 80 bits) ni el secreto de la prueba. Un código creado por una app anterior no lleva `joinHash` y se acepta sin prueba hasta que el servidor arranque con `INVITE_PROOF_REQUIRED=1`. Vector: secreto `00 01 … 09`, id `AB12CD34` → prueba `7OKrEk9IBO0u5LQ3kWHoc9Ct8EHBvzwI+nLXzgdAhck=`, `joinHash` `+FEDYakW/boCyEum45LE/0ZuExsoUUIOnwMTm0xqPO4=`.
 - Quien tenga el enlace puede entrar mientras valga (7 días como mucho, `expiresAt` en `GET /vaults/:id/invite`) o hasta que se anule.
 
 ## Ver una foto
@@ -161,7 +172,7 @@ Cada integrante acepta cada foto para sí (`POST /vault/items/:id/confirm`). Has
 
 ## Anular un código de invitación
 
-`DELETE /vaults/:id/invite` (cualquier integrante) borra el código y su blob al momento; el siguiente `GET /vaults/:id/invite` crea otro. No cambia la DEK: quien no llegó a unirse con el código anulado nunca la tuvo.
+`DELETE /vaults/:id/invite` (cualquier integrante) borra el código y su blob al momento; el siguiente `GET /vaults/:id/invite` crea otro. Desde la 0.31.0 la app manda `?rotate=1`: si el código llevaba el blob con la DEK, el grupo queda pendiente de rotarla y la app rota antes de enseñar el código nuevo. Así, lo que se suba después no se abre con lo que llevaba el código anulado. Las fotos anteriores siguen cifradas con la DEK de entonces. Un código que caduca solo no rota la DEK.
 
 ## Por qué el borrado sigue siendo irreversible
 

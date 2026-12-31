@@ -96,6 +96,14 @@ enum InviteKey {
     }
     static func fullCode(id: String, secret: Data) -> String { id + Crockford.encode(secret) }
 
+    /// Prueba de que se tiene el código completo, en Base64. Quien invita sube su SHA-256 (`joinHash`) y quien entra manda la
+    /// prueba: el servidor comprueba que coinciden sin llegar a conocer el secreto.
+    static func joinProof(secret: Data, id: String) -> String {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret), salt: Data("AppParejas-invite-join-v1".utf8),
+                               info: Data(id.utf8), outputByteCount: 32).data.base64EncodedString()
+    }
+    static func joinHash(_ proof: String) -> String { Data(SHA256.hash(data: Data(base64Encoded: proof) ?? Data())).base64EncodedString() }
+
     private static func wrapKey(_ secret: Data, id: String) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret), salt: Data("AppParejas-invite-wrap-v1".utf8),
                                info: Data(id.utf8), outputByteCount: 32)
@@ -148,6 +156,32 @@ enum InviteError: Equatable {
 enum KeyShare {
     static func pending(me: String?, members: [Member]) -> [String] {
         members.filter { $0.userId != me && !$0.hasKey && $0.publicKey != nil }.map(\.userId)
+    }
+}
+
+/// Quién tiene la clave del grupo, para avisar antes de que se pierda y para no esperar a quien ya no puede darla.
+enum KeyHolders {
+    case nobody, onlyMe, others
+    /// `onlyMe` solo si hay alguien más en el grupo.
+    static func of(me: String?, members: [Member]) -> KeyHolders {
+        if members.isEmpty { return .others }
+        if !members.contains(where: \.hasKey) { return .nobody }
+        return members.count > 1 && !members.contains { $0.hasKey && $0.userId != me } ? .onlyMe : .others
+    }
+}
+
+/// La clave pública de cada integrante, tal como este teléfono la vio la primera vez. Si el servidor da después otra distinta
+/// para la misma persona, no se le sella nada (docs/E2EE-SPEC.md).
+enum KeyPins {
+    /// Integrantes cuya clave ya no es la que se recordaba. La mía no se mira: sale del teléfono, no del servidor.
+    static func changed(_ pins: [String: String], members: [Member], me: String?) -> [String] {
+        members.filter { m in m.userId != me && m.publicKey != nil && pins[m.userId].map { $0 != m.publicKey } == true }.map(\.userId)
+    }
+    /// Añade a quien aún no estaba. Una clave ya recordada no se cambia nunca.
+    static func learn(_ pins: [String: String], members: [Member], me: String?) -> [String: String] {
+        var out = pins
+        for m in members where m.userId != me && out[m.userId] == nil { if let pub = m.publicKey { out[m.userId] = pub } }
+        return out
     }
 }
 

@@ -1,5 +1,6 @@
 package com.appparejas
 
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
@@ -101,6 +102,17 @@ object InviteKey {
             c.doFinal(buf, 12, buf.size - 12).takeIf { it.size == 32 }
         }
     } catch (e: Exception) { null }
+
+    /**
+     * Prueba de que se tiene el código completo, en Base64. Quien invita sube su SHA-256 ([joinHash]) y quien entra
+     * manda la prueba: el servidor comprueba que coinciden sin llegar a conocer el secreto.
+     */
+    fun joinProof(secret: ByteArray, id: String): String {
+        val prk = hmac("AppParejas-invite-join-v1".toByteArray(), secret)          // HKDF extract
+        return Base64.getEncoder().encodeToString(hmac(prk, id.toByteArray() + byteArrayOf(1)))
+    }
+    fun joinHash(proofB64: String): String =
+        Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(Base64.getDecoder().decode(proofB64)))
 
     private fun wrapKey(secret: ByteArray, id: String): ByteArray {
         val prk = hmac("AppParejas-invite-wrap-v1".toByteArray(), secret)          // HKDF extract

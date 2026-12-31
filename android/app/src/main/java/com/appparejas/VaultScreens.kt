@@ -221,6 +221,10 @@ fun VaultScreen(state: AppState) {
                 } else stringResource(R.string.event_left, gone)
                 StatusStrip(text)
             }
+            // La clave pública de alguien no es la que este teléfono recordaba: no recibe la clave del grupo.
+            state.keyChanged.forEach { uid ->
+                StatusStrip(stringResource(R.string.key_changed, Names.of(state.members, uid, memberLabel)), cs.error)
+            }
             // Quien se unió y espera la clave: se aprueba a mano, nunca se le da sola.
             state.pendingMembers.forEach { uid ->
                 StatusStrip(stringResource(R.string.key_request, Names.of(state.members, uid, memberLabel)),
@@ -229,7 +233,7 @@ fun VaultScreen(state: AppState) {
                 }
             }
             if (state.waitingForKey) {
-                WaitingForKey(Modifier.weight(1f))
+                WaitingForKey(Modifier.weight(1f), lost = state.keyHolders == KeyHolders.NOBODY)
             } else {
                 val zone = remember { ZoneId.systemDefault() }
                 val today = Timeline.day(now, zone)
@@ -284,7 +288,7 @@ fun VaultScreen(state: AppState) {
         }
     }
 
-    if (Invite.sheetVisible(state.inviteCode, state.inviteError)) InviteSheet(state)
+    if (state.renewingInvite || Invite.sheetVisible(state.inviteCode, state.inviteError)) InviteSheet(state)
     if (showSettings) SettingsSheet(state) { showSettings = false }
     viewing?.let { ViewerDialog(state, it, allUncovered = uncovered) { viewing = null } }
     if (confirmingUncover) AlertDialog(
@@ -677,6 +681,7 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
         text = {
             Column {
                 Text(stringResource(R.string.leave_text))
+                if (state.keyHolders == KeyHolders.ONLY_ME) Text(stringResource(R.string.leave_only_key), color = cs.error, modifier = Modifier.padding(top = 12.dp))
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp)
                         .toggleable(value = deleteMine, role = Role.Checkbox, onValueChange = { deleteMine = it }),

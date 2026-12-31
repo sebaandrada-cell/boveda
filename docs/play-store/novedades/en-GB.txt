@@ -1,2 +1,2 @@
-- When you change phones, Bóveda can open with you already signed in, with no password to type.
-- Your photos still need your recovery code. Make sure you have it saved before you change phones.
+- More protection for the group key: your phone remembers each member's key and tells you if it changes.
+- While that notice is showing, that person doesn't get the group key.

@@ -26,6 +26,7 @@ struct InviteSheet: View {
     var body: some View {
         SheetPage(title: s("invite_sheet_title")) {
             if let e = session.inviteError { ErrorText(e) }
+            if session.renewingInvite && session.inviteCode == nil { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24) }
             if let code = session.inviteCode {
                 let link = InviteKey.link(code)
                 Text(s(link == nil ? "invite_sheet_body_short" : "invite_sheet_body") + " " + inviteExpiry(session.inviteExpiresAt))
@@ -138,6 +139,7 @@ private struct LeaveSheet: View {
     var body: some View {
         SheetPage(title: s("leave_title")) {
             Text(s("leave_text")).font(.subheadline)
+            if session.keyHolders == .onlyMe { Text(s("leave_only_key")).font(.subheadline).foregroundStyle(Theme.error).padding(.top, 10) }
             Toggle(s("leave_delete_mine"), isOn: $deleteMine).font(.body.weight(.medium)).padding(.top, 18)
             Text(s(deleteMine ? "leave_delete_on" : "leave_delete_off")).font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 4)
             if let e = session.error { ErrorText(e) }

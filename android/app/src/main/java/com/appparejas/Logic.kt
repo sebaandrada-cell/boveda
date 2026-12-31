@@ -207,6 +207,36 @@ object VaultParser {
     }
 }
 
+/** Quién tiene la clave del grupo, para avisar antes de que se pierda y para no esperar a quien ya no puede darla. */
+enum class KeyHolders { NOBODY, ONLY_ME, OTHERS;
+    companion object {
+        /** Sin lista (falló la red) no se afirma nada: OTHERS. ONLY_ME solo si hay alguien más en el grupo. */
+        fun of(myId: String?, members: List<Api.MemberKey>): KeyHolders = when {
+            members.isEmpty() -> OTHERS
+            members.none { it.hasKey } -> NOBODY
+            members.size > 1 && members.none { it.hasKey && it.userId != myId } -> ONLY_ME
+            else -> OTHERS
+        }
+    }
+}
+
+/**
+ * La clave pública de cada integrante, tal como este teléfono la vio la primera vez. El servidor reparte las
+ * claves públicas; si más adelante da otra distinta para la misma persona, no se le sella nada (ver
+ * docs/E2EE-SPEC.md). Sin dependencias de Android para poder probarlo en JVM.
+ */
+object KeyPins {
+    /** Integrantes cuya clave ya no es la que se recordaba. La mía no se mira: sale del teléfono, no del servidor. */
+    fun changed(pins: Map<String, String>, members: List<Api.MemberKey>, myId: String?): List<String> =
+        members.filter { m -> m.userId != myId && m.publicKey != null && pins[m.userId].let { it != null && it != m.publicKey } }
+            .map { it.userId }
+
+    /** Añade a quien aún no estaba. Una clave ya recordada no se cambia nunca. */
+    fun learn(pins: Map<String, String>, members: List<Api.MemberKey>, myId: String?): Map<String, String> =
+        pins + members.filter { it.userId != myId && it.publicKey != null && it.userId !in pins }
+            .associate { it.userId to it.publicKey!! }
+}
+
 /**
  * Rotación de la clave del grupo cuando alguien sale (ver docs/E2EE-SPEC.md). Sin dependencias de
  * Android para poder probarlo en JVM.

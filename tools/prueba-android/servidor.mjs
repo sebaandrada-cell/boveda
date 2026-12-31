@@ -84,10 +84,14 @@ async function correo(para, desde = 0) {
 const hmac = (k, d) => crypto.createHmac("sha256", k).update(d).digest();
 const A = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const claveDe = (secret, id) => hmac(hmac("AppParejas-invite-wrap-v1", secret), Buffer.concat([Buffer.from(id), Buffer.from([1])]));
-function abrir(blob, code) {
-  const id = code.slice(0, 8);
+// La prueba de que se tiene el código completo; quien invita sube su SHA-256.
+const pruebaDe = (secret, id) => hmac(hmac("AppParejas-invite-join-v1", secret), Buffer.concat([Buffer.from(id), Buffer.from([1])]));
+function secretoDe(code) {
   const bits = [...code.slice(8)].map(c => A.indexOf(c).toString(2).padStart(5, "0")).join("");
-  const secret = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
+  return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
+}
+function abrir(blob, code) {
+  const id = code.slice(0, 8), secret = secretoDe(code);
   return cc.decryptPhoto(claveDe(secret, id), (b => Buffer.concat([b.subarray(0, 12), b.subarray(-16), b.subarray(12, -16)]))(Buffer.from(blob, "base64")));
 }
 
@@ -102,7 +106,8 @@ const acciones = {
     const v = await api("POST", "/auth/verify", null, { email, code: (await correo(email)).codigo });
     Object.assign(S, { tok: v.token, id: v.userId, pub: kp.publicKeyB64 });
     S.dek = abrir((await api("GET", "/pair/invite-key/" + codigo.slice(0, 8), S.tok)).inviteKey, codigo);
-    S.vid = (await api("POST", "/pair/accept", S.tok, { code: codigo.slice(0, 8) })).vaultId;
+    S.vid = (await api("POST", "/pair/accept", S.tok, { code: codigo.slice(0, 8),
+      proof: pruebaDe(secretoDe(codigo), codigo.slice(0, 8)).toString("base64") })).vaultId;
     await api("POST", "/vault/keys?vaultId=" + S.vid, S.tok, { forUserId: S.id, wrappedDek: cc.seal(S.dek, kp.publicKeyB64), keyVersion: 0 });
     return api("POST", "/vault/items?vaultId=" + S.vid, S.tok, cc.encryptPhoto(S.dek, FOTO));
   },
@@ -123,6 +128,7 @@ const acciones = {
     const secret = hmac(dek, "AppParejas-invite-secret-v1|" + id).subarray(0, 10);
     const b = cc.encryptPhoto(claveDe(secret, id), dek);   // iv|tag|ct; la invitación va como iv|ct|tag
     await api("POST", `/vaults/${vaultId}/invite/key`, S.tok, { code: id, keyVersion: 0,
+      joinHash: crypto.createHash("sha256").update(pruebaDe(secret, id)).digest("base64"),
       wrappedKey: Buffer.concat([b.subarray(0, 12), b.subarray(28), b.subarray(12, 28)]).toString("base64") });
     const bits = [...secret].map(x => x.toString(2).padStart(8, "0")).join("");
     return { codigo: id + bits.match(/.{5}/g).map(x => A[parseInt(x, 2)]).join("") };

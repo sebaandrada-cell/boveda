@@ -50,5 +50,34 @@ try{
   t("el nuevo guarda su propia clave", r.status===200);
   r=await api("GET","/vault/key?vaultId="+vid,b.tok);
   t("y la recupera", r.data.wrappedDek==="sealed-b");
+
+  // Código con prueba de entrada: sin ella no se entra aunque se sepa el código que ve el servidor.
+  const crypto=await import("node:crypto");
+  const proof=crypto.randomBytes(32), joinHash=crypto.createHash("sha256").update(proof).digest("base64");
+  const g2=(await api("POST","/vaults",a.tok,{name:"G2"})).data, code2=g2.inviteCode;
+  r=await api("POST","/vaults/"+g2.vaultId+"/invite/key",a.tok,{code:code2,wrappedKey:"blob",joinHash:"corto"});
+  t("prueba mal formada => 400", r.status===400 && r.data.error==="bad_join_hash");
+  r=await api("POST","/vaults/"+g2.vaultId+"/invite/key",a.tok,{code:code2,wrappedKey:"blob",joinHash});
+  t("quien invita sube la prueba", r.status===200);
+  await api("POST","/vaults/"+g2.vaultId+"/invite/key",a.tok,{code:code2,wrappedKey:"blob",joinHash:crypto.randomBytes(32).toString("base64")});
+  r=await api("POST","/pair/accept",c.tok,{code:code2});
+  t("sin prueba no se entra", r.status===403 && r.data.error==="proof_required");
+  r=await api("POST","/pair/accept",c.tok,{code:code2,proof:crypto.randomBytes(32).toString("base64")});
+  t("con otra prueba tampoco", r.status===403);
+  t("y no quedó dentro", (await api("GET","/vaults",c.tok)).data.vaults.length===0);
+  r=await api("POST","/pair/accept",c.tok,{code:code2,proof:proof.toString("base64")});
+  t("con la prueba correcta entra (la segunda subida no la cambió)", r.status===200 && r.data.vaultId===g2.vaultId);
+
+  // Anular un código que llevaba la clave deja el grupo pendiente de cambiarla, solo si la app lo pide.
+  const rekey=async()=>(await api("GET","/vault/key?vaultId="+g2.vaultId,a.tok)).data.rekeyNeeded;
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite",a.tok);
+  t("sin pedirlo (apps anteriores) no queda pendiente", r.data.revoked===1 && r.data.rekeyNeeded===false && await rekey()===false);
+  await api("GET","/vaults/"+g2.vaultId+"/invite",a.tok);
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite?rotate=1",a.tok);
+  t("un código sin clave tampoco la cambia", r.data.revoked===1 && r.data.rekeyNeeded===false && await rekey()===false);
+  const code3=(await api("GET","/vaults/"+g2.vaultId+"/invite",a.tok)).data.inviteCode;
+  await api("POST","/vaults/"+g2.vaultId+"/invite/key",a.tok,{code:code3,wrappedKey:"blob",joinHash});
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite?rotate=1",a.tok);
+  t("un código con clave deja el cambio pendiente", r.data.rekeyNeeded===true && await rekey()===true);
   console.log(`\nINVITEKEY OK (${ok})`);
 }catch(e){console.error("FALLO:",e.stack||e.message);process.exitCode=1;}finally{srv.close();fs.rmSync(tmp,{recursive:true,force:true});}

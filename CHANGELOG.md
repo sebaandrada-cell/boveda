@@ -4,6 +4,19 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.31.0 (versionCode 41) e iOS 0.3.1, sin publicar
+La clave de cada integrante queda fijada.
+- El teléfono recuerda la clave pública de cada integrante la primera vez que la ve. Si el servidor da después otra distinta, Bóveda no le entrega la clave del grupo, lo avisa en el grupo y no cambia la clave del grupo mientras esa persona tenga acceso.
+- Al cambiar la clave del grupo, la copia propia se sella con la clave del teléfono, no con la que diga el servidor.
+- No se sella para una clave pública mal formada o de orden bajo.
+- Para entrar a un grupo hay que tener el código completo: la app manda una prueba que sale del secreto del código, y el servidor la comprueba sin conocer el secreto. Los códigos creados con una versión anterior siguen valiendo como hasta ahora.
+- Servidor, por desplegar antes que la app: `joinHash` en `POST /vaults/:id/invite/key` y `proof` en `POST /pair/accept`. Quien tenga una versión anterior no puede entrar con un código creado desde la 0.31.0 hasta que actualice.
+- Anular una invitación cambia también la clave del grupo.
+- Si solo una persona tiene la clave del grupo, la app se lo avisa antes de salir. Si ya no la tiene nadie, lo dice en lugar de dejar a la gente esperando.
+- Android: una foto de cámara que quedó a medias se borra del almacenamiento temporal a los 10 minutos, no a la hora.
+- Servidor (ya desplegado): la clave pública de una cuenta se fija la primera vez, y un código de 6 dígitos deja de valer al quinto fallo.
+- `docs/E2EE-SPEC.md`: apartado «A qué clave pública se sella». El formato de lo cifrado no cambia; Android, iPhone y las versiones anteriores siguen entendiéndose.
+
 ## iOS 0.3.0, sin publicar (31/12/2026)
 Los avisos y el estilo de Android 0.28.0 y 0.29.0, en iPhone. No cambia el servidor ni el cifrado.
 - Mismo estilo: sin cajas, líneas finas y un solo botón relleno por pantalla. «Tengo una invitación» y «Nuevo grupo» enseñan su campo al tocarlos.

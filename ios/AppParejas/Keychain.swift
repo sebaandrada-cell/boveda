@@ -1,12 +1,12 @@
 // Keychain.swift — Lo secreto que se guarda en el teléfono: sesión, clave privada, código de recuperación sin confirmar y llave de
-// los avisos.
+// los avisos. También la clave pública recordada de cada integrante, que no es secreta pero nadie más debe poder cambiarla.
 // No se sincroniza con iCloud ni pasa a otro teléfono con una copia.
 
 import Foundation
 import Security
 
 enum Keychain {
-    enum Key: String { case access, refresh, news = "news_token", privateKey = "x25519_priv", pendingRecovery = "pending_recovery" }
+    enum Key: String { case access, refresh, news = "news_token", privateKey = "x25519_priv", pendingRecovery = "pending_recovery", keyPins = "key_pins" }
     /// Todo se lee solo con el iPhone desbloqueado, menos la llave de los avisos: se pregunta también con él bloqueado.
     private static func access(_ key: Key) -> CFString { key == .news ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly }
     struct Failure: Error { let status: OSStatus }
