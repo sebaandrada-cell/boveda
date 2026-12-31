@@ -636,6 +636,18 @@ def telefono(idioma, region):
         toca(t["menu_more"]); toca(t["invite"]); busca(t["invite_sheet_title"]); time.sleep(2); de_telefono(idioma, "invitar")
         sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); busca(t["new_group"]); de_telefono(idioma, "grupos")
     finally: demo("exit")
+# Tabletas: Play las pide también en 16:9 o 9:16. La de 7 pulgadas, de pie (600 dp de ancho); la de 10, tumbada (1280 dp).
+TABLETAS = {"tableta7": ("1080x1920", 288), "tableta10": ("2560x1440", 320)}
+def tableta(cual, idioma, region):
+    t, g = textos_de(idioma), GRUPOS[idioma]; medida, dpi = TABLETAS[cual]
+    def saca(escena): barra_limpia(); time.sleep(1); foto(f"tienda-{idioma}-{cual}-{escena}")
+    sh(f"am force-stop {PKG}"); sh(f"wm size {medida}; wm density {dpi}"); time.sleep(5)
+    try:
+        ctl("presenta", nombres="|".join(g)); idioma_app(region); busca(g[0]); time.sleep(2); saca("grupos")
+        toca(g[0]); toca(t["photos_uncover"]); toca(t["photos_show_all"]); time.sleep(6); saca("grupo")
+        toca(t["viewer_photo_desc"], exacto=False); time.sleep(4); saca("foto"); toca(t["close"])
+        toca(t["menu_more"]); toca(t["invite"]); busca(t["invite_sheet_title"]); time.sleep(2); saca("invitar")
+    finally: sh(f"am force-stop {PKG}"); sh("wm size reset; wm density reset"); time.sleep(4); demo("exit")
 if len(sys.argv) > 2 and sys.argv[2] == "capturas":
     paso("Bienvenida en los dos idiomas", bienvenidas)
     paso("Abre y sale la bienvenida", bienvenida, critico=True)
@@ -649,6 +661,8 @@ if len(sys.argv) > 2 and sys.argv[2] == "capturas":
     paso("Dos grupos más", mas_grupos)
     paso("Capturas de teléfono en español", lambda: telefono("es", "es-ES"))
     paso("Capturas de teléfono en inglés", lambda: telefono("en", "en-GB"))
+    for cual in TABLETAS:
+        for idioma, region in (("es", "es-ES"), ("en", "en-GB")): paso(f"Capturas de {cual} ({idioma})", lambda: tableta(cual, idioma, region))
     sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).

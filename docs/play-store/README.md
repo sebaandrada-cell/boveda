@@ -9,6 +9,7 @@
   antes de publicar esa versión.
 - `telefono/`: capturas de teléfono (1080×1920 px) de la 0.30.0, en español e inglés, numeradas en el orden de la ficha.
   Las saca el modo `capturas` de `tools/prueba-android`.
+- `tableta/`: lo mismo para tabletas de 7 pulgadas (1080×1920 px) y de 10 (2560×1440 px).
 
 Dónde se suben: Play Console → Crecimiento → Presencia en la tienda → Ficha principal de la tienda
 (icono de la aplicación, nombre y descripciones). El inglés se añade como idioma adicional en
