@@ -184,6 +184,7 @@ ensureColumn("users", "suspended_at", "INTEGER");    // cuenta suspendida por in
 ensureColumn("vaults", "name", "TEXT");
 ensureColumn("items", "delete_at", "INTEGER");
 ensureColumn("items", "deleted_by", "TEXT");
+ensureColumn("invites", "join_hash", "TEXT");     // SHA-256 de la prueba que da quien tiene el código completo (ver /pair/accept)
 ensureColumn("invites", "wrapped_key", "TEXT");   // DEK del grupo envuelta con el secreto del código (el secreto nunca llega al servidor)
 // Rotación de la clave del grupo al sacar a alguien (ver docs/E2EE-SPEC.md, «Sacar a un integrante»).
 ensureColumn("vaults", "key_version", "INTEGER NOT NULL DEFAULT 0");   // versión de la DEK vigente

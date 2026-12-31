@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InviteKeyTest {
+    // Vector de docs/E2EE-SPEC.md: secreto 00..09, id AB12CD34.
+    @Test fun joinProofMatchesTheSpecVector() {
+        val proof = InviteKey.joinProof(ByteArray(10) { it.toByte() }, "AB12CD34")
+        assertEquals("7OKrEk9IBO0u5LQ3kWHoc9Ct8EHBvzwI+nLXzgdAhck=", proof)
+        assertEquals("+FEDYakW/boCyEum45LE/0ZuExsoUUIOnwMTm0xqPO4=", InviteKey.joinHash(proof))
+    }
+
     private val dek = ByteArray(32) { (it * 7 + 3).toByte() }
     private val otherDek = ByteArray(32) { (it * 5 + 1).toByte() }
 

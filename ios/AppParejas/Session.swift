@@ -562,16 +562,18 @@ final class Session {
         case .unknownCode: error = s("join_err_unknown")
         case .wrongSecret: error = s("join_err_secret")
         case .network: error = s("join_err_network")
-        case .legacy(let id): await accept(id, nil)
-        case .withKey(let id, let dek): await accept(id, dek)
+        case .legacy(let id): await accept(id, nil, nil)
+        case .withKey(let id, let dek): await accept(id, dek, parsed.secret.map { InviteKey.joinProof(secret: $0, id: id) })
         }
         checkSession()
     }
 
-    private func accept(_ id: String, _ dek: SymmetricKey?) async {
+    private func accept(_ id: String, _ dek: SymmetricKey?, _ proof: String?) async {
         struct Accepted: Decodable { let vaultId: String }
         do {
-            let vid = try JSONDecoder().decode(Accepted.self, from: await post("/pair/accept", ["code": id])).vaultId
+            var body: [String: Any] = ["code": id]
+            if let proof { body["proof"] = proof }
+            let vid = try JSONDecoder().decode(Accepted.self, from: await post("/pair/accept", body)).vaultId
             var mine: GroupKey?
             if let dek {
                 // Con la clave en la mano me la guardo yo mismo: nadie más tiene que abrir la app. Si falla, lo repite syncKeys.
@@ -606,7 +608,8 @@ final class Session {
         guard let key else { return invite.inviteCode }       // sin clave todavía: el código corto
         let secret = InviteKey.secret(for: key.dek, id: invite.inviteCode)
         do {
-            try await post("/vaults/\(vid)/invite/key", ["code": invite.inviteCode, "wrappedKey": InviteKey.wrap(key.dek, secret: secret, id: invite.inviteCode), "keyVersion": key.version])
+            try await post("/vaults/\(vid)/invite/key", ["code": invite.inviteCode, "wrappedKey": InviteKey.wrap(key.dek, secret: secret, id: invite.inviteCode), "keyVersion": key.version,
+                                                           "joinHash": InviteKey.joinHash(InviteKey.joinProof(secret: secret, id: invite.inviteCode))])
         } catch {
             // Sin la clave en el servidor el código largo no abre nada: mejor decirlo que mandar una invitación que no sirve.
             if v == visit { inviteError = s("invite_err_network") }

@@ -809,6 +809,13 @@ app.post("/vaults/:id/invite/key", auth, (req, res) => {
   if (v.rekey_needed) return res.status(409).json({ error: "rekey_required" });
   if (!keyVersionMatches(v, req.body.keyVersion)) return res.status(409).json({ error: "stale_key", keyVersion: v.key_version });
   db.prepare("UPDATE invites SET wrapped_key = ? WHERE code = ? AND wrapped_key IS NULL").run(wrappedKey, inv.code);
+  // Con el blob llega el SHA-256 de la prueba de entrada, que sale del secreto del código. Desde entonces, para
+  // unirse hay que traer esa prueba: saber solo los 8 caracteres que ve el servidor no basta.
+  const { joinHash } = req.body;
+  if (joinHash !== undefined) {
+    if (!isHash(joinHash)) return res.status(400).json({ error: "bad_join_hash" });
+    db.prepare("UPDATE invites SET join_hash = ? WHERE code = ? AND join_hash IS NULL").run(joinHash, inv.code);
+  }
   res.json({ ok: true });
 });
 
@@ -821,11 +828,24 @@ app.get("/pair/invite-key/:code", auth, pairPerUser, (req, res) => {
   res.json({ inviteKey: inv.wrapped_key ?? null });
 });
 
+// 32 bytes en Base64.
+const isHash = (v) => typeof v === "string" && /^[A-Za-z0-9+/]{43}=$/.test(v);
+// La prueba de entrada es correcta si su SHA-256 es el que subió quien invita.
+function proofMatches(inv, proof) {
+  if (!isHash(proof)) return false;
+  const calc = crypto.createHash("sha256").update(Buffer.from(proof, "base64")).digest();
+  const want = Buffer.from(inv.join_hash, "base64");
+  return want.length === calc.length && crypto.timingSafeEqual(want, calc);
+}
+// INVITE_PROOF_REQUIRED=1: tampoco valen los códigos sin prueba (los de apps anteriores a la 0.31.0).
+const PROOF_REQUIRED = process.env.INVITE_PROOF_REQUIRED === "1";
+
 // Unirse a un grupo por codigo (reusable hasta MAX_MEMBERS).
 app.post("/pair/accept", auth, pairPerUser, (req, res) => {
-  const { code } = req.body || {};
+  const { code, proof } = req.body || {};
   const inv = liveInvite(code);
   if (!inv) return res.status(404).json({ error: "invalid_code" });
+  if (inv.join_hash ? !proofMatches(inv, proof) : PROOF_REQUIRED) return res.status(403).json({ error: "proof_required" });
   const members = membersOf(inv.vault_id);
   if (members.includes(req.user.id)) return res.status(409).json({ error: "already_member" });
   if (members.length >= MAX_MEMBERS) return res.status(409).json({ error: "vault_full" });

@@ -96,6 +96,14 @@ enum InviteKey {
     }
     static func fullCode(id: String, secret: Data) -> String { id + Crockford.encode(secret) }
 
+    /// Prueba de que se tiene el código completo, en Base64. Quien invita sube su SHA-256 (`joinHash`) y quien entra manda la
+    /// prueba: el servidor comprueba que coinciden sin llegar a conocer el secreto.
+    static func joinProof(secret: Data, id: String) -> String {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret), salt: Data("AppParejas-invite-join-v1".utf8),
+                               info: Data(id.utf8), outputByteCount: 32).data.base64EncodedString()
+    }
+    static func joinHash(_ proof: String) -> String { Data(SHA256.hash(data: Data(base64Encoded: proof) ?? Data())).base64EncodedString() }
+
     private static func wrapKey(_ secret: Data, id: String) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret), salt: Data("AppParejas-invite-wrap-v1".utf8),
                                info: Data(id.utf8), outputByteCount: 32)

@@ -163,6 +163,7 @@ https://sebaandrada-cell.github.io/boveda-web/i/#<id>-<secreto>
 - La página no está en el servidor de Bóveda a propósito: si lo estuviera, quien lo controlase podría cambiarla para leer el secreto. Quien controle la página sí podría leer los enlaces que se abran desde entonces; el código escrito a mano o dictado no pasa por ella.
 - Su botón abre `boveda://invite/<código>` con el paquete de la app fijado, para que no lo reciba otra app con el mismo esquema. No se usa el «referrer» de Play: Google vería el secreto.
 - La app no entra sola en el grupo: pregunta, y solo con la sesión abierta, desbloqueada y la clave de la cuenta comprobada.
+- Para entrar hay que demostrar que se tiene el código completo (desde la 0.31.0). `prueba = HKDF-SHA256(ikm = secreto, salt = "AppParejas-invite-join-v1", info = id, 32 bytes)`. Quien invita sube `joinHash = SHA-256(prueba)` junto al blob (`POST /vaults/:id/invite/key`), y quien entra manda `proof` en `POST /pair/accept`; sin ella, o con otra, `403 proof_required`. El servidor no puede sacar la prueba de su hash (el secreto tiene 80 bits) ni el secreto de la prueba. Un código creado por una app anterior no lleva `joinHash` y se acepta sin prueba hasta que el servidor arranque con `INVITE_PROOF_REQUIRED=1`. Vector: secreto `00 01 … 09`, id `AB12CD34` → prueba `7OKrEk9IBO0u5LQ3kWHoc9Ct8EHBvzwI+nLXzgdAhck=`, `joinHash` `+FEDYakW/boCyEum45LE/0ZuExsoUUIOnwMTm0xqPO4=`.
 - Quien tenga el enlace puede entrar mientras valga (7 días como mucho, `expiresAt` en `GET /vaults/:id/invite`) o hasta que se anule.
 
 ## Ver una foto

@@ -9,6 +9,8 @@ La clave de cada integrante queda fijada.
 - El teléfono recuerda la clave pública de cada integrante la primera vez que la ve. Si el servidor da después otra distinta, Bóveda no le entrega la clave del grupo, lo avisa en el grupo y no cambia la clave del grupo mientras esa persona tenga acceso.
 - Al cambiar la clave del grupo, la copia propia se sella con la clave del teléfono, no con la que diga el servidor.
 - No se sella para una clave pública mal formada o de orden bajo.
+- Para entrar a un grupo hay que tener el código completo: la app manda una prueba que sale del secreto del código, y el servidor la comprueba sin conocer el secreto. Los códigos creados con una versión anterior siguen valiendo como hasta ahora.
+- Servidor, por desplegar antes que la app: `joinHash` en `POST /vaults/:id/invite/key` y `proof` en `POST /pair/accept`. Quien tenga una versión anterior no puede entrar con un código creado desde la 0.31.0 hasta que actualice.
 - Servidor (ya desplegado): la clave pública de una cuenta se fija la primera vez, y un código de 6 dígitos deja de valer al quinto fallo.
 - `docs/E2EE-SPEC.md`: apartado «A qué clave pública se sella». El formato de lo cifrado no cambia; Android, iPhone y las versiones anteriores siguen entendiéndose.
 

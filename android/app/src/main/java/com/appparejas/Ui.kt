@@ -294,7 +294,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     private suspend fun fullInviteCode(vid: String, id: String, d: ByteArray?): String {
         if (d == null) return id                         // sin clave todavía: código corto de siempre
         val secret = InviteKey.secretFor(d, id)
-        runCatching { api.postInviteKey(vid, id, InviteKey.wrap(d, secret, id), dekVersion) }
+        runCatching { api.postInviteKey(vid, id, InviteKey.wrap(d, secret, id), dekVersion, InviteKey.joinHash(InviteKey.joinProof(secret, id))) }
         return InviteKey.fullCode(id, secret)
     }
 
@@ -322,14 +322,14 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             JoinPlan.UnknownCode -> error = s(R.string.join_err_unknown)
             JoinPlan.WrongSecret -> error = s(R.string.join_err_secret)
             JoinPlan.Network -> error = s(R.string.join_err_network)
-            is JoinPlan.Legacy -> accept(plan.id, null)
-            is JoinPlan.WithKey -> accept(plan.id, plan.dek)
+            is JoinPlan.Legacy -> accept(plan.id, null, null)
+            is JoinPlan.WithKey -> accept(plan.id, plan.dek, parsed.secret?.let { InviteKey.joinProof(it, plan.id) })
         }
     }
 
-    private suspend fun accept(id: String, key: ByteArray?) {
+    private suspend fun accept(id: String, key: ByteArray?, proof: String?) {
         try {
-            val vid = api.accept(id) ?: run { error = s(R.string.join_err_rejected); return }
+            val vid = api.accept(id, proof) ?: run { error = s(R.string.join_err_rejected); return }
             currentVaultId = vid; dek = key; olderKeys.clear()
             val me = myUserId ?: api.myUserId
             if (key != null && me != null) {
