@@ -16,17 +16,22 @@ on:
       - "android/app/src/main/res/values*/strings.xml"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
+    inputs:
+      maquina:
+        description: "macos-26-intel, si no hay Macs arm64 libres: compila, pero el recorrido puede caducar"
+        type: choice
+        options: [macos-26, macos-26-intel]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.maquina || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-26   # arm64: en los Intel el simulador va tan lento que las peticiones caducan
+    runs-on: ${{ inputs.maquina || 'macos-26' }}   # arm64: en los Intel el simulador va tan lento que las peticiones caducan
     timeout-minutes: 75
     defaults:
       run:
@@ -72,7 +77,7 @@ jobs:
           cat > /tmp/servidor.sh <<'SH'
           pids=$(lsof -ti tcp:2525,3000-3003 -s tcp:LISTEN); [ -z "$pids" ] || kill $pids; sleep 1   # el backend es un proceso aparte
           nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/fotos/magenta.jpg /tmp/fotos/cian.jpg > /tmp/servidor.txt 2>&1 &
-          for _ in $(seq 40); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
+          for _ in $(seq 150); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
           cat /tmp/servidor.txt; exit 1
           SH
 

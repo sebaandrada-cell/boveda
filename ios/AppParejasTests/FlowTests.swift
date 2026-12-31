@@ -22,7 +22,7 @@ final class FlowTests: XCTestCase {
 
     func testRecorrido() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["BOVEDA_SERVIDOR"] == "1", "sin servidor de pruebas")
-        for k in [Keychain.Key.access, .refresh, .privateKey, .pendingRecovery] { try Keychain.write(nil, k) }
+        for k in [Keychain.Key.access, .refresh, .privateKey, .pendingRecovery, .news] { try Keychain.write(nil, k) }
         let email = "ana@example.com", password = "ejemplo-1234"
 
         // Cuenta
@@ -76,6 +76,28 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(ana.items.first { $0.id == hers.id }?.kind, .photo)
         let full = await ana.content(hers), small = await ana.thumb(hers)
         XCTAssertNotNil(full.flatMap(UIImage.init(data:))); XCTAssertNotNil(small)
+
+        // Avisos: con su llave, una vez por novedad, y la lista marca el grupo hasta que se abre.
+        func check(visible: Bool = false) async -> Bool { await NewsAlerts.check(visible: visible) }
+        func keys() async throws -> Int? { try await control("estado?email=\(email)")["llaves"] as? Int }
+        var told = await check()
+        XCTAssertFalse(told); XCTAssertFalse(ana.newsOn)
+        await ana.enableNews()
+        XCTAssertNil(ana.error); XCTAssertTrue(ana.newsOn); XCTAssertNotNil(try Keychain.read(.news))
+        told = await check(); XCTAssertFalse(told)                  // lo de antes ya se había visto
+        _ = try await control("novedad")
+        told = await check(visible: true); XCTAssertFalse(told)
+        told = await check(); XCTAssertTrue(told)
+        told = await check(); XCTAssertFalse(told)
+        ana.closeGroup(); await ana.refresh()
+        XCTAssertTrue(News.fresh(try XCTUnwrap(ana.vaults.first), ana.newsSeen))
+        await ana.openGroup(group)
+        XCTAssertFalse(News.fresh(try XCTUnwrap(ana.vaults.first), ana.newsSeen))
+        var count = try await keys(); XCTAssertEqual(count, 1)
+        await ana.disableNews()
+        count = try await keys(); XCTAssertEqual(count, 0)
+        XCTAssertFalse(ana.newsOn); XCTAssertNil(try Keychain.read(.news))
+        await ana.enableNews()                                      // se quedan activados para ver que cerrar sesión los quita
 
         // Borrar con tiempo para deshacer.
         await ana.deleteItem(mine.id)
@@ -140,6 +162,8 @@ final class FlowTests: XCTestCase {
         stale.recoverySaved()
         await stale.logout()
         XCTAssertFalse(stale.loggedIn); XCTAssertNil(try Keychain.read(.access))
+        count = try await keys(); XCTAssertEqual(count, 0)
+        XCTAssertFalse(stale.newsOn); XCTAssertNil(try Keychain.read(.news))
         try Keychain.write(nil, .privateKey)
         let phone = Session()
         await phone.login(email: email, password: "otra-cosa-1")

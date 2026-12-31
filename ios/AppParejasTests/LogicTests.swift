@@ -192,6 +192,32 @@ final class GroupTests: XCTestCase {
     }
 }
 
+/// Los mismos casos que NewsTest.kt.
+final class NewsTests: XCTestCase {
+    private func v(_ id: String, _ at: Double?) -> VaultSummary { VaultSummary(id: id, name: nil, status: "active", memberCount: 2, maxMembers: 5, latestAt: at) }
+    func testCuandoSeAvisa() {
+        XCTAssertTrue(News.tell(200, told: 100, visible: false))
+        XCTAssertFalse(News.tell(200, told: 200, visible: false))      // ya avisado
+        XCTAssertFalse(News.tell(150, told: 200, visible: false))      // se borró lo último
+        XCTAssertFalse(News.tell(0, told: 0, visible: false))
+        XCTAssertFalse(News.tell(200, told: 100, visible: true))       // con la app abierta
+    }
+    func testRenovarLaLlave() {
+        let day = 86_400.0
+        XCTAssertTrue(News.renew(nil, since: 0, now: 10 * day)); XCTAssertFalse(News.renew("k", since: 9 * day, now: 10 * day))
+        XCTAssertTrue(News.renew("k", since: 2 * day, now: 10 * day)); XCTAssertTrue(News.renew("k", since: 11 * day, now: 10 * day))   // reloj atrasado
+    }
+    func testGruposConNovedades() {
+        let first = News.seen([:], [v("a", 100), v("b", 0)], open: nil), now = [v("a", 100), v("b", 300)]
+        XCTAssertFalse(News.fresh(now[0], first)); XCTAssertTrue(News.fresh(now[1], first))
+        XCTAssertEqual(News.seen(first, now, open: nil), first)        // en la lista no se da por visto
+        let opened = News.seen(first, now, open: "b")
+        XCTAssertFalse(News.fresh(now[1], opened)); XCTAssertFalse(News.fresh(v("c", 500), opened))
+        XCTAssertFalse(News.fresh(v("a", nil), opened))                // un servidor que aún no lo dice
+        XCTAssertEqual(Set(News.seen(opened, [now[0]], open: nil).keys), ["a"])
+    }
+}
+
 final class AccountTests: XCTestCase {
     func testCodigoDeRecuperacion() {
         XCTAssertEqual(RecoveryStep.next(onServer: false, pendingOpens: false), .create)

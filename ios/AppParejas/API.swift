@@ -9,7 +9,10 @@ struct VaultInfo: Decodable {
     var memberCount: Int?; var maxMembers: Int?
     var keyVersion: Int?; var rekeyNeeded: Bool?
 }
-struct VaultSummary: Decodable, Identifiable { let id: String; let name: String?; let status: String; let memberCount: Int; let maxMembers: Int }
+struct VaultSummary: Decodable, Identifiable {
+    let id: String; let name: String?; let status: String; let memberCount: Int; let maxMembers: Int
+    var latestAt: Double?             // lo último que hizo otra persona: subir una foto o entrar (ms)
+}
 struct VaultsResponse: Decodable { let vaults: [VaultSummary] }
 struct Item: Decodable, Identifiable, Equatable {
     let id: String; let status: String; let uploader: String

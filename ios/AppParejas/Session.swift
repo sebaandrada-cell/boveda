@@ -70,6 +70,10 @@ final class Session {
         didSet { UserDefaults.standard.set(graceEnabled, forKey: "grace") }
     }
     private(set) var sending: Sending<Photo>?
+    // Avisos sin contenido (ver News.swift). Lo elegido sobrevive a una sesión caducada; lo demás es de la sesión.
+    private(set) var newsOn = UserDefaults.standard.bool(forKey: "news_on") { didSet { UserDefaults.standard.set(newsOn, forKey: "news_on") } }
+    /// Lo último visto en cada grupo, para marcar los que tienen algo nuevo.
+    private(set) var newsSeen = UserDefaults.standard.dictionary(forKey: "news_seen") as? [String: Double] ?? [:]
 
     // MARK: Lo que no se enseña
     @ObservationIgnored private var access: String?
@@ -81,6 +85,7 @@ final class Session {
     @ObservationIgnored private var identityChecked = false
     @ObservationIgnored private var wrappedPrivateKey: String?
     @ObservationIgnored private var visit = 0
+    @ObservationIgnored private var newsReady = false      // la llave y la tarea, comprobadas desde que se abrió la app
     @ObservationIgnored private var key: GroupKey?
     @ObservationIgnored private var olderKeys: [Int: SymmetricKey] = [:]
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
@@ -117,7 +122,8 @@ final class Session {
     /// Olvida la sesión. La clave de la cuenta se queda en el teléfono, para poder volver a entrar.
     private func clearTokens() {
         access = nil; refreshToken = nil; saveTokens()
-        UserDefaults.standard.removeObject(forKey: "terms")
+        try? Keychain.write(nil, .news); NewsAlerts.cancel(); newsReady = false; newsSeen = [:]
+        for k in ["terms", "news_told", "news_seen", "news_since"] { UserDefaults.standard.removeObject(forKey: k) }
     }
 
     // MARK: - Servidor
@@ -171,7 +177,19 @@ final class Session {
     }
 
     // MARK: - Al salir y al volver
-    func onBackground() { if leftAt == nil { leftAt = .now } }
+    func onBackground() {
+        if leftAt == nil { leftAt = .now }
+        if loggedIn, newsOn { NewsAlerts.schedule() }
+        #if DEBUG
+        // El simulador no lanza tareas en segundo plano. La prueba pide que se mire al salir (ver RecorridoTests).
+        if UserDefaults.standard.bool(forKey: "mirar_al_salir") {
+            Task {
+                let time = BackgroundTime(); defer { time.end() }
+                for _ in 0..<12 { try? await Task.sleep(for: .seconds(2)); if await NewsAlerts.check() { return } }
+            }
+        }
+        #endif
+    }
     func onForeground() {
         if !tokensLoaded { loadTokens() }
         if tokensUnsaved { saveTokens() }
@@ -254,15 +272,15 @@ final class Session {
     }
 
     func logout() async {
-        let old = refreshToken
-        clearTokens(); reset()
-        if let old { _ = try? await API.open("/auth/logout", ["refreshToken": old]) }
+        let old = refreshToken, news = try? Keychain.read(.news)
+        newsOn = false; clearTokens(); reset()
+        if let old { _ = try? await API.open("/auth/logout", ["refreshToken": old, "newsToken": news ?? ""]) }
     }
     func deleteAccount() async {
         error = nil
         do { try await post("/auth/delete-account") } catch { self.error = s("delete_failed"); checkSession(); return }
         try? Keychain.write(nil, .pendingRecovery)
-        clearTokens(); reset()
+        newsOn = false; clearTokens(); reset()
     }
 
     // MARK: - Clave de la cuenta y código de recuperación
@@ -336,6 +354,14 @@ final class Session {
         await t.value
     }
     func refresh() async { await queued { await self.refreshNow() } }
+    /// Mientras se vea la pantalla que lo pide. Si iOS abre la app en segundo plano no se toca la sesión (ver News.swift).
+    func keepFresh(every wait: Duration) async {
+        while !Task.isCancelled {
+            let on = NewsAlerts.visible
+            if on { await refresh() }
+            try? await Task.sleep(for: on ? wait : .milliseconds(300))
+        }
+    }
 
     private func refreshNow() async {
         guard loggedIn, !needsRecovery else { return }
@@ -346,6 +372,7 @@ final class Session {
             let list: VaultsResponse = try await get("/vaults")
             guard loggedIn else { return }
             vaults = list.vaults
+            await noteNews()
             guard v == visit, let vid = currentVaultId else { return }
             guard vaults.contains(where: { $0.id == vid }) else { closeGroup(); return }
             let r: VaultResponse = try await get(inVault("/vault", vid))
@@ -365,6 +392,39 @@ final class Session {
         photos.removeAllObjects(); thumbs.removeAllObjects()
         vault = nil; items = []; alerts = []; members = []; events = []; pendingMembers = []; waitingForKey = false
         inviteCode = nil; inviteError = nil; error = nil
+    }
+
+    // MARK: - Avisos
+    private func noteNews() async {
+        if NewsAlerts.visible {                // una subida sigue con la app en segundo plano: eso no es haberlo visto
+            let seen = News.seen(newsSeen, vaults, open: currentVaultId)
+            if seen != newsSeen { newsSeen = seen; UserDefaults.standard.set(seen, forKey: "news_seen") }
+            let latest = vaults.compactMap(\.latestAt).max() ?? 0
+            if latest > UserDefaults.standard.double(forKey: "news_told") { UserDefaults.standard.set(latest, forKey: "news_told") }
+        }
+        if newsOn, !newsReady { try? await startNews() }
+    }
+    private func startNews() async throws {
+        struct Key: Decodable { let token: String }
+        let old = try Keychain.read(.news), now = Date().timeIntervalSince1970
+        if News.renew(old, since: UserDefaults.standard.double(forKey: "news_since"), now: now) {
+            let new = try JSONDecoder().decode(Key.self, from: await post("/me/news-token", old.map { ["old": $0] } ?? [:])).token
+            guard loggedIn else { throw CancellationError() }
+            try Keychain.write(new, .news); UserDefaults.standard.set(now, forKey: "news_since")
+        }
+        newsReady = true
+        NewsAlerts.schedule()
+    }
+    /// Activa los avisos en este iPhone. El permiso para avisar ya tiene que estar dado.
+    func enableNews() async {
+        error = nil
+        do { try await startNews(); newsOn = true } catch { self.error = s("news_failed"); checkSession() }
+    }
+    func disableNews() async {
+        let old = try? Keychain.read(.news)
+        newsOn = false; newsReady = false
+        try? Keychain.write(nil, .news); NewsAlerts.cancel()
+        if let old { _ = try? await API.open("/news/off", ["token": old]) }
     }
 
     // MARK: - Clave del grupo

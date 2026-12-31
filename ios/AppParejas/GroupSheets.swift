@@ -9,12 +9,12 @@ private struct SheetPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.title2.weight(.heavy)).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
+                Text(title).font(.title2.weight(.medium)).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
                 content
             }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
         }
         .scrollDismissesKeyboard(.interactively).foregroundStyle(Theme.onSurface)
-        .presentationDragIndicator(.visible).presentationBackground(Theme.surface)
+        .presentationDragIndicator(.visible).presentationBackground(Theme.background)
     }
 }
 
@@ -31,16 +31,14 @@ struct InviteSheet: View {
                 Text(s(link == nil ? "invite_sheet_body_short" : "invite_sheet_body") + " " + inviteExpiry(session.inviteExpiresAt))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 if let link { QRCode(text: link).frame(maxWidth: .infinity).padding(.vertical, 16) }
-                HStack(spacing: 10) {
-                    Button(s("invite_send_short")) { sharing = Shared(text: inviteMessage(code, expiresAt: session.inviteExpiresAt)) }.buttonStyle(.main)
-                    CopyButton(text: code)
-                }
-                Text(InviteKey.display(code)).font((code.count > InviteKey.idLength ? Font.title2 : .largeTitle).weight(.heavy).monospaced())
-                    .multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(.vertical, 16).frame(maxWidth: .infinity)
-                    .background(Theme.background, in: .rect(cornerRadius: 22)).padding(.top, 16).accessibilityIdentifier("invitacion")
+                Text(InviteKey.display(code)).font((code.count > InviteKey.idLength ? Font.title3 : .title).monospaced()).lineSpacing(6)
+                    .multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(.bottom, 10).frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("invitacion")
+                CopyButton(text: code)
+                Button(s("invite_send_short")) { sharing = Shared(text: inviteMessage(code, expiresAt: session.inviteExpiresAt)) }.buttonStyle(.main).padding(.top, 8)
                 // El código deja de valer al momento, por si se mandó a quien no era.
-                TextAction(s("invite_revoke"), color: Theme.error) { busy = true; Task { await session.revokeInvite(); busy = false } }.disabled(busy).padding(.top, 8).padding(.leading, -8)
-                Text(s("invite_revoke_hint")).font(.footnote).foregroundStyle(Theme.secondary)
+                TextAction(s("invite_revoke"), color: Theme.error) { busy = true; Task { await session.revokeInvite(); busy = false } }.disabled(busy).frame(maxWidth: .infinity).padding(.top, 12)
+                Text(s("invite_revoke_hint")).font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
         }
         .presentationDetents([.large]).share($sharing)
@@ -69,9 +67,9 @@ struct SettingsSheet: View {
                     .onChange(of: name) { _, v in if v.count > Names.max { name = String(v.prefix(Names.max)) } }
             }
             if !Names.clean(name).isEmpty, Names.clean(name) != session.myName {
-                AsyncButton(s("save_name"), kind: .tonal) { await session.saveName(name) }.padding(.top, 8)
+                AsyncButton(s("save_name"), kind: .accent) { await session.saveName(name) }.padding(.top, 8)
             }
-            Toggle(s("settings_grace"), isOn: $session.graceEnabled).font(.body.weight(.semibold)).padding(.top, 18)
+            Toggle(s("settings_grace"), isOn: $session.graceEnabled).font(.body.weight(.medium)).padding(.top, 18)
             Text(s(session.graceEnabled ? "settings_grace_on" : "settings_grace_off")).font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 4)
 
             section("settings_privacy_title")
@@ -84,7 +82,7 @@ struct SettingsSheet: View {
             if !others.isEmpty {
                 section("settings_members_title")
                 ForEach(others) { m in
-                    Text(session.nameOf(m.userId)).font(.body.weight(.semibold)).lineLimit(1).padding(.top, 6)
+                    Text(session.nameOf(m.userId)).lineLimit(1).padding(.top, 6)
                     HStack(spacing: 8) {
                         TextAction(s("report")) { reporting = m }
                         TextAction(s("block"), color: Theme.error) { blocking = m }
@@ -93,13 +91,13 @@ struct SettingsSheet: View {
                 }
             }
 
-            Divider().padding(.top, 22)
+            Hairline().padding(.top, 22)
             section("settings_delete_title")
-            VStack(spacing: 10) {
-                Button(s("settings_leave")) { leaving = true }
-                Button(s("settings_clear")) { clearing = true }
-                Button(s("settings_destroy")) { destroying = true }
-            }.buttonStyle(.wide(.danger))
+            DangerRow(s("settings_leave")) { leaving = true }
+            Hairline()
+            DangerRow(s("settings_clear")) { clearing = true }
+            Hairline()
+            DangerRow(s("settings_destroy")) { destroying = true }
         }
         .presentationDetents([.large])
         .onAppear { name = session.myName ?? "" }
@@ -117,7 +115,7 @@ struct SettingsSheet: View {
         } message: { Text(s("destroy_text")) }
     }
     private func section(_ key: String) -> some View {
-        Text(s(key)).font(.footnote.weight(.bold)).foregroundStyle(Theme.primary).padding(.top, 22).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+        Text(s(key)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 22).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -140,11 +138,11 @@ private struct LeaveSheet: View {
     var body: some View {
         SheetPage(title: s("leave_title")) {
             Text(s("leave_text")).font(.subheadline)
-            Toggle(s("leave_delete_mine"), isOn: $deleteMine).font(.body.weight(.semibold)).padding(.top, 18)
+            Toggle(s("leave_delete_mine"), isOn: $deleteMine).font(.body.weight(.medium)).padding(.top, 18)
             Text(s(deleteMine ? "leave_delete_on" : "leave_delete_off")).font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 4)
             if let e = session.error { ErrorText(e) }
             AsyncButton(s("leave_confirm"), kind: .danger) { await session.leaveGroup(deletePhotos: deleteMine) }.padding(.top, 20)
-            Button(s("cancel")) { dismiss() }.buttonStyle(.wide(.tonal)).padding(.top, 10)
+            Button(s("cancel")) { dismiss() }.buttonStyle(.wide(.quiet)).padding(.top, 10)
         }.presentationDetents([.medium, .large])
     }
 }
@@ -194,7 +192,7 @@ struct ReportSheet: View {
                 if block { await session.blockMember(userId) }     // primero la denuncia: después ya no está en el grupo
                 dismiss(); onSent()
             }.disabled(reason == nil).padding(.top, 18)
-            Button(s("cancel")) { dismiss() }.buttonStyle(.wide(.tonal)).padding(.top, 10)
+            Button(s("cancel")) { dismiss() }.buttonStyle(.wide(.quiet)).padding(.top, 10)
         }.presentationDetents([.large])
     }
 }

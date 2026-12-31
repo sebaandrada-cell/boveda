@@ -348,3 +348,22 @@ enum RecoverySnooze {
 enum Relock {
     static func needed(away: Duration?) -> Bool { away.map { $0 >= .seconds(30) } ?? false }
 }
+
+// MARK: - Avisos
+/// Avisos sin contenido (lo demás, en News.swift). Las horas de lo nuevo son siempre las del servidor, en milisegundos.
+enum News {
+    static let every = 30 * 60.0
+    private static let renewAfter = 7 * 86_400.0       // la llave dura 30 días en el servidor
+
+    /// `told`: lo último de lo que ya se avisó o que ya se pudo ver con la app abierta.
+    static func tell(_ latest: Double, told: Double, visible: Bool) -> Bool { !visible && latest > told }
+
+    static func renew(_ token: String?, since: Double, now: Double) -> Bool { token == nil || !(0...renewAfter).contains(now - since) }
+
+    /// Lo último visto en cada grupo. Un grupo del que no se sabía nada empieza al día, para que no salgan todos con novedades
+    /// la primera vez; los que ya no están se olvidan. `open` es el que está abierto en pantalla.
+    static func seen(_ before: [String: Double], _ now: [VaultSummary], open: String?) -> [String: Double] {
+        Dictionary(now.map { v in (v.id, v.id == open ? v.latestAt ?? 0 : before[v.id] ?? v.latestAt ?? 0) }) { a, _ in a }
+    }
+    static func fresh(_ v: VaultSummary, _ seen: [String: Double]) -> Bool { (v.latestAt ?? 0) > seen[v.id] ?? v.latestAt ?? 0 }
+}

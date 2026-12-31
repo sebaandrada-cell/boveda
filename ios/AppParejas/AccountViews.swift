@@ -24,16 +24,15 @@ struct WelcomeView: View {
     private func go(_ to: Step) { session.error = nil; session.info = nil; step = to }
 
     private var welcome: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Logo(size: 156)
-            Text(s("app_name")).font(.largeTitle.weight(.heavy)).padding(.top, 8).accessibilityAddTraits(.isHeader)
-            Text(s("welcome_tagline")).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.top, 12)
-            Spacer()
+            VaultMark(size: 44)
+            Text(s("app_name")).font(.largeTitle.weight(.medium)).padding(.top, 20).accessibilityAddTraits(.isHeader)
+            Text(s("welcome_tagline")).foregroundStyle(Theme.secondary).padding(.top, 10).padding(.bottom, 36)
             messages
             Button(s("create_with_email")) { go(.register) }.buttonStyle(.main)
-            TextAction(s("have_account")) { go(.login) }.padding(.top, 6)
-            Text(s("adults_only")).font(.caption).foregroundStyle(Theme.secondary)
+            Button(s("have_account")) { go(.login) }.buttonStyle(.wide(.quiet)).padding(.top, 8)
+            Text(s("adults_only")).font(.footnote).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(.top, 6)
         }
         .padding(.horizontal, 24).padding(.vertical, 16).screen()
     }
@@ -106,7 +105,7 @@ struct BirthField: View {
                 DatePicker(s("birth_label"), selection: $draft, in: ...Date(), displayedComponents: .date).datePickerStyle(.wheel).labelsHidden()
                 Button(s("ok")) { date = draft; choosing = false }.buttonStyle(.main)
             }
-            .padding(24).foregroundStyle(Theme.onSurface).presentationDetents([.height(380)]).presentationBackground(Theme.surface)
+            .padding(24).foregroundStyle(Theme.onSurface).presentationDetents([.height(380)]).presentationBackground(Theme.background)
         }
     }
 }
@@ -210,12 +209,11 @@ struct RecoveryCodeView: View {
     @Environment(Session.self) private var session
     var body: some View {
         FormScreen(title: s("recovery_title"), text: s("recovery_body"), logo: true) {
-            Text(code).font(.title3.weight(.bold).monospaced()).multilineTextAlignment(.center).textSelection(.enabled).padding(18)
-                .frame(maxWidth: .infinity).background(Theme.surface, in: .rect(cornerRadius: 18)).padding(.top, 8)
-                .accessibilityIdentifier("codigo")
-        } actions: {
+            Text(code).font(.title3.monospaced()).multilineTextAlignment(.center).lineSpacing(6).textSelection(.enabled)
+                .frame(maxWidth: .infinity).padding(.vertical, 16).padding(.top, 8).accessibilityIdentifier("codigo")
             CopyButton(text: code)
-            Button(s("recovery_written")) { session.recoverySaved() }.buttonStyle(.main).padding(.top, 6)
+        } actions: {
+            Button(s("recovery_written")) { session.recoverySaved() }.buttonStyle(.main)
             TextAction(s("recovery_later"), color: Theme.secondary) { session.snoozeRecovery() }
         }
     }
@@ -227,12 +225,11 @@ struct UnlockView: View {
     @Environment(Session.self) private var session
     @State private var asking = false
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Logo(size: 125)
-            Text(s("unlock_title", s("app_name"))).font(.title.weight(.heavy)).multilineTextAlignment(.center).padding(.top, 8)
-            Text(s("unlock_body")).font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.top, 10)
-            Spacer()
+            VaultMark(size: 44)
+            Text(s("unlock_title", s("app_name"))).font(.title.weight(.medium)).padding(.top, 20)
+            Text(s("unlock_body")).foregroundStyle(Theme.secondary).padding(.top, 10).padding(.bottom, 36)
             Button(s("btn_unlock")) { ask() }.buttonStyle(.main)
         }
         .padding(.horizontal, 24).padding(.vertical, 16).screen()

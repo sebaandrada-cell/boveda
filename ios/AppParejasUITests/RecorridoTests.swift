@@ -21,7 +21,7 @@ final class RecorridoTests: XCTestCase {
 
     private func open(_ language: String) {
         app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "es" ? "es_ES" : "en_GB"]
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "es" ? "es_ES" : "en_GB", "-mirar_al_salir", "YES"]
         app.launch()
     }
     private func shot(_ name: String) {
@@ -77,6 +77,32 @@ final class RecorridoTests: XCTestCase {
         field.tap(); field.typeText("1234\n")
     }
 
+    /// Activar los avisos, recibir uno con la app fuera de la pantalla y ver el grupo marcado hasta abrirlo.
+    private func news() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func group(_ news: Bool) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: news ? "label CONTAINS 'Nosotros' AND label CONTAINS 'Novedades'" : "label CONTAINS 'Nosotros'")).firstMatch
+        }
+        tap("Grupos"); see("Tus grupos")
+        tap("Más opciones"); tap("Avisos"); sleep(1); shot("avisos"); tap("Activar")
+        let allow = system.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Permitir'}")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 20), "no pide permiso para avisar"); shot("permiso para avisar"); allow.tap()
+        sleep(3)
+        XCTAssertFalse(group(true).exists, "marca novedades sin haberlas")
+        XCUIDevice.shared.press(.home); _ = control("novedad")
+        let notice = system.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Hay novedades'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 28), "no llega el aviso"); shot("aviso")
+        for name in ["Lucía", "Nosotros"] { XCTAssertFalse(notice.label.contains(name), "el aviso dice de más: \(notice.label)") }
+        touch(notice)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "el aviso no abre la app")
+        if system.secureTextFields.firstMatch.waitForExistence(timeout: 4) { unlock("bloqueada tras el aviso") }
+        XCTAssertTrue(group(true).waitForExistence(timeout: 20), "la lista no marca el grupo"); shot("lista con novedades")
+        group(false).tap(); _ = button("Hacer foto"); sleep(4)
+        tap("Grupos"); see("Tus grupos"); sleep(2)
+        XCTAssertFalse(group(true).exists, "el grupo sigue marcado tras abrirlo")
+        group(false).tap(); _ = button("Hacer foto")
+    }
+
     func testRecorrido() {
         open("es")
         see("Bóveda"); shot("bienvenida")
@@ -98,6 +124,7 @@ final class RecorridoTests: XCTestCase {
         see("Guarda tu código de recuperación", 30); shot("codigo de recuperacion")
         tap("Recordármelo mañana")
         see("Tus grupos"); shot("grupos vacios")
+        tap("Tengo una invitación"); sleep(1); shot("tengo una invitacion"); tap("Cancelar")
         tap("Nuevo grupo")
         type("Nombre del grupo (pareja, familia, equipo…)", "Nosotros"); tap("Crear grupo")
         see("¿Con quién lo compartes?", 30); shot("grupo de una persona")
@@ -136,6 +163,8 @@ final class RecorridoTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(35); app.activate()
         unlock("bloqueada")
         XCTAssertTrue(button("Mostrar todas las fotos", 20).exists); shot("al volver")
+
+        news()
 
         tap("Más opciones"); sleep(1); shot("menu"); tap("Ajustes")
         see("Integrantes"); shot("ajustes")
