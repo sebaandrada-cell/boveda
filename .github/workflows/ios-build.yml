@@ -77,7 +77,7 @@ jobs:
           cat > /tmp/servidor.sh <<'SH'
           pids=$(lsof -ti tcp:2525,3000-3003 -s tcp:LISTEN); [ -z "$pids" ] || kill $pids; sleep 1   # el backend es un proceso aparte
           nohup node --experimental-sqlite tools/prueba-android/servidor.mjs /tmp/fotos/magenta.jpg /tmp/fotos/cian.jpg > /tmp/servidor.txt 2>&1 &
-          for _ in $(seq 40); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
+          for _ in $(seq 150); do grep -q listo /tmp/servidor.txt && exit 0; sleep 1; done
           cat /tmp/servidor.txt; exit 1
           SH
 

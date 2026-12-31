@@ -119,7 +119,7 @@ struct InfoText: View {
 extension View {
     /// Campo de texto con borde.
     func field() -> some View {
-        padding(.horizontal, 16).frame(minHeight: 54)
+        padding(.horizontal, 16).frame(minHeight: 54).contentShape(.rect)
             .overlay { RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.fieldBorder, lineWidth: 1) }
     }
     /// Pantalla con el fondo de la app.
