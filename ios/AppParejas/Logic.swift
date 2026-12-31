@@ -159,6 +159,17 @@ enum KeyShare {
     }
 }
 
+/// Quién tiene la clave del grupo, para avisar antes de que se pierda y para no esperar a quien ya no puede darla.
+enum KeyHolders {
+    case nobody, onlyMe, others
+    /// `onlyMe` solo si hay alguien más en el grupo.
+    static func of(me: String?, members: [Member]) -> KeyHolders {
+        if members.isEmpty { return .others }
+        if !members.contains(where: \.hasKey) { return .nobody }
+        return members.count > 1 && !members.contains { $0.hasKey && $0.userId != me } ? .onlyMe : .others
+    }
+}
+
 /// La clave pública de cada integrante, tal como este teléfono la vio la primera vez. Si el servidor da después otra distinta
 /// para la misma persona, no se le sella nada (docs/E2EE-SPEC.md).
 enum KeyPins {

@@ -86,18 +86,20 @@ fun StatusStrip(text: String, tone: Color? = null,
 
 /** Pantalla de espera de la clave del grupo (entrar sin que nadie te la haya pasado todavía). */
 @Composable
-fun WaitingForKey(modifier: Modifier = Modifier) {
+fun WaitingForKey(modifier: Modifier = Modifier, lost: Boolean = false) {
     val ctx = LocalContext.current
     val warm = Color(0xFFF2C265)
     val nudge = stringResource(R.string.waiting_key_nudge)
     val chooser = stringResource(R.string.ask_someone_title)
     Column(modifier.fillMaxWidth().padding(horizontal = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        CircularProgressIndicator(Modifier.size(36.dp), color = warm, strokeWidth = 2.dp)
-        Spacer(Modifier.height(18.dp))
-        Text(stringResource(R.string.waiting_key_title), fontSize = 26.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        if (!lost) {
+            CircularProgressIndicator(Modifier.size(36.dp), color = warm, strokeWidth = 2.dp)
+            Spacer(Modifier.height(18.dp))
+        }
+        Text(stringResource(if (lost) R.string.lost_key_title else R.string.waiting_key_title), fontSize = 26.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.waiting_key_body), fontSize = 15.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(stringResource(if (lost) R.string.lost_key_body else R.string.waiting_key_body), fontSize = 15.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         FilledTonalButton(onClick = {
             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -136,6 +138,7 @@ fun InviteSheet(state: AppState) {
                 Text(stringResource(R.string.invite_revoke_hint), color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             } else {
+                if (state.renewingInvite) CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp)
                 state.inviteError?.let { Text(it, color = cs.error, fontSize = 15.sp) }
             }
         }

@@ -19,6 +19,14 @@ class KeyPinsTest {
         assertEquals(listOf("ana"), KeyPins.changed(pins, members, "me"))
     }
 
+    @Test fun saysWhoHoldsTheGroupKey() {
+        assertEquals(KeyHolders.NOBODY, KeyHolders.of("me", listOf(m("me", hasKey = false), m("ana", hasKey = false))))
+        assertEquals(KeyHolders.ONLY_ME, KeyHolders.of("me", listOf(m("me"), m("ana", hasKey = false))))
+        assertEquals(KeyHolders.OTHERS, KeyHolders.of("me", listOf(m("me"), m("ana"))))
+        assertEquals(KeyHolders.OTHERS, KeyHolders.of("me", listOf(m("me"))))      // a solas, salir ya avisa de que se borra
+        assertEquals(KeyHolders.OTHERS, KeyHolders.of("me", emptyList()))          // sin red no se afirma nada
+    }
+
     @Test fun nothingRememberedMeansNothingChanged() {
         assertTrue(KeyPins.changed(emptyMap(), listOf(m("ana"), m("beto")), "me").isEmpty())
     }

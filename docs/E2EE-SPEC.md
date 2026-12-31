@@ -172,7 +172,7 @@ Cada integrante acepta cada foto para sí (`POST /vault/items/:id/confirm`). Has
 
 ## Anular un código de invitación
 
-`DELETE /vaults/:id/invite` (cualquier integrante) borra el código y su blob al momento; el siguiente `GET /vaults/:id/invite` crea otro. No cambia la DEK: quien no llegó a unirse con el código anulado nunca la tuvo.
+`DELETE /vaults/:id/invite` (cualquier integrante) borra el código y su blob al momento; el siguiente `GET /vaults/:id/invite` crea otro. Desde la 0.31.0 la app manda `?rotate=1`: si el código llevaba el blob con la DEK, el grupo queda pendiente de rotarla y la app rota antes de enseñar el código nuevo. Así, lo que se suba después no se abre con lo que llevaba el código anulado. Las fotos anteriores siguen cifradas con la DEK de entonces. Un código que caduca solo no rota la DEK.
 
 ## Por qué el borrado sigue siendo irreversible
 

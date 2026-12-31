@@ -102,6 +102,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     /** Integrantes cuya clave pública no es la que este teléfono recordaba: no se les sella nada. */
     var keyChanged by mutableStateOf<List<String>>(emptyList())
         private set
+    /** Quién tiene la clave del grupo abierto. Ver [KeyHolders]. */
+    var keyHolders by mutableStateOf(KeyHolders.OTHERS)
+        private set
     private var dek: ByteArray? = null                      // current group DEK (E2EE; never persisted)
     private var dekVersion = 0                              // versión de [dek]; cambia cuando alguien sale y se rota
     // DEK de versiones anteriores (para fotos viejas), sacadas de la cadena de claves. Solo en RAM.
@@ -344,7 +347,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
     fun leaveToGroups() { currentVaultId = null; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; vault = null }
-    private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear(); keyChanged = emptyList() }
+    private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear(); keyChanged = emptyList(); keyHolders = KeyHolders.OTHERS }
     var inviteError by mutableStateOf<String?>(null)
     var inviteExpiresAt: Long? = null                       // cuándo caduca el último código pedido
         private set
@@ -360,10 +363,20 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
 
     /** Anula el código de invitación (deja de valer al momento) y enseña uno nuevo. */
+    /** Anulado el código y a la espera del nuevo: la hoja sigue abierta. */
+    var renewingInvite by mutableStateOf(false)
+        private set
     suspend fun revokeInvite() {
+        if (renewingInvite) return
+        renewingInvite = true
+        try { replaceInvite() } finally { renewingInvite = false }
+    }
+    private suspend fun replaceInvite() {
         val vid = currentVaultId ?: return
         if (runCatching { api.revokeInvite(vid) }.isFailure) { inviteError = s(R.string.invite_revoke_failed); return }
         inviteCode = null
+        refresh()   // cambia la clave del grupo antes de pedir el código nuevo: el anterior la llevaba
+        if (currentVaultId != vid) return
         showInviteCode()
         notice = s(R.string.invite_revoked)
     }
@@ -644,7 +657,11 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
                 dekVersion = k.keyVersion
             }
         }
-        if (dek == null) { pendingMembers = emptyList(); keyChanged = emptyList(); return }
+        if (dek == null) {
+            pendingMembers = emptyList(); keyChanged = emptyList()
+            keyHolders = KeyHolders.of(myUserId, runCatching { api.getMembers(vid) }.getOrNull() ?: emptyList())
+            return
+        }
         var members = runCatching { api.getMembers(vid) }.getOrNull() ?: return
         checkPins(members)
         // Tengo la clave en memoria pero el servidor no guarda mi copia (falló al crear el grupo o al entrar): la
@@ -656,6 +673,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         if (v.rekeyNeeded) { rotateKey(); members = runCatching { api.getMembers(vid) }.getOrNull() ?: return; checkPins(members) }
         pendingMembers = KeyShare.recipients(myUserId, members.map { KeyCandidate(it.userId, it.hasKey, it.publicKey != null) })
             .filter { it !in keyChanged }
+        keyHolders = KeyHolders.of(myUserId, members)
     }
 
     /**
@@ -803,7 +821,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         if (photo.authority == "${ctx.packageName}.fileprovider") photo.lastPathSegment?.let { File(cameraDir, it).delete() }
     }
     init {   // los que dejó la app si el sistema la cerró a media subida
-        cameraDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000L }?.forEach { it.delete() }
+        cameraDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 600_000L }?.forEach { it.delete() }
     }
 
     suspend fun confirm(id: String) { runCatching { api.confirm(currentVaultId, id) }; refresh() }

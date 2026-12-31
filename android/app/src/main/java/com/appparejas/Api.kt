@@ -313,7 +313,7 @@ class Api(
     /** Anula el código de invitación del grupo (el siguiente que se pida será otro). */
     suspend fun revokeInvite(vid: String) {
         withRefresh {
-            val c = open("/vaults/$vid/invite", "DELETE")
+            val c = open("/vaults/$vid/invite?rotate=1", "DELETE")
             val code = c.responseCode
             if (code !in 200..299) throw HttpError(code, String(readBody(c)))
         }

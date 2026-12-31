@@ -67,5 +67,17 @@ try{
   t("y no quedó dentro", (await api("GET","/vaults",c.tok)).data.vaults.length===0);
   r=await api("POST","/pair/accept",c.tok,{code:code2,proof:proof.toString("base64")});
   t("con la prueba correcta entra (la segunda subida no la cambió)", r.status===200 && r.data.vaultId===g2.vaultId);
+
+  // Anular un código que llevaba la clave deja el grupo pendiente de cambiarla, solo si la app lo pide.
+  const rekey=async()=>(await api("GET","/vault/key?vaultId="+g2.vaultId,a.tok)).data.rekeyNeeded;
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite",a.tok);
+  t("sin pedirlo (apps anteriores) no queda pendiente", r.data.revoked===1 && r.data.rekeyNeeded===false && await rekey()===false);
+  await api("GET","/vaults/"+g2.vaultId+"/invite",a.tok);
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite?rotate=1",a.tok);
+  t("un código sin clave tampoco la cambia", r.data.revoked===1 && r.data.rekeyNeeded===false && await rekey()===false);
+  const code3=(await api("GET","/vaults/"+g2.vaultId+"/invite",a.tok)).data.inviteCode;
+  await api("POST","/vaults/"+g2.vaultId+"/invite/key",a.tok,{code:code3,wrappedKey:"blob",joinHash});
+  r=await api("DELETE","/vaults/"+g2.vaultId+"/invite?rotate=1",a.tok);
+  t("un código con clave deja el cambio pendiente", r.data.rekeyNeeded===true && await rekey()===true);
   console.log(`\nINVITEKEY OK (${ok})`);
 }catch(e){console.error("FALLO:",e.stack||e.message);process.exitCode=1;}finally{srv.close();fs.rmSync(tmp,{recursive:true,force:true});}

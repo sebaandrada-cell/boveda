@@ -11,6 +11,9 @@ La clave de cada integrante queda fijada.
 - No se sella para una clave pública mal formada o de orden bajo.
 - Para entrar a un grupo hay que tener el código completo: la app manda una prueba que sale del secreto del código, y el servidor la comprueba sin conocer el secreto. Los códigos creados con una versión anterior siguen valiendo como hasta ahora.
 - Servidor, por desplegar antes que la app: `joinHash` en `POST /vaults/:id/invite/key` y `proof` en `POST /pair/accept`. Quien tenga una versión anterior no puede entrar con un código creado desde la 0.31.0 hasta que actualice.
+- Anular una invitación cambia también la clave del grupo.
+- Si solo una persona tiene la clave del grupo, la app se lo avisa antes de salir. Si ya no la tiene nadie, lo dice en lugar de dejar a la gente esperando.
+- Android: una foto de cámara que quedó a medias se borra del almacenamiento temporal a los 10 minutos, no a la hora.
 - Servidor (ya desplegado): la clave pública de una cuenta se fija la primera vez, y un código de 6 dígitos deja de valer al quinto fallo.
 - `docs/E2EE-SPEC.md`: apartado «A qué clave pública se sella». El formato de lo cifrado no cambia; Android, iPhone y las versiones anteriores siguen entendiéndose.
 

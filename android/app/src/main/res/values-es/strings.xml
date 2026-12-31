@@ -181,6 +181,9 @@
     <string name="waiting_key_body">Alguien que ya está en el grupo tiene que abrir Bóveda y darte acceso.</string>
     <string name="waiting_key_nudge">Entré a nuestro grupo de Bóveda pero estoy esperando la clave. Abre la app y dame acceso, por favor.</string>
     <string name="key_request">%1$s espera la clave del grupo. Dale acceso solo si sabes quién es.</string>
+    <string name="lost_key_title">Nadie tiene la clave del grupo</string>
+    <string name="lost_key_body">El servidor no guarda copia de la clave para nadie de este grupo. Si alguien podía ver las fotos, pídele que abra Bóveda. Si no, no se pueden recuperar: sal del grupo y crea otro.</string>
+    <string name="leave_only_key">Solo tú tienes la clave del grupo. Si sales sin dar acceso a nadie, nadie podrá abrir las fotos.</string>
     <string name="key_grant">Dar acceso</string>
     <string name="key_grant_failed">No se pudo dar acceso. Inténtalo otra vez.</string>
     <string name="key_changed">La clave de %1$s no es la que este teléfono conocía, y Bóveda no le dará la clave del grupo. Si no sabes por qué, saca a esa persona del grupo.</string>

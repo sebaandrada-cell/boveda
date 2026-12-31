@@ -182,6 +182,9 @@
     <string name="waiting_key_body">Someone already in the group needs to open Our Vault and give you access.</string>
     <string name="waiting_key_nudge">I joined our group on Our Vault but I\'m waiting for the key. Please open the app and give me access.</string>
     <string name="key_request">%1$s is waiting for the group key. Only give access if you know who it is.</string>
+    <string name="lost_key_title">Nobody has the group key</string>
+    <string name="lost_key_body">The server has no copy of this group\'s key for anyone here. If someone could see the photos, ask them to open Bóveda. If not, the photos can\'t be recovered: leave this group and create a new one.</string>
+    <string name="leave_only_key">You\'re the only one with the group key. If you leave before giving access to someone, nobody will be able to open the photos.</string>
     <string name="key_grant">Give access</string>
     <string name="key_grant_failed">Couldn\'t give access. Try again.</string>
     <string name="key_changed">%1$s\'s key is not the one this phone knew, so Bóveda won\'t give them the group key. If you don\'t know why, remove them from the group.</string>

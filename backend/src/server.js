@@ -81,7 +81,7 @@ app.use((req, res, next) => {
   }
   next();
 });
-// Express 4 no captura las promesas rechazadas de los handlers async: este envoltorio las pasa al
+// Pasa las promesas rechazadas de los handlers async (Express 5 ya lo hace; esto no depende de ello) al
 // manejador de errores del final en lugar de dejar que tiren el proceso.
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -860,11 +860,21 @@ app.post("/pair/accept", auth, pairPerUser, (req, res) => {
 
 // Anular el código de invitación antes de que caduque. Cualquier integrante puede (cualquiera puede verlo
 // y compartirlo). Con él se va el blob con la clave; el próximo GET /vaults/:id/invite crea un código nuevo.
+// Con ?rotate=1 (apps desde la 0.31.0), si el código llevaba la clave, el grupo queda pendiente de cambiarla. Las
+// anteriores no lo piden: enseñan el código nuevo antes de rotar, y la rotación lo anularía.
 app.delete("/vaults/:id/invite", auth, (req, res) => {
   const v = vaultsOf(req.user.id).find(x => x.id === req.params.id);
   if (!v) return res.status(404).json({ error: "no_vault" });
-  const r = db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);
-  res.json({ ok: true, revoked: Number(r.changes) });
+  const rekey = req.query.rotate === "1" && v.status === "active" &&
+    !!db.prepare("SELECT 1 FROM invites WHERE vault_id = ? AND wrapped_key IS NOT NULL").get(v.id);
+  db.exec("BEGIN");
+  let r;
+  try {
+    r = db.prepare("DELETE FROM invites WHERE vault_id = ?").run(v.id);
+    if (rekey) db.prepare("UPDATE vaults SET rekey_needed = 1 WHERE id = ?").run(v.id);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  res.json({ ok: true, revoked: Number(r.changes), rekeyNeeded: rekey || !!v.rekey_needed });
 });
 
 // Sacar a otro integrante. Sus fotos se borran para todos. El grupo queda pendiente de rotar la clave (ver dropMember).

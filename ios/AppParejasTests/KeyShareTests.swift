@@ -31,6 +31,15 @@ final class KeyShareTests: XCTestCase {
         XCTAssertEqual(KeyPins.changed([:], members: members, me: "yo"), [])
     }
 
+    func testQuienTieneLaClave() {
+        func m(_ id: String, _ has: Bool) -> Member { Member(userId: id, publicKey: "PUB", hasKey: has) }
+        XCTAssertEqual(KeyHolders.of(me: "yo", members: [m("yo", false), m("ana", false)]), .nobody)
+        XCTAssertEqual(KeyHolders.of(me: "yo", members: [m("yo", true), m("ana", false)]), .onlyMe)
+        XCTAssertEqual(KeyHolders.of(me: "yo", members: [m("yo", true), m("ana", true)]), .others)
+        XCTAssertEqual(KeyHolders.of(me: "yo", members: [m("yo", true)]), .others)
+        XCTAssertEqual(KeyHolders.of(me: "yo", members: []), .others)
+    }
+
     func testNuncaMeListaAMiMismo() {
         let members = [Member(userId: "yo", publicKey: "PUB_YO", hasKey: false)]
         XCTAssertEqual(KeyShare.pending(me: "yo", members: members), [])

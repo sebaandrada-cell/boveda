@@ -100,7 +100,7 @@ object Crypto {
     // --- Recuperación (clave privada envuelta con la frase) ---
     private val RECOVERY_SALT = "AppParejas-recovery-v1".toByteArray()
 
-    /** 16 bytes; en producción se muestran como 12 palabras BIP39 (ver E2EE-SPEC.md). */
+    /** 16 bytes; se enseñan en base32 de Crockford (ver [RecoveryText] y E2EE-SPEC.md). */
     fun newRecoverySecret(): ByteArray = ByteArray(16).also { rng.nextBytes(it) }
 
     private fun recoveryKey(secret: ByteArray) = hkdf(secret, RECOVERY_SALT, ByteArray(0), 32)

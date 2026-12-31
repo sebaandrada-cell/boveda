@@ -61,6 +61,9 @@ final class Session {
     private(set) var pendingMembers: [String] = []
     /// Integrantes cuya clave pública no es la que este teléfono recordaba: no se les sella nada.
     private(set) var keyChanged: [String] = []
+    private(set) var keyHolders = KeyHolders.others
+    /// Anulado el código y a la espera del nuevo: la hoja sigue abierta.
+    private(set) var renewingInvite = false
     var blocked: [MemberName]?                // lista abierta de personas bloqueadas (nil = cerrada)
     var joinCode = ""
     private(set) var joining = false
@@ -439,9 +442,11 @@ final class Session {
             if let w = mine.wrappedDek, let dek = try? E2EE.open(sealedB64: w) { key = GroupKey(dek: dek, version: mine.keyVersion ?? 0) }
         }
         waitingForKey = key == nil
-        guard let key else { pendingMembers = []; keyChanged = []; return }
+        if key == nil { pendingMembers = []; keyChanged = [] }
         var all: MembersResponse = try await get(inVault("/vault/members", vid))
         guard v == visit else { return }
+        keyHolders = KeyHolders.of(me: myUserId, members: all.members)
+        guard let key else { return }
         _ = checkPins(all.members)
         // Tengo la clave pero el servidor no guarda mi copia (falló al crear el grupo o al entrar): sin ella, al cerrar el
         // grupo perdería sus fotos.
@@ -458,8 +463,9 @@ final class Session {
             _ = checkPins(all.members)
         }
         pendingMembers = KeyShare.pending(me: myUserId, members: all.members).filter { !keyChanged.contains($0) }
+        keyHolders = KeyHolders.of(me: myUserId, members: all.members)
     }
-    private func forgetKeys() { key = nil; olderKeys = [:]; keyChanged = [] }
+    private func forgetKeys() { key = nil; olderKeys = [:]; keyChanged = []; keyHolders = .others }
 
     /// Compara las claves públicas que da el servidor con las que este teléfono recordaba, y recuerda las nuevas. Devuelve a
     /// quién le ha cambiado; a esas personas no se les sella nada. Si lo recordado no se puede leer, no se sella a nadie.
@@ -620,8 +626,11 @@ final class Session {
 
     /// Anula el código (deja de valer al momento) y enseña uno nuevo.
     func revokeInvite() async {
-        guard let vid = currentVaultId else { return }
-        do { try await delete("/vaults/\(vid)/invite") } catch { inviteError = s("invite_revoke_failed"); return }
+        guard let vid = currentVaultId, !renewingInvite else { return }
+        renewingInvite = true; defer { renewingInvite = false }
+        do { try await delete("/vaults/\(vid)/invite?rotate=1") } catch { inviteError = s("invite_revoke_failed"); return }
+        inviteCode = nil
+        await refresh()                      // cambia la clave del grupo antes de pedir el código nuevo: el anterior la llevaba
         guard vid == currentVaultId else { return }
         inviteCode = await fetchInviteCode()
         notice = s("invite_revoked")
