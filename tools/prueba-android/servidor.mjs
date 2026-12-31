@@ -161,6 +161,17 @@ const acciones = {
     }
     return { fotos: fotos.length };
   },
+  // La lista de grupos de las capturas: nombres en el idioma que toca, más gente en dos de ellos y novedades en el segundo.
+  async presenta({ nombres }) {
+    const grupos = db.prepare("SELECT id FROM vaults ORDER BY created_at").all().map(v => v.id), gente = [2, 4, 5];
+    db.prepare("UPDATE vault_events SET created_at = created_at - 5 * 86400000").run();
+    for (const [i, nombre] of nombres.split("|").entries()) {
+      db.prepare("UPDATE vaults SET name = ? WHERE id = ?").run(nombre, grupos[i]);
+      for (let n = 2; n < gente[i]; n++) db.prepare("INSERT OR IGNORE INTO vault_members (vault_id, user_id) VALUES (?, ?)").run(grupos[i], "ejemplo-" + n);
+    }
+    db.prepare("INSERT INTO vault_events (vault_id, kind, actor, target, created_at) VALUES (?, 'joined', 'ejemplo-2', 'ejemplo-2', ?)").run(grupos[1], Date.now());
+    return { grupos: grupos.length };
+  },
   async peticiones() { return { lista: peticiones }; },
 };
 http.createServer(async (q, r) => {
