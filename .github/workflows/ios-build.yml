@@ -16,17 +16,22 @@ on:
       - "android/app/src/main/res/values*/strings.xml"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
+    inputs:
+      maquina:
+        description: "macos-26-intel, si no hay Macs arm64 libres: compila, pero el recorrido puede caducar"
+        type: choice
+        options: [macos-26, macos-26-intel]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.maquina || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-26   # arm64: en los Intel el simulador va tan lento que las peticiones caducan
+    runs-on: ${{ inputs.maquina || 'macos-26' }}   # arm64: en los Intel el simulador va tan lento que las peticiones caducan
     timeout-minutes: 75
     defaults:
       run:
