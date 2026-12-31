@@ -24,6 +24,9 @@ targets:
         NSCameraUsageDescription: To take photos inside the app. They are encrypted and go straight to your group.
         NSFaceIDUsageDescription: To unlock Our Vault with Face ID when you open the app.
         UILaunchScreen: {}
+        # Mirar de vez en cuando si hay novedades (News.swift). No necesita cuenta de pago; los avisos por Apple, sí.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.appparejas.app.news]
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # HTTP solo en la red local, para probar con el servidor del Mac. Fuera de ella, siempre HTTPS.
@@ -32,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appparejas.app
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "3"
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"   # iPhone
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

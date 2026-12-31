@@ -6,7 +6,7 @@
 	<false/>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- UserDefaults: términos aceptados, tiempo para deshacer y aplazar el código. Solo lo lee la propia app. -->
+		<!-- UserDefaults: términos aceptados, tiempo para deshacer, aplazar el código y avisos. Solo lo lee la propia app. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>

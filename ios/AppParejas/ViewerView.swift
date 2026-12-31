@@ -34,9 +34,9 @@ struct ViewerView: View {
             .scrollTargetBehavior(.paging).scrollPosition(id: $current).scrollIndicators(.hidden).scrollDisabled(zoomed).ignoresSafeArea()
             if let item {
                 VStack(spacing: 0) {
-                    bar(item)
+                    bar(item, photos)
                     Spacer()
-                    caption(item, photos)
+                    caption(item)
                 }
             }
         }
@@ -66,25 +66,34 @@ struct ViewerView: View {
         } else { FullPhoto(item: item) { zoomed = $0 } }
     }
 
-    private func bar(_ item: Item) -> some View {
-        HStack(spacing: 4) {
-            TextAction(s("close"), color: .white) { dismiss() }
+    private func bar(_ item: Item, _ photos: [Item]) -> some View {
+        HStack {
+            Button { dismiss() } label: { Image(systemName: "xmark").font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityLabel(s("close"))
             Spacer()
-            if item.uploader != session.myUserId { TextAction(s("report"), color: .white) { reporting = item } }
-            TextAction(s("viewer_delete"), color: Theme.error) { Task { await session.deleteItem(item.id) }; dismiss() }
+            if photos.count > 1 { Text(s("viewer_position", (photos.firstIndex(of: item) ?? 0) + 1, photos.count)).font(.subheadline).foregroundStyle(soft) }
         }
-        .padding(.horizontal, 8).background(Color.black.opacity(0.7).ignoresSafeArea(edges: .top))
+        .padding(.leading, 8).padding(.trailing, 20).background(Color.black.opacity(0.7).ignoresSafeArea(edges: .top))
     }
 
-    private func caption(_ item: Item, _ photos: [Item]) -> some View {
+    /// De quién es y cuándo llegó; debajo, al alcance del pulgar, denunciar y borrar.
+    private func caption(_ item: Item) -> some View {
         let at = item.date.map { dayLabel($0, today: Date()) + ", " + timeLabel($0) }
-        let position = photos.count > 1 ? s("viewer_position", (photos.firstIndex(of: item) ?? 0) + 1, photos.count) : nil
-        let small = [position, covered(item) || captured ? nil : s("viewer_hint")].compactMap { $0 }.joined(separator: " ")
-        return VStack(spacing: 2) {
-            Text([session.uploader(item.uploader), at].compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
-            if !small.isEmpty { Text(small).font(.caption).foregroundStyle(Color(hex: 0xCCCCCC)) }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text([session.uploader(item.uploader), at].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
+            if !covered(item), !captured { Text(s("viewer_hint")).font(.footnote).foregroundStyle(soft).padding(.top, 2) }
+            Hairline(color: Color(hex: 0x3A3F42)).padding(.top, 10)
+            HStack {
+                if item.uploader != session.myUserId { action(s("report"), soft) { reporting = item } }
+                Spacer()
+                action(s("viewer_delete"), Theme.error) { Task { await session.deleteItem(item.id) }; dismiss() }
+            }
         }
-        .multilineTextAlignment(.center).padding(12).frame(maxWidth: .infinity).background(Color.black.opacity(0.6).ignoresSafeArea(edges: .bottom))
+        .padding(.horizontal, 20).padding(.top, 12).background(Color.black.opacity(0.7).ignoresSafeArea(edges: .bottom))
+    }
+    private var soft: Color { Color(hex: 0xCCCCCC) }
+    private func action(_ title: String, _ color: Color, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Text(title).foregroundStyle(color).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain)
     }
 }
 

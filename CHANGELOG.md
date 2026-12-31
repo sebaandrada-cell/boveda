@@ -4,6 +4,13 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## iOS 0.3.0, sin publicar (31/12/2026)
+Los avisos y el estilo de Android 0.28.0 y 0.29.0, en iPhone. No cambia el servidor ni el cifrado.
+- Mismo estilo: sin cajas, líneas finas y un solo botón relleno por pantalla. «Tengo una invitación» y «Nuevo grupo» enseñan su campo al tocarlos.
+- Avisos opcionales, apagados de entrada (menú > «Avisos»). Dicen «Hay novedades» y nada más. La lista marca los grupos con algo nuevo.
+- No pasan por Apple: el iPhone pregunta al servidor cuando él decide, así que pueden tardar horas.
+- Sin probar en un iPhone de verdad: cada cuánto mira y si llega el aviso con la app cerrada.
+
 ## 0.30.0 (versionCode 40)
 Recuperar la sesión al cambiar de móvil. Google Play lo exige desde abril de 2027.
 - Al configurar un móvil Android nuevo con los datos del anterior, Bóveda se abre con la sesión iniciada, sin escribir la contraseña. Para ver las fotos se sigue pidiendo el código de recuperación.

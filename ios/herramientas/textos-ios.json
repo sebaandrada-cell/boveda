@@ -11,7 +11,8 @@
     "viewer_captured": {"es": "Mientras se graba o se comparte la pantalla, las fotos no se enseñan.", "en": "Photos are not shown while the screen is being recorded or shared."},
     "login_google_hint": {"es": "¿Creaste la cuenta con Google? Escribe ese correo, toca «Olvidé mi contraseña» y elige una para entrar aquí.", "en": "Did you create your account with Google? Enter that email, tap “Forgot my password” and choose one to sign in here."},
     "birth_choose": {"es": "Elegir fecha", "en": "Choose date"},
-    "viewer_position": {"es": "%1$ld de %2$ld.", "en": "%1$ld of %2$ld."},
+    "news_text": {"es": "Recibe un aviso cuando alguien suba una foto o entre en un grupo. Solo dice «Hay novedades»: ni quién, ni qué, ni en qué grupo.\n\nEl iPhone lo mira cuando él decide, sin pasar por el servicio de avisos de Apple: puede tardar horas. No mira nada en modo de bajo consumo, con la actualización en segundo plano desactivada o si cierras la app desde el selector de apps.", "en": "Get an alert when someone uploads a photo or joins a group. It only says “Something new”: not who, what or in which group.\n\nYour iPhone decides when to check, without going through Apple’s notification service, so it can take hours. It doesn’t check in Low Power Mode, with Background App Refresh turned off, or if you close the app from the app switcher."},
+    "news_blocked": {"es": "El iPhone tiene bloqueados los avisos de esta app. Permite las notificaciones en sus ajustes y después activa los avisos aquí.", "en": "Your iPhone is blocking alerts from this app. Allow notifications in its settings, then turn alerts on here."},
     "event_removed_you": {"es": "Sacaste a %1$@ del grupo.", "en": "You removed %1$@ from the group."}
   }
 }

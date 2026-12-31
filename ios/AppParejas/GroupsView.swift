@@ -1,5 +1,5 @@
-// GroupsView.swift — Lista de grupos. Entrar con un código y crear un grupo quedan fijos abajo, al alcance del pulgar; lo de
-// la cuenta está en el menú de arriba, lejos del botón principal.
+// GroupsView.swift — Lista de grupos. Entrar con un código y crear un grupo quedan fijos abajo, al alcance del pulgar, y cada
+// uno enseña su campo al tocarlo; lo de la cuenta está en el menú de arriba, lejos del botón principal.
 
 import SwiftUI
 
@@ -7,46 +7,46 @@ struct GroupsView: View {
     @Environment(Session.self) private var session
     @State private var newName = ""
     @State private var creating = false
+    @State private var joinOpen = false
     @State private var confirmingDelete = false
     @State private var confirmingCode = false
+    @State private var showingNews = false
+    @State private var newsBlocked = false       // el iPhone no deja avisar a esta app
+    @FocusState private var typing: Bool
+    private var joining: Bool { joinOpen || !session.joinCode.isEmpty }
 
     var body: some View {
         @Bindable var session = session
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Logo(size: 34)
-                Text(s("app_name")).font(.headline.weight(.heavy))
+            HStack {
+                Text(s("groups_title")).font(.title.weight(.medium)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                AccountMenu(confirmingCode: $confirmingCode, confirmingDelete: $confirmingDelete)
-            }
+                AccountMenu(confirmingCode: $confirmingCode, confirmingDelete: $confirmingDelete) {
+                    newsBlocked = session.newsOn ? await NewsAlerts.denied() : false
+                    showingNews = true
+                }.padding(.trailing, -12)
+            }.padding(.top, 12).padding(.bottom, 4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if session.recoveryCode != nil {
-                        StatusStrip(text: s("recovery_pending"), container: Theme.primaryContainer, content: Theme.onPrimaryContainer,
-                                    action: s("recovery_pending_show")) { session.showRecoveryCode() }
-                            .padding(.horizontal, -16).padding(.bottom, 8)
+                        StatusStrip(text: s("recovery_pending"), tone: Theme.primary, action: s("recovery_pending_show"), inset: 0) { session.showRecoveryCode() }
                     }
-                    Text(s("groups_title")).font(.largeTitle.weight(.heavy)).accessibilityAddTraits(.isHeader)
-                    Text(s("groups_subtitle")).font(.subheadline).foregroundStyle(Theme.secondary).padding(.top, 6).padding(.bottom, 16)
-                    if session.vaults.isEmpty { Text(s("groups_empty")).font(.subheadline).foregroundStyle(Theme.secondary) }
+                    if session.vaults.isEmpty { Text(s("groups_empty")).padding(.top, 10).padding(.bottom, 18) }
                     ForEach(session.vaults) { v in
-                        Button { Task { await session.openGroup(v.id) } } label: { GroupCard(vault: v) }.buttonStyle(.plain).padding(.vertical, 6)
+                        Hairline()
+                        Button { Task { await session.openGroup(v.id) } } label: { GroupRow(vault: v, news: News.fresh(v, session.newsSeen)) }.buttonStyle(.plain)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                    Hairline()
+                    Text(s("groups_subtitle")).font(.footnote).foregroundStyle(Theme.secondary).padding(.vertical, 14)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
             }
             .scrollDismissesKeyboard(.interactively)
             if let e = session.error { ErrorText(e) }
-            joinRow
-            if creating {
-                TextField(s("group_name_label"), text: $newName).submitLabel(.done).field().padding(.top, 12)
-                AsyncButton(s("create_group")) { await session.createGroup(newName.trimmingCharacters(in: .whitespaces)) }
-                    .disabled(newName.allSatisfy(\.isWhitespace)).padding(.top, 8)
-            } else {
-                Button(s("new_group")) { creating = true }.buttonStyle(.main).padding(.top, 12)
-            }
+            actions
         }
-        .padding(.horizontal, 20).padding(.bottom, 12).screen()
-        .task { while !Task.isCancelled { await session.refresh(); try? await Task.sleep(for: .seconds(5)) } }
+        .padding(.horizontal, 24).padding(.bottom, 12).screen()
+        .task { await session.keepFresh(every: .seconds(5)) }
+        .alert(s("news_title"), isPresented: $showingNews) { newsButtons } message: { Text(s(newsBlocked ? "news_blocked" : "news_text")) }
         .sheet(isPresented: Binding { session.blocked != nil } set: { if !$0 { session.blocked = nil } }) { BlockedSheet() }
         .alert(s("recovery_new"), isPresented: $confirmingCode) {
             Button(s("continue_btn")) { Task { await session.renewRecoveryCode() } }
@@ -58,19 +58,45 @@ struct GroupsView: View {
         } message: { Text(s("delete_text")) }
     }
 
-    /// Sirve el código, el enlace o el mensaje entero que mandó quien invita.
-    private var joinRow: some View {
+    @ViewBuilder private var actions: some View {
         @Bindable var session = session
-        return HStack(spacing: 10) {
-            TextField(s("invite_code"), text: $session.joinCode).textInputAutocapitalization(.characters).autocorrectionDisabled().field()
+        if creating {
+            TextField(s("group_name_label"), text: $newName).submitLabel(.done).focused($typing).field().padding(.top, 8)
+            AsyncButton(s("create_group")) { await session.createGroup(newName.trimmingCharacters(in: .whitespaces)) }
+                .disabled(newName.allSatisfy(\.isWhitespace)).padding(.top, 10)
+            cancel
+        } else if joining {
+            // Sirve el código, el enlace o el mensaje entero que mandó quien invita.
+            TextField(s("invite_code"), text: $session.joinCode).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                .submitLabel(.done).focused($typing).field().padding(.top, 8)
                 .onChange(of: session.joinCode) { _, v in
                     if let code = InviteKey.find(v), code != v { session.joinCode = code }
                 }
-            Button { Task { await session.join() } } label: {
-                Text(s("join")).opacity(session.joining ? 0 : 1).overlay { if session.joining { ProgressView() } }.fixedSize()
+            AsyncButton(s("join")) { await session.join() }.disabled(session.joinCode.allSatisfy(\.isWhitespace)).padding(.top, 10)
+            cancel
+        } else {
+            Button(s("have_invite")) { joinOpen = true; typing = true }.buttonStyle(.wide(.quiet))
+            Button(s("new_group")) { creating = true; typing = true }.buttonStyle(.main).padding(.top, 8)
+        }
+    }
+    private var cancel: some View {
+        Button(s("cancel")) { creating = false; joinOpen = false; newName = ""; session.joinCode = ""; session.error = nil }.buttonStyle(.wide(.quiet))
+    }
+
+    // MARK: Avisos
+    @ViewBuilder private var newsButtons: some View {
+        if newsBlocked {
+            Button(s("news_settings")) { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
+        }
+        if session.newsOn { Button(s("news_off")) { Task { await session.disableNews() } } }
+        else if !newsBlocked {
+            Button(s("news_on")) {
+                Task {
+                    if await NewsAlerts.askPermission() { await session.enableNews() } else { newsBlocked = true; showingNews = true }
+                }
             }
-            .buttonStyle(.wide(.tonal)).fixedSize().disabled(session.joining || session.joinCode.allSatisfy(\.isWhitespace))
-        }.padding(.top, 8)
+        }
+        Button(s("cancel"), role: .cancel) {}
     }
 }
 
@@ -78,10 +104,12 @@ struct GroupsView: View {
 private struct AccountMenu: View {
     @Binding var confirmingCode: Bool
     @Binding var confirmingDelete: Bool
+    let showNews: () async -> Void
     @Environment(Session.self) private var session
     @Environment(\.openURL) private var openURL
     var body: some View {
         Menu {
+            Button(s("news_title")) { Task { await showNews() } }
             Button(s("recovery_new")) { confirmingCode = true }
             Button(s("blocked_title")) { Task { await session.showBlocked() } }
             Button(s("terms_title")) { openURL(Pages.terms) }
@@ -95,24 +123,22 @@ private struct AccountMenu: View {
 }
 
 struct MenuDots: View {
-    var body: some View { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Theme.onSurface).frame(width: 44, height: 44).contentShape(.rect) }
+    var body: some View { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Theme.secondary).frame(width: 44, height: 44).contentShape(.rect) }
 }
 
-private struct GroupCard: View {
+private struct GroupRow: View {
     let vault: VaultSummary
-    private var name: String { vault.name ?? s("group_default_name") }
+    let news: Bool
     var body: some View {
-        HStack(spacing: 14) {
-            Text(name.trimmingCharacters(in: .whitespaces).prefix(1).uppercased()).font(.title3.weight(.heavy))
-                .frame(width: 48, height: 48).background(Theme.surfaceVariant, in: .rect(cornerRadius: 14)).accessibilityHidden(true)
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.headline)
-                Text(s("group_members", vault.memberCount, vault.maxMembers)).font(.footnote).foregroundStyle(Theme.secondary)
+                Text(vault.name ?? s("group_default_name"))
+                Text(s("group_members", vault.memberCount, vault.maxMembers)).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            if news { Text(s("group_news")).font(.subheadline).foregroundStyle(Theme.primary) }
         }
-        .padding(16).background(Theme.surface, in: .rect(cornerRadius: 24)).contentShape(.rect(cornerRadius: 24))
+        .padding(.vertical, 12).frame(minHeight: 72).contentShape(.rect)
     }
 }
 
@@ -121,7 +147,7 @@ private struct BlockedSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(s("blocked_title")).font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+                Text(s("blocked_title")).font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
                 let people = session.blocked ?? []
                 Text(s(people.isEmpty ? "blocked_empty" : "blocked_text")).font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(people) { p in
@@ -131,9 +157,9 @@ private struct BlockedSheet: View {
                         TextAction(s("unblock")) { Task { await session.unblock(p.userId) } }
                     }
                 }
-                Button(s("close")) { session.blocked = nil }.buttonStyle(.wide(.tonal)).padding(.top, 8)
+                Button(s("close")) { session.blocked = nil }.buttonStyle(.wide(.quiet)).padding(.top, 8)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
         }
-        .foregroundStyle(Theme.onSurface).presentationDetents([.medium, .large]).presentationBackground(Theme.surface)
+        .foregroundStyle(Theme.onSurface).presentationDetents([.medium, .large]).presentationBackground(Theme.background)
     }
 }

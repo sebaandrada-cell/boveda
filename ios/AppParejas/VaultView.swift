@@ -40,7 +40,7 @@ struct VaultView: View {
             actions
         }
         .screen()
-        .task { while !Task.isCancelled { await session.refresh(); try? await Task.sleep(for: .seconds(3)) } }
+        .task { await session.keepFresh(every: .seconds(3)) }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -75,10 +75,10 @@ struct VaultView: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            Button { session.closeGroup() } label: { Image(systemName: "chevron.left").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect) }
+            Button { session.closeGroup() } label: { Image(systemName: "chevron.left").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(.rect) }
                 .buttonStyle(.plain).accessibilityLabel(s("groups_back"))
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.vault?.name ?? s("group_default_name")).font(.title3.weight(.heavy)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text(session.vault?.name ?? s("group_default_name")).font(.title3.weight(.medium)).lineLimit(1).accessibilityAddTraits(.isHeader)
                 let who = solo ? s("solo_subtitle") : Names.header(session.members, me: session.myUserId, you: s("member_you")) { s("member_n", $0) }
                 if !who.isEmpty { Text(who).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
@@ -101,18 +101,18 @@ struct VaultView: View {
         switch pickStatus(screenshot: !session.alerts.isEmpty, deleting: deleting.count, notice: session.notice, needsName: needsName) {
         case .deleting:
             StatusStrip(text: plural("status_deleting", deleting.count, secondsLeft(until: deleting.compactMap(\.deleteAt).min() ?? 0, now: now)),
-                        container: Theme.errorContainer, content: Theme.error, action: s("undo")) { Task { await session.undoDeletes() } }
-        case .screenshot: StatusStrip(text: s("status_screenshot"), container: Theme.warmContainer, content: Theme.warm)
-        case .notice: StatusStrip(text: session.notice ?? "", container: Theme.primaryContainer, content: Theme.onPrimaryContainer)
+                        tone: Theme.error, action: s("undo")) { Task { await session.undoDeletes() } }
+        case .screenshot: StatusStrip(text: s("status_screenshot"), tone: Theme.warm)
+        case .notice: StatusStrip(text: session.notice ?? "", tone: Theme.primary)
         case .nameHint: StatusStrip(text: s("status_name_hint"), action: s("add")) { showingSettings = true }
         case .none: EmptyView()
         }
         if let e = session.error { ErrorText(e).padding(.horizontal, 16) }
         if let up = session.sending {
             if up.running, up.total > 1 || up.group != session.currentVaultId {
-                StatusStrip(text: s("upload_progress", up.position, up.total), action: up.left.count > 1 ? s("cancel") : nil) { session.cancelUploads() }
+                StatusStrip(text: s("upload_progress", up.position, up.total), tone: Theme.primary, action: up.left.count > 1 ? s("cancel") : nil) { session.cancelUploads() }
             } else if let why = up.stopped, up.group == session.currentVaultId {
-                StatusStrip(text: plural("upload_left", up.left.count) + " " + why.text, container: Theme.errorContainer, content: Theme.error,
+                StatusStrip(text: plural("upload_left", up.left.count) + " " + why.text, tone: Theme.error,
                             action: s("upload_retry")) { session.retryUploads() }
             }
         }
@@ -120,8 +120,7 @@ struct VaultView: View {
         if let e = GroupEvents.latest(session.events, now: now, me: session.myUserId) { StatusStrip(text: text(e)) }
         // Quien entró y espera la clave: se aprueba a mano, nunca se le da sola.
         ForEach(session.pendingMembers, id: \.self) { id in
-            StatusStrip(text: s("key_request", session.nameOf(id)), container: Theme.primaryContainer, content: Theme.onPrimaryContainer,
-                        action: s("key_grant")) { Task { await session.grantKey(id) } }
+            StatusStrip(text: s("key_request", session.nameOf(id)), tone: Theme.primary, action: s("key_grant")) { Task { await session.grantKey(id) } }
         }
     }
     private func text(_ e: GroupEvent) -> String {
@@ -148,7 +147,7 @@ struct VaultView: View {
                         Text(s(solo ? "solo_empty" : "vault_empty")).font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
                             .padding(.horizontal, 16).padding(.vertical, solo ? 24 : 80)
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
                         ForEach(days) { day in
                             Section {
                                 ForEach(day.items) { item in
@@ -156,13 +155,13 @@ struct VaultView: View {
                                 }
                             } header: {
                                 if let date = day.date {
-                                    Text(dayLabel(date, today: now)).font(.footnote.weight(.bold)).foregroundStyle(Theme.secondary)
-                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                                    Text(dayLabel(date, today: now)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                                 }
                             }
                         }
                     }
-                }.padding(16)
+                }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
             }
             // Una foto propia recién subida se ve; con una de otra persona no se mueve lo que se está mirando.
             .onChange(of: newest?.id) { old, _ in if old != nil, newest?.uploader == session.myUserId { withAnimation { proxy.scrollTo("arriba", anchor: .top) } } }
@@ -174,7 +173,7 @@ struct VaultView: View {
             Button { session.error = nil; showingCamera = true } label: {
                 Text(s("take_photo")).opacity(uploading ? 0 : 1).overlay { if uploading { ProgressView().tint(Theme.onPrimary) } }
             }.buttonStyle(.main)
-            Button { session.error = nil; showingPicker = true } label: { Text(s("gallery")).fixedSize() }.buttonStyle(.wide(.tonal)).fixedSize()
+            Button { session.error = nil; showingPicker = true } label: { Text(s("gallery")).font(.body.weight(.medium)).fixedSize() }.buttonStyle(.wide(.quiet)).fixedSize()
         }
         .disabled(uploading || session.waitingForKey).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
     }
@@ -194,7 +193,8 @@ private struct VaultMenu: View {
 }
 
 // MARK: - Un cuadro de la cuadrícula
-/// Tapado dice de quién es la foto y a qué hora llegó; de las que aún no se han abierto, que son nuevas.
+/// Tapado dice de quién es la foto y a qué hora llegó; de las que aún no se han abierto, que son nuevas. El color va en el
+/// texto, no en el cuadro: verde lo nuevo, rojo lo que se está borrando.
 private struct Tile: View {
     let item: Item
     let covered: Bool
@@ -208,23 +208,16 @@ private struct Tile: View {
             .overlay(alignment: .bottomLeading) {
                 if shown { Thumbnail(item: item) } else {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(who).font(.subheadline.weight(.bold)).lineLimit(1)
-                        Text(detail(kind, time)).font(.caption).foregroundStyle(colors(kind).text).lineLimit(2)
+                        Text(who).font(.subheadline).foregroundStyle(kind == .tap ? Theme.primary : Theme.onSurface).lineLimit(1)
+                        Text(detail(kind, time)).font(.caption).foregroundStyle(kind == .tap ? Theme.primary : kind == .deleting ? Theme.error : Theme.secondary).lineLimit(2)
                     }.padding(10)
                 }
             }
-            .background(colors(kind).fill)
-            .clipShape(.rect(cornerRadius: 18)).contentShape(.rect(cornerRadius: 18))
+            .background(Theme.surfaceVariant)
+            .clipShape(.rect(cornerRadius: 6)).contentShape(.rect)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken(kind, shown: shown, who: who, time: time))
             .accessibilityAddTraits(.isButton)
-    }
-    private func colors(_ kind: TileKind) -> (fill: Color, text: Color) {
-        switch kind {
-        case .tap: (Theme.primaryContainer, Theme.onPrimaryContainer)
-        case .deleting: (Theme.errorContainer, Theme.error)
-        default: (Theme.surfaceVariant, Theme.secondary)
-        }
     }
     /// Lo que dice el lector de pantalla.
     private func spoken(_ kind: TileKind, shown: Bool, who: String, time: String?) -> String {
@@ -270,14 +263,14 @@ private struct SoloCard: View {
     @Environment(Session.self) private var session
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(s("solo_title")).font(.title3.weight(.heavy)).accessibilityAddTraits(.isHeader)
+            Text(s("solo_title")).font(.title3.weight(.medium)).accessibilityAddTraits(.isHeader)
             Text(s("solo_body")).font(.subheadline).foregroundStyle(Theme.secondary).padding(.top, 6).padding(.bottom, 16)
             AsyncButton(s("invite_send")) {
                 if let code = await session.fetchInviteCode() { sharing = Shared(text: inviteMessage(code, expiresAt: session.inviteExpiresAt)) }
             }
-            TextAction(s("solo_show_code")) { Task { await session.showInviteCode() } }.frame(maxWidth: .infinity).padding(.top, 4)
+            Button(s("solo_show_code")) { Task { await session.showInviteCode() } }.buttonStyle(.wide(.quiet)).padding(.top, 4)
         }
-        .padding(20).background(Theme.surface, in: .rect(cornerRadius: 24))
+        .padding(.top, 12).padding(.bottom, 8)
     }
 }
 
@@ -286,8 +279,8 @@ private struct WaitingForKey: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            ProgressView().controlSize(.large).tint(Theme.warm).frame(width: 92, height: 92).background(Theme.warmContainer, in: .circle)
-            Text(s("waiting_key_title")).font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+            ProgressView().controlSize(.large).tint(Theme.warm)
+            Text(s("waiting_key_title")).font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
             Text(s("waiting_key_body")).font(.subheadline).foregroundStyle(Theme.secondary)
             Button(s("waiting_key_ask")) { sharing = Shared(text: s("waiting_key_nudge")) }.buttonStyle(.wide(.tonal)).padding(.top, 6)
             Spacer()
@@ -305,7 +298,7 @@ struct PendingDestroyView: View {
         let mine = session.vault?.destroyedBy == session.myUserId
         VStack(spacing: 16) {
             Spacer()
-            Text(left > 0 ? String(left) : s("destroy_deleting")).font(.system(size: left > 0 ? 72 : 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.error)
+            Text(left > 0 ? String(left) : s("destroy_deleting")).font(.system(size: left > 0 ? 72 : 34, weight: .medium)).monospacedDigit().foregroundStyle(Theme.error)
             Text(s(mine ? "destroy_mine" : "destroy_theirs")).font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.horizontal, 12)
             if let e = session.error { ErrorText(e) }
             Spacer()
@@ -313,6 +306,6 @@ struct PendingDestroyView: View {
         }
         .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity).screen()
         .task { while !Task.isCancelled { now = Date(); try? await Task.sleep(for: .seconds(1)) } }
-        .task { while !Task.isCancelled { await session.refresh(); try? await Task.sleep(for: .seconds(3)) } }
+        .task { await session.keepFresh(every: .seconds(3)) }
     }
 }

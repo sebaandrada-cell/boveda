@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct AppParejasApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session = Session()
     @State private var curtain = Curtain()
 
@@ -46,7 +47,10 @@ struct RootView: View {
             // En un teléfono sin código el bloqueo se quita en el acto y esta pantalla no llegaría a cerrarse: se rehace siempre.
             else { VaultView().id(session.locks) }
         }
-        .task(id: session.loggedIn) { await session.refresh() }
+        .task(id: session.loggedIn) {
+            while !NewsAlerts.visible, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+            await session.refresh()
+        }
     }
 }
 
@@ -67,7 +71,7 @@ final class Curtain {
         w.windowLevel = .alert + 1; w.rootViewController = host
         window = w
         for (name, action) in [(UIScene.willDeactivateNotification, { (c: Curtain) in c.active = false }),
-                               (UIScene.didActivateNotification, { c in c.active = true }),
+                               (UIScene.didActivateNotification, { c in c.active = true; NewsAlerts.clear() }),
                                (UIScene.didEnterBackgroundNotification, { c in c.session?.onBackground() }),
                                (UIScene.willEnterForegroundNotification, { c in c.session?.onForeground() })] {
             NotificationCenter.default.addObserver(forName: name, object: scene, queue: nil) { [weak self] _ in
@@ -89,7 +93,7 @@ private struct CurtainView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if !session.unlocked { UnlockView() } else { Logo(size: 125) }
+            if !session.unlocked { UnlockView() } else { VaultMark(size: 44) }
         }
     }
 }
