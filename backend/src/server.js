@@ -376,6 +376,26 @@ const mailLater = (user, p) => { p.catch(e => console.error(`✗ Correo no envia
 function newVerifyCode() { return String(crypto.randomInt(100000, 1000000)); } // 6 dígitos (CSPRNG)
 const VERIFY_TTL_MS = 15 * 60 * 1000;
 
+// Un código deja de valer al quinto intento fallido: hay que pedir otro. La cuenta se lleva en memoria (una sola
+// instancia, como ratelimit.js) y va con el código, así que uno nuevo empieza de cero.
+const MAX_CODE_FAILS = 5;
+const codeFails = new Map();   // "cuenta|columna|código" -> fallos
+function codeMatches(user, column, given) {
+  const code = user?.[column];
+  if (!code) return false;
+  const k = `${user.id}|${column}|${code}`;
+  if (code === String(given || "").trim()) { codeFails.delete(k); return true; }
+  const n = (codeFails.get(k) || 0) + 1;
+  if (n >= MAX_CODE_FAILS) {
+    codeFails.delete(k);
+    db.prepare(`UPDATE users SET ${column} = NULL WHERE id = ? AND ${column} = ?`).run(user.id, code);
+  } else {
+    if (codeFails.size >= 10_000) codeFails.clear();
+    codeFails.set(k, n);
+  }
+  return false;
+}
+
 // Registro: crea la cuenta SIN verificar y envía un código por email. No emite tokens todavía.
 app.post("/auth/register", wrap(async (req, res) => {
   // wrappedPrivateKeyPw / pwSalt (apps antiguas) se ignoran a propósito: la clave privada envuelta con la
@@ -442,7 +462,7 @@ app.post("/auth/verify", (req, res) => {
   const user = userByEmail(email);
   // La misma respuesta sin cuenta, con la cuenta ya verificada o con un registro anulado por conflicto
   // (sin contraseña no se verifica nada).
-  if (!user || user.email_verified || !user.password_hash || !user.verify_code || user.verify_code !== String(code || "").trim())
+  if (!user || user.email_verified || !user.password_hash || !codeMatches(user, "verify_code", code))
     return res.status(400).json({ error: "invalid_code" });
   if (!user.verify_expires || user.verify_expires < now())
     return res.status(400).json({ error: "expired_code", hint: "pide un código nuevo" });
@@ -547,7 +567,7 @@ app.post("/auth/password/reset-confirm", (req, res) => {
     return res.status(400).json({ error: "weak_password", hint: "mínimo 8 caracteres" });
 
   const user = userByEmail(email);
-  if (!user || !user.verify_code || user.verify_code !== String(code || "").trim())
+  if (!codeMatches(user, "verify_code", code))
     return res.status(400).json({ error: "invalid_code" });
   if (!user.verify_expires || user.verify_expires < now())
     return res.status(400).json({ error: "expired_code" });
@@ -583,7 +603,10 @@ app.get("/auth/recovery", auth, (req, res) => {
 app.post("/auth/public-key", auth, (req, res) => {
   const { publicKey } = req.body || {};
   if (!publicKey) return res.status(400).json({ error: "public_key_required" });
-  db.prepare("UPDATE users SET public_key = ? WHERE id = ?").run(publicKey, req.user.id);
+  // Solo la primera vez. La clave de una cuenta no se cambia con la sesión: las claves de sus grupos están
+  // selladas para ella y el grupo le dio acceso con ella. Quien la perdió usa el código de recuperación.
+  if (req.user.public_key && req.user.public_key !== publicKey) return res.status(409).json({ error: "public_key_exists" });
+  db.prepare("UPDATE users SET public_key = ? WHERE id = ? AND public_key IS NULL").run(publicKey, req.user.id);
   res.json({ ok: true });
 });
 
@@ -684,7 +707,7 @@ app.post("/auth/delete-request", (req, res) => {
 app.post("/auth/delete-confirm", (req, res) => {
   const { email, code } = req.body || {};
   const user = userByEmail(email);
-  if (!user || !user.delete_code || user.delete_code !== String(code || "").trim() || !(user.delete_expires > now()))
+  if (!codeMatches(user, "delete_code", code) || !(user.delete_expires > now()))
     return res.status(400).json({ error: "invalid_code" });
   deleteUser(user.id);
   res.json({ ok: true });

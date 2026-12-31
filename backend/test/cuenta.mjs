@@ -86,6 +86,27 @@ try {
     (await post("/auth/refresh", { refreshToken: beto.refreshToken })).status === 401);
   t("su nombre no queda en los avisos del grupo", !JSON.stringify([V.events, V.joins]).includes("Beto") && V.events[0].kind === "left");
 
+  log("\nClave de la cuenta y códigos");
+  const caro = await signup("caro@x.com", "Caro");
+  t("la clave de la cuenta no se cambia con la sesión", (await api(caro.token, "POST", "/auth/public-key", { json: { publicKey: "b3RyYQ==" } })).status === 409 &&
+    row("caro@x.com").public_key === "cHVi");
+  t("mandar la misma no molesta", (await api(caro.token, "POST", "/auth/public-key", { json: { publicKey: "cHVi" } })).status === 200);
+  db.prepare("UPDATE users SET public_key = NULL WHERE email = 'caro@x.com'").run();
+  t("una cuenta sin clave sí la puede poner", (await api(caro.token, "POST", "/auth/public-key", { json: { publicKey: "bnVldmE=" } })).status === 200 &&
+    row("caro@x.com").public_key === "bnVldmE=");
+  const reset = (c) => post("/auth/password/reset-confirm", { email: "caro@x.com", code: c, newPassword: "otra-clave-1" });
+  await post("/auth/password/reset-request", { email: "caro@x.com" });
+  const bueno = await codeFor("caro@x.com"), malo = bueno === "111111" ? "222222" : "111111";
+  for (let i = 0; i < 4; i++) await reset(malo);
+  t("con cuatro fallos el código sigue valiendo", await codeFor("caro@x.com") === bueno);
+  await reset(malo);
+  t("al quinto fallo deja de valer, también el bueno", (await reset(bueno)).status === 400 && !(await codeFor("caro@x.com")));
+  await post("/auth/password/reset-request", { email: "caro@x.com" });
+  t("uno nuevo empieza de cero", (await reset(malo)).status === 400 && (await reset(await codeFor("caro@x.com"))).status === 200);
+  await post("/auth/delete-request", { email: "caro@x.com" });
+  for (let i = 0; i < 5; i++) await post("/auth/delete-confirm", { email: "caro@x.com", code: "000000" });
+  t("igual con el código para borrar la cuenta", !row("caro@x.com").delete_code && !!row("caro@x.com"));
+
   log("\nCopias en /health");
   const health = async () => (await (await fetch(base + "/health")).json()).backup;
   const mark = path.join(tmp, "backup-ok");
