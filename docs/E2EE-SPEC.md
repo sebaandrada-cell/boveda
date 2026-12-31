@@ -35,6 +35,16 @@ sealed  = E(32) || iv(12) || tag(16) || ct(32)           // total 92 bytes
 
 `sealed` se envía al servidor como Base64. El destinatario lo abre con su clave privada `r` recomputando `shared = X25519(r, E)` y la misma `K` (usando su propia pública como `R`).
 
+### A qué clave pública se sella
+Las claves públicas de los demás llegan por el servidor (`GET /vault/members`). Para que no pueda cambiarlas después:
+
+- El servidor fija la clave pública de una cuenta la primera vez (`POST /auth/public-key` devuelve `409 public_key_exists` si ya hay otra).
+- Cada teléfono recuerda la primera clave pública que vio de cada integrante (id de la cuenta → clave), en su almacén cifrado. Si el servidor da después otra distinta para esa persona, la app no le sella nada: ni «Dar acceso» ni la rotación, que no se hace mientras esa persona tenga la DEK. Lo avisa en el grupo; la salida es sacarla.
+- Para uno mismo se usa la clave pública calculada en el teléfono, nunca la que diga el servidor.
+- No se sella para una clave que no mida 32 bytes ni para una de orden bajo (secreto X25519 todo ceros).
+
+Límite: la primera vez que un teléfono ve a alguien se fía de lo que diga el servidor. Las apps no enseñan todavía una huella de la clave para compararla en persona, así que «Dar acceso» protege de un desconocido que entra con el código, no de un servidor que mienta desde el principio.
+
 ## Cifrado de foto con la DEK
 
 ```

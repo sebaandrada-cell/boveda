@@ -118,6 +118,8 @@ struct VaultView: View {
         }
         // Quién entró, salió o fue sacado en las últimas 24 horas. Lo ve todo el grupo.
         if let e = GroupEvents.latest(session.events, now: now, me: session.myUserId) { StatusStrip(text: text(e)) }
+        // La clave pública de alguien no es la que este teléfono recordaba: no recibe la clave del grupo.
+        ForEach(session.keyChanged, id: \.self) { id in StatusStrip(text: s("key_changed", session.nameOf(id)), tone: Theme.error) }
         // Quien entró y espera la clave: se aprueba a mano, nunca se le da sola.
         ForEach(session.pendingMembers, id: \.self) { id in
             StatusStrip(text: s("key_request", session.nameOf(id)), tone: Theme.primary, action: s("key_grant")) { Task { await session.grantKey(id) } }

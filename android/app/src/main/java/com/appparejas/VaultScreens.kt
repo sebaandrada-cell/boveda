@@ -221,6 +221,10 @@ fun VaultScreen(state: AppState) {
                 } else stringResource(R.string.event_left, gone)
                 StatusStrip(text)
             }
+            // La clave pública de alguien no es la que este teléfono recordaba: no recibe la clave del grupo.
+            state.keyChanged.forEach { uid ->
+                StatusStrip(stringResource(R.string.key_changed, Names.of(state.members, uid, memberLabel)), cs.error)
+            }
             // Quien se unió y espera la clave: se aprueba a mano, nunca se le da sola.
             state.pendingMembers.forEach { uid ->
                 StatusStrip(stringResource(R.string.key_request, Names.of(state.members, uid, memberLabel)),

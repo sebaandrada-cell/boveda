@@ -184,6 +184,7 @@
     <string name="key_request">%1$s is waiting for the group key. Only give access if you know who it is.</string>
     <string name="key_grant">Give access</string>
     <string name="key_grant_failed">Couldn\'t give access. Try again.</string>
+    <string name="key_changed">%1$s\'s key is not the one this phone knew, so Bóveda won\'t give them the group key. If you don\'t know why, remove them from the group.</string>
     <string name="waiting_key_ask">Ask someone to open the app</string>
     <string name="ask_someone_title">Ask someone</string>
 

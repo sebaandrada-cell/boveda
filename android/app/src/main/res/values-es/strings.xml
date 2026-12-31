@@ -183,6 +183,7 @@
     <string name="key_request">%1$s espera la clave del grupo. Dale acceso solo si sabes quién es.</string>
     <string name="key_grant">Dar acceso</string>
     <string name="key_grant_failed">No se pudo dar acceso. Inténtalo otra vez.</string>
+    <string name="key_changed">La clave de %1$s no es la que este teléfono conocía, y Bóveda no le dará la clave del grupo. Si no sabes por qué, saca a esa persona del grupo.</string>
     <string name="waiting_key_ask">Pedir a alguien que abra la app</string>
     <string name="ask_someone_title">Pedir a alguien</string>
 

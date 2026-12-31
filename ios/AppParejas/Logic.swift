@@ -151,6 +151,21 @@ enum KeyShare {
     }
 }
 
+/// La clave pública de cada integrante, tal como este teléfono la vio la primera vez. Si el servidor da después otra distinta
+/// para la misma persona, no se le sella nada (docs/E2EE-SPEC.md).
+enum KeyPins {
+    /// Integrantes cuya clave ya no es la que se recordaba. La mía no se mira: sale del teléfono, no del servidor.
+    static func changed(_ pins: [String: String], members: [Member], me: String?) -> [String] {
+        members.filter { m in m.userId != me && m.publicKey != nil && pins[m.userId].map { $0 != m.publicKey } == true }.map(\.userId)
+    }
+    /// Añade a quien aún no estaba. Una clave ya recordada no se cambia nunca.
+    static func learn(_ pins: [String: String], members: [Member], me: String?) -> [String: String] {
+        var out = pins
+        for m in members where m.userId != me && out[m.userId] == nil { if let pub = m.publicKey { out[m.userId] = pub } }
+        return out
+    }
+}
+
 /// Cambio de clave del grupo cuando alguien sale (docs/E2EE-SPEC.md).
 enum KeyRotation {
     /// A quién sellar la clave nueva: exactamente a quien tenía la anterior (el servidor lo exige). nil si a alguno le

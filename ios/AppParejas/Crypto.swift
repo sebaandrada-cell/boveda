@@ -39,8 +39,10 @@ enum E2EE {
         guard let raw = Data(base64Encoded: pub) else { throw Failure.badFormat }
         let recipient = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: raw)
         let eph = Curve25519.KeyAgreement.PrivateKey(), e = eph.publicKey.rawRepresentation
-        let key = try eph.sharedSecretFromKeyAgreement(with: recipient)
-            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: e + raw, sharedInfo: sealInfo, outputByteCount: 32)
+        let shared = try eph.sharedSecretFromKeyAgreement(with: recipient)
+        // Una clave pública de orden bajo da un secreto todo ceros, que cualquiera puede calcular.
+        guard shared.withUnsafeBytes({ $0.contains { $0 != 0 } }) else { throw Failure.badFormat }
+        let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: e + raw, sharedInfo: sealInfo, outputByteCount: 32)
         let box = try AES.GCM.seal(dek.data, using: key, nonce: .init(data: zeroNonce))
         return (e + zeroNonce + box.tag + box.ciphertext).base64EncodedString()
     }

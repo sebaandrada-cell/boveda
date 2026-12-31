@@ -4,6 +4,14 @@ Historial de versiones de Bóveda. La numeración sigue el `versionName`/`versio
 del cliente Android (`android/app/build.gradle.kts`); el APK firmado se
 publica en GitHub Releases como `Boveda-vX.Y.Z.apk`.
 
+## 0.31.0 (versionCode 41) e iOS 0.3.1, sin publicar
+La clave de cada integrante queda fijada.
+- El teléfono recuerda la clave pública de cada integrante la primera vez que la ve. Si el servidor da después otra distinta, Bóveda no le entrega la clave del grupo, lo avisa en el grupo y no cambia la clave del grupo mientras esa persona tenga acceso.
+- Al cambiar la clave del grupo, la copia propia se sella con la clave del teléfono, no con la que diga el servidor.
+- No se sella para una clave pública mal formada o de orden bajo.
+- Servidor (ya desplegado): la clave pública de una cuenta se fija la primera vez, y un código de 6 dígitos deja de valer al quinto fallo.
+- `docs/E2EE-SPEC.md`: apartado «A qué clave pública se sella». El formato de lo cifrado no cambia; Android, iPhone y las versiones anteriores siguen entendiéndose.
+
 ## iOS 0.3.0, sin publicar (31/12/2026)
 Los avisos y el estilo de Android 0.28.0 y 0.29.0, en iPhone. No cambia el servidor ni el cifrado.
 - Mismo estilo: sin cajas, líneas finas y un solo botón relleno por pantalla. «Tengo una invitación» y «Nuevo grupo» enseñan su campo al tocarlos.

@@ -88,6 +88,11 @@ class TokenStore(context: Context) {
         get() = prefs.getBoolean("restore_checked", false)
         set(v) = prefs.edit().putBoolean("restore_checked", v).apply()
 
+    /** Clave pública recordada de cada integrante: id de la cuenta → clave. No se borra al cerrar sesión. Ver [KeyPins]. */
+    var keyPins: Map<String, String>
+        get() = runCatching { JSONObject(prefs.getString("key_pins", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap())
+        set(v) { prefs.edit().putString("key_pins", JSONObject(v).toString()).commit() }
+
     /** Borra solo los tokens de sesión; conserva la clave privada X25519. */
     fun clear() { prefs.edit().remove("restore_id").remove("restore_since").remove("news_token").remove("news_told").remove("news_seen").remove("access").remove("refresh").remove("terms").remove("recovery_snoozed_until").apply() }
 }

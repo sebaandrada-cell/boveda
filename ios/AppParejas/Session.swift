@@ -59,6 +59,8 @@ final class Session {
     /// Integrantes que esperan la clave. Nunca se les da sola: alguien la aprueba a mano, porque un servidor comprometido
     /// (o un código adivinado) podría colar a otra persona.
     private(set) var pendingMembers: [String] = []
+    /// Integrantes cuya clave pública no es la que este teléfono recordaba: no se les sella nada.
+    private(set) var keyChanged: [String] = []
     var blocked: [MemberName]?                // lista abierta de personas bloqueadas (nil = cerrada)
     var joinCode = ""
     private(set) var joining = false
@@ -390,7 +392,7 @@ final class Session {
         visit += 1
         currentVaultId = id; self.key = key; olderKeys = [:]
         photos.removeAllObjects(); thumbs.removeAllObjects()
-        vault = nil; items = []; alerts = []; members = []; events = []; pendingMembers = []; waitingForKey = false
+        vault = nil; items = []; alerts = []; members = []; events = []; pendingMembers = []; keyChanged = []; waitingForKey = false
         inviteCode = nil; inviteError = nil; error = nil
     }
 
@@ -437,9 +439,10 @@ final class Session {
             if let w = mine.wrappedDek, let dek = try? E2EE.open(sealedB64: w) { key = GroupKey(dek: dek, version: mine.keyVersion ?? 0) }
         }
         waitingForKey = key == nil
-        guard let key else { pendingMembers = []; return }
+        guard let key else { pendingMembers = []; keyChanged = []; return }
         var all: MembersResponse = try await get(inVault("/vault/members", vid))
         guard v == visit else { return }
+        _ = checkPins(all.members)
         // Tengo la clave pero el servidor no guarda mi copia (falló al crear el grupo o al entrar): sin ella, al cerrar el
         // grupo perdería sus fotos.
         if let mine = all.members.first(where: { $0.userId == myUserId }), !mine.hasKey {
@@ -452,10 +455,28 @@ final class Session {
             guard v == visit else { return }
             all = try await get(inVault("/vault/members", vid))
             guard v == visit else { return }
+            _ = checkPins(all.members)
         }
-        pendingMembers = KeyShare.pending(me: myUserId, members: all.members)
+        pendingMembers = KeyShare.pending(me: myUserId, members: all.members).filter { !keyChanged.contains($0) }
     }
-    private func forgetKeys() { key = nil; olderKeys = [:] }
+    private func forgetKeys() { key = nil; olderKeys = [:]; keyChanged = [] }
+
+    /// Compara las claves públicas que da el servidor con las que este teléfono recordaba, y recuerda las nuevas. Devuelve a
+    /// quién le ha cambiado; a esas personas no se les sella nada. Si lo recordado no se puede leer, no se sella a nadie.
+    private func checkPins(_ members: [Member]) -> [String] {
+        let raw: String?
+        do { raw = try Keychain.read(.keyPins) } catch { keyChanged = members.map(\.userId).filter { $0 != myUserId }; return keyChanged }
+        let pins = raw.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
+        var changed = KeyPins.changed(pins, members: members, me: myUserId)
+        let learnt = KeyPins.learn(pins, members: members, me: myUserId)
+        if learnt.count != pins.count {
+            // Si no se pudo guardar, a los recién vistos no se les sella nada todavía.
+            let saved = (try? JSONEncoder().encode(learnt)).flatMap { String(data: $0, encoding: .utf8) }.map { (try? Keychain.write($0, .keyPins)) != nil } ?? false
+            if !saved { changed += learnt.keys.filter { pins[$0] == nil } }
+        }
+        keyChanged = changed
+        return changed
+    }
 
     private func giveKey(_ key: GroupKey, to userId: String, _ publicKey: String, _ vid: String) async throws {
         try await post(inVault("/vault/keys", vid), ["forUserId": userId, "wrappedDek": E2EE.seal(dek: key.dek, toPublicKeyB64: publicKey), "keyVersion": key.version])
@@ -465,8 +486,11 @@ final class Session {
     /// lo hizo antes (409), olvida la suya y la pide en la próxima vuelta.
     private func rotate(from old: GroupKey, _ all: [Member], _ vid: String, _ v: Int) async throws {
         guard let to = KeyRotation.recipients(me: myUserId, members: all) else { return }
-        let new = GroupKey(dek: E2EE.newDEK(), version: old.version + 1)
-        let keys = try to.map { ["userId": $0.userId, "wrappedDek": try E2EE.seal(dek: new.dek, toPublicKeyB64: $0.publicKey!)] }
+        // Con la clave de alguien cambiada no se rota: la clave nueva acabaría sellada para quien no debe.
+        let changed = checkPins(all)
+        guard !to.contains(where: { changed.contains($0.userId) }) else { return }
+        let new = GroupKey(dek: E2EE.newDEK(), version: old.version + 1), mine = try E2EE.myPublicKeyB64()
+        let keys = try to.map { ["userId": $0.userId, "wrappedDek": try E2EE.seal(dek: new.dek, toPublicKeyB64: $0.userId == myUserId ? mine : $0.publicKey!)] }
         let r = try await send("POST", inVault("/vault/rotate", vid), json: ["fromVersion": old.version, "keys": keys,
                                                                             "prevWrapped": E2EE.wrapPrevKey(old.dek, with: new.dek)])
         guard v == visit else { return }
@@ -496,7 +520,9 @@ final class Session {
         guard let vid = currentVaultId, let key else { return }
         do {
             let all: MembersResponse = try await get(inVault("/vault/members", vid))
-            if let m = all.members.first(where: { $0.userId == userId && !$0.hasKey }), let pub = m.publicKey { try await giveKey(key, to: userId, pub, vid) }
+            if let m = all.members.first(where: { $0.userId == userId && !$0.hasKey }), let pub = m.publicKey {
+                if checkPins(all.members).contains(userId) { self.error = s("key_grant_failed") } else { try await giveKey(key, to: userId, pub, vid) }
+            }
         } catch { self.error = s("key_grant_failed") }
         await refresh()
     }

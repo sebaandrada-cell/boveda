@@ -99,6 +99,9 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     // Integrantes del grupo abierto que esperan la clave. Nunca se les da sola: alguien la aprueba a mano,
     // porque un servidor comprometido (o un código adivinado) podría colar un miembro falso.
     var pendingMembers by mutableStateOf<List<String>>(emptyList())
+    /** Integrantes cuya clave pública no es la que este teléfono recordaba: no se les sella nada. */
+    var keyChanged by mutableStateOf<List<String>>(emptyList())
+        private set
     private var dek: ByteArray? = null                      // current group DEK (E2EE; never persisted)
     private var dekVersion = 0                              // versión de [dek]; cambia cuando alguien sale y se rota
     // DEK de versiones anteriores (para fotos viejas), sacadas de la cadena de claves. Solo en RAM.
@@ -141,7 +144,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
             val id = currentVaultId
             noteNews(id)
             if (id == null || vaults.none { it.id == id }) {
-                currentVaultId = null; dek = null; vault = null; waitingForKey = false; pendingMembers = emptyList()
+                currentVaultId = null; dek = null; vault = null; waitingForKey = false; pendingMembers = emptyList(); keyChanged = emptyList()
                 return
             }
             val r = api.vault(id)
@@ -341,7 +344,7 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
     }
     suspend fun enterGroup(id: String) { currentVaultId = id; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; events = emptyList(); refresh() }
     fun leaveToGroups() { currentVaultId = null; forgetKeys(); forgetPhotos(); inviteCode = null; inviteError = null; vault = null }
-    private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear() }
+    private fun forgetKeys() { dek = null; dekVersion = 0; olderKeys.clear(); keyChanged = emptyList() }
     var inviteError by mutableStateOf<String?>(null)
     var inviteExpiresAt: Long? = null                       // cuándo caduca el último código pedido
         private set
@@ -641,24 +644,41 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
                 dekVersion = k.keyVersion
             }
         }
-        if (dek == null) { pendingMembers = emptyList(); return }
+        if (dek == null) { pendingMembers = emptyList(); keyChanged = emptyList(); return }
         var members = runCatching { api.getMembers(vid) }.getOrNull() ?: return
+        checkPins(members)
         // Tengo la clave en memoria pero el servidor no guarda mi copia (falló al crear el grupo o al entrar): la
         // subo ahora. Sin ella, al cerrar el grupo perdería sus fotos.
         val mine = members.firstOrNull { it.userId == myUserId }
         if (mine != null && !mine.hasKey)
             runCatching { api.postVaultKey(vid, mine.userId, Crypto.seal(dek!!, Crypto.myPublicKeyB64(store)), dekVersion) }
         // Alguien salió: rotar antes de nada, para que lo nuevo no se cifre con una clave que esa persona tiene.
-        if (v.rekeyNeeded) { rotateKey(); members = runCatching { api.getMembers(vid) }.getOrNull() ?: return }
+        if (v.rekeyNeeded) { rotateKey(); members = runCatching { api.getMembers(vid) }.getOrNull() ?: return; checkPins(members) }
         pendingMembers = KeyShare.recipients(myUserId, members.map { KeyCandidate(it.userId, it.hasKey, it.publicKey != null) })
+            .filter { it !in keyChanged }
+    }
+
+    /**
+     * Compara las claves públicas que da el servidor con las que este teléfono recordaba, y recuerda las nuevas.
+     * Devuelve a quién le ha cambiado; a esas personas no se les sella nada.
+     */
+    private fun checkPins(members: List<Api.MemberKey>): List<String> {
+        val pins = store.keyPins
+        val changed = KeyPins.changed(pins, members, myUserId)
+        val learnt = KeyPins.learn(pins, members, myUserId)
+        if (learnt.size != pins.size) store.keyPins = learnt
+        keyChanged = changed
+        return changed
     }
 
     /** Da la clave del grupo a UN integrante, solo cuando alguien del grupo lo aprueba a mano. */
     suspend fun grantKey(userId: String) {
         val vid = currentVaultId ?: return
         val d = dek ?: return
-        val m = runCatching { api.getMembers(vid) }.getOrNull()?.firstOrNull { it.userId == userId && !it.hasKey } ?: return
+        val all = runCatching { api.getMembers(vid) }.getOrNull() ?: return
+        val m = all.firstOrNull { it.userId == userId && !it.hasKey } ?: return
         val pub = m.publicKey ?: return
+        if (userId in checkPins(all)) { error = s(R.string.key_grant_failed); return }
         runCatching { api.postVaultKey(vid, userId, Crypto.seal(d, pub), dekVersion) }
             .onFailure { error = s(R.string.key_grant_failed) }
         refresh()
@@ -673,8 +693,12 @@ class AppState(val store: TokenStore, private val ctx: android.content.Context) 
         val old = dek ?: return false
         val members = runCatching { api.getMembers(vid) }.getOrNull() ?: return false
         val to = KeyRotation.recipients(myUserId, members) ?: return false
+        // Con la clave de alguien cambiada no se rota: la clave nueva acabaría sellada para quien no debe.
+        if (checkPins(members).any { id -> to.any { it.userId == id } }) return false
         val fresh = Crypto.newDEK()
-        val keys = to.map { it.userId to Crypto.seal(fresh, it.publicKey!!) }
+        val myPub = Crypto.myPublicKeyB64(store)
+        val keys = runCatching { to.map { it.userId to Crypto.seal(fresh, if (it.userId == myUserId) myPub else it.publicKey!!) } }
+            .getOrNull() ?: return false
         val code = runCatching { api.rotateKey(vid, dekVersion, keys, Crypto.wrapPrevKey(fresh, old)) }.getOrDefault(-1)
         if (code == 200) {
             olderKeys[dekVersion] = old

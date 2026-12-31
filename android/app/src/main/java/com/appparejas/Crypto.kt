@@ -49,9 +49,12 @@ object Crypto {
     // --- Sealed-box ---
     fun seal(dek: ByteArray, recipientPubB64: String): String {
         val r = Base64.decode(recipientPubB64, Base64.NO_WRAP)
+        require(r.size == 32) { "clave pública mal formada" }
         val ephPriv = ByteArray(32).also { rng.nextBytes(it) }
         val e = publicFromPrivate(ephPriv)
         val shared = ByteArray(32); X25519.scalarMult(ephPriv, 0, r, 0, shared, 0)
+        // Una clave pública de orden bajo da un secreto todo ceros, que cualquiera puede calcular.
+        require(shared.any { it != 0.toByte() }) { "clave pública no válida" }
         val k = hkdf(shared, e + r, INFO, 32)
         val iv = ByteArray(12)                                  // ceros: K única por sello
         val ctTag = aesGcmEncrypt(k, iv, dek)                   // ct || tag
