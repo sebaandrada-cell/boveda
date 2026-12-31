@@ -611,7 +611,33 @@ def tienda(idioma, region):
                 medida, dpi = PANTALLAS[p]; sh(f"wm size {medida}; wm density {dpi}"); time.sleep(5); barra_limpia(); foto(f"tienda-{idioma}-{escena}-{p}")
             sh("wm size reset; wm density reset"); time.sleep(4)
     finally: sh("wm size reset; wm density reset"); demo("exit")
+# --- capturas de teléfono para la ficha: 1080x1920 (9:16), el tamaño del propio emulador ---
+GRUPOS = {"es": ["Escapadas", "Familia", "Los del viernes"], "en": ["Weekend trips", "Family", "Friday crew"]}
+def idioma_app(region): sh(f"am force-stop {PKG}"); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales {region}"); abre()
+def de_telefono(idioma, escena): barra_limpia(); time.sleep(1); foto(f"tienda-{idioma}-telefono-{escena}")
+def bienvenidas():
+    sh("settings put global sysui_demo_allowed 1"); sh("settings put system time_12_24 24")
+    for idioma, region in (("en", "en-GB"), ("es", "es-ES")):
+        idioma_app(region); busca(textos_de(idioma)["create_with_email"], espera=60); de_telefono(idioma, "bienvenida")
+    demo("exit")
+def mas_grupos():
+    sh(f"am force-stop {PKG}"); abre(); busca("Escapadas")
+    for nombre in GRUPOS["es"][1:]:
+        otro["codigo"] = ctl("grupo", nombre=nombre)["codigo"]
+        abre_enlace(); toca("Entrar", espera=40); busca("Hacer foto"); busca(nombre); sh("input keyevent 4"); busca("Nuevo grupo")
+def telefono(idioma, region):
+    t, g = textos_de(idioma), GRUPOS[idioma]
+    ctl("presenta", nombres="|".join(g)); idioma_app(region); busca(g[0])
+    try:
+        toca(g[0]); busca(t["take_photo"]); time.sleep(3); de_telefono(idioma, "grupo-tapado")
+        toca(t["tile_covered"] + ". ", exacto=False); busca(t["viewer_show"]); de_telefono(idioma, "foto-tapada"); toca(t["close"])
+        toca(t["photos_uncover"]); toca(t["photos_show_all"]); time.sleep(6); de_telefono(idioma, "grupo")
+        toca(t["viewer_photo_desc"], exacto=False); time.sleep(4); de_telefono(idioma, "foto"); toca(t["close"])
+        toca(t["menu_more"]); toca(t["invite"]); busca(t["invite_sheet_title"]); time.sleep(2); de_telefono(idioma, "invitar")
+        sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); busca(t["new_group"]); de_telefono(idioma, "grupos")
+    finally: demo("exit")
 if len(sys.argv) > 2 and sys.argv[2] == "capturas":
+    paso("Bienvenida en los dos idiomas", bienvenidas)
     paso("Abre y sale la bienvenida", bienvenida, critico=True)
     paso("Registro con correo", registro, critico=True)
     paso("Código por correo", lambda: (escribe("Código", ctl("correo", para=MAIL)["codigo"]), toca("Verificar"), toca("Acepto"), None)[-1], critico=True)
@@ -619,6 +645,10 @@ if len(sys.argv) > 2 and sys.argv[2] == "capturas":
     paso("Grupo con fotos de ejemplo", album, critico=True)
     paso("Capturas en español", lambda: tienda("es", "es-ES"))
     paso("Capturas en inglés", lambda: tienda("en", "en-GB"))
+    idioma_app("es-ES")
+    paso("Dos grupos más", mas_grupos)
+    paso("Capturas de teléfono en español", lambda: telefono("es", "es-ES"))
+    paso("Capturas de teléfono en inglés", lambda: telefono("en", "en-GB"))
     sys.exit(cierre())
 
 # Android 8 no deja elegir idioma por app: ahí todo el sistema va en español (ver recorrido.sh).
